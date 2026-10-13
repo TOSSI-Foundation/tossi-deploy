@@ -1,0 +1,90 @@
+apiVersion: onramp.aetherproject.org/v1
+kind: Component
+name: ueransim
+description: UERANSIM UE and gNB simulator
+repo_url: https://github.com/opennetworkinglab/aether-onramp
+docs_url: https://docs.aetherproject.org/onramp/start.html
+status: active
+ui_visible: true
+group: simulator
+vars_key: ueransim
+blueprint_file: main-ueransim.yml
+install_tier: 3
+actions:
+  - name: install
+    description: Deploy UERANSIM
+    target: aether-ueransim-install
+    lifecycle: install
+  - name: uninstall
+    description: Remove UERANSIM
+    target: aether-ueransim-uninstall
+    lifecycle: uninstall
+  - name: run
+    description: Start UERANSIM simulation
+    target: aether-ueransim-run
+    lifecycle: start
+  - name: stop
+    description: Stop UERANSIM simulation
+    target: aether-ueransim-stop
+    lifecycle: stop
+dependencies:
+  requires: [5gc]
+  required_by: []
+probe:
+  type: docker_container
+  container: ueransim
+schema:
+  type: object
+  properties:
+    docker:
+      type: object
+      description: UERANSIM Docker runtime configuration
+      properties:
+        container:
+          type: object
+          properties:
+            image:
+              type: string
+              description: UERANSIM container image
+            name:
+              type: string
+              description: UERANSIM container name
+        network:
+          type: object
+          properties:
+            name:
+              type: string
+              description: Docker network mode. UERANSIM currently requires host networking.
+    gnb:
+      type: object
+      description: UERANSIM gNB configuration
+      properties:
+        ip:
+          type: string
+          description: gNB N2/N3 IP address
+    servers:
+      type: object
+      description: Per-server UERANSIM deployment config
+      additionalProperties:
+        type: object
+        properties:
+          gnb:
+            type: string
+            description: Path to the gNB config file
+          ue:
+            type: string
+            description: Path to the UE config file
+
+defaults:
+  docker:
+    container:
+      image: aetherproject/ueransim:rel-1.0.0
+      name: ueransim
+    network:
+      name: host
+  gnb:
+    ip: "172.20.0.2"
+  servers:
+    "0":
+      gnb: "deps/ueransim/config/custom-gnb.yaml"
+      ue: "deps/ueransim/config/custom-ue.yaml"

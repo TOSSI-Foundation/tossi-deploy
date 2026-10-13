@@ -1,0 +1,70 @@
+proxy:
+  enabled: false
+  http_proxy: ""
+  https_proxy: ""
+  no_proxy: "localhost,127.0.0.1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,10.42.0.0/16,10.43.0.0/16,.svc,.svc.cluster.local,.cluster.local"
+
+airgapped:
+  enabled: false
+  allow_purge: false
+
+k8s:
+  rke2:
+    version: v1.36.4+rke2r1
+    config:
+      token: aether-k8s-rke2
+      port: 9345
+      params_file:
+        master: "deps/k8s/roles/rke2/templates/master-config.yaml"
+        worker: "deps/k8s/roles/rke2/templates/worker-config.yaml"
+
+  helm:
+    version: v3.20.0
+
+core:
+  data_iface: ens18
+  values_file: "deps/5gc/roles/core/templates/sdcore-5g-values.yaml"
+  ran_subnet: ""    # set to empty string to get subnet from 'data_iface'
+  helm:
+    local_charts: false      # set chart_ref to local path name if true
+    chart_ref: oci://ghcr.io/omec-project/sd-core
+    chart_version: 5.0.0
+  upf:
+    access_subnet: "192.168.252.1/24"  # access subnet & gateway
+    core_subnet: "192.168.250.1/24"  # core subnet & gateway
+    mode: af_packet      # Options: af_packet or dpdk
+    multihop_gnb: false      # set to true to override default N3 subnet
+    default_upf:
+      ip:
+        access: "192.168.252.3"
+        core:   "192.168.250.3"
+      ue_ip_pool: "192.168.100.0/24"
+  amf:
+    ip: "10.76.28.113"
+
+srsran:
+  docker:
+    container:
+      gnb_image: aetherproject/srsran-gnb:rel-1.0.0
+      ue_image: aetherproject/srsran-ue:rel-1.0.0
+    network:
+      name: host
+  simulation: true
+  servers:
+    0:
+      gnb_ip: "10.76.28.115"            # Host interface used for the gNB
+      gnb_conf: deps/srsran/roles/gNB/templates/gnb_zmq.yaml
+      ue_conf: deps/srsran/roles/uEsimulator/templates/ue_zmq.conf
+
+amp:
+  monitor_dashboard: "deps/amp/roles/monitor-load/templates/5g-monitoring"
+
+  monitor:
+    helm:
+      chart_ref: rancher/rancher-monitoring
+      chart_version: 110.0.1+up80.9.1-rancher.19
+
+  monitor_crd:
+    helm:
+      chart_ref: rancher/rancher-monitoring-crd
+      chart_version: 110.0.1+up80.9.1-rancher.19

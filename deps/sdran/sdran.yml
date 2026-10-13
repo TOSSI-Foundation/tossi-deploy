@@ -1,0 +1,13 @@
+---
+
+- name: provision sdran
+  hosts: all
+  gather_facts: true
+
+  vars_files:
+    - "vars/default.yml"
+
+  environment: "{{ proxy_env }}"
+
+  roles:
+    - sdran

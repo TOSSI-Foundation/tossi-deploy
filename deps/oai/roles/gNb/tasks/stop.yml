@@ -1,0 +1,42 @@
+---
+
+- name: check if servers and config server length are equal
+  fail:
+    msg: "Mismatch in number of servers and oai nodes: {{ oai.servers|length }} vs {{ groups['oai_nodes']|length }}"
+  when: oai.servers|length != groups['oai_nodes']|length
+
+- name: delete {{ oai.docker.container.gnb_image }} container
+  community.docker.docker_container:
+    name: "oai-gnb"
+    state: absent
+  when: inventory_hostname in groups['oai_nodes']
+  become: true
+
+- name: remove /tmp/oai-gnb.conf
+  file:
+    path: "/tmp/oai-gnb.conf"
+    state: absent
+  when: inventory_hostname in groups['oai_nodes']
+  become: true
+
+- name: notice | preserve {{ oai.docker.container.gnb_image }} in airgap mode
+  debug:
+    msg: |
+      Skipping image purge of '{{ oai.docker.container.gnb_image }}' to
+      preserve the airgap install cache. Reinstalling without the
+      cached image would require network access. Re-run with
+      `-e airgapped.allow_purge=true` to remove the image as well.
+  when:
+    - inventory_hostname in groups['oai_nodes']
+    - airgapped.enabled | default(false) | bool
+    - not (airgapped.allow_purge | default(false) | bool)
+
+- name: remove {{ oai.docker.container.gnb_image }} image
+  community.docker.docker_image:
+    name: "{{ oai.docker.container.gnb_image }}"
+    state: absent
+    force_absent: true
+  when:
+    - inventory_hostname in groups['oai_nodes']
+    - not (airgapped.enabled | default(false) | bool) or (airgapped.allow_purge | default(false) | bool)
+  become: true

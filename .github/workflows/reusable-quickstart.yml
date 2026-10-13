@@ -1,0 +1,204 @@
+# SPDX-FileCopyrightText: 2026 The Linux Foundation
+# SPDX-License-Identifier: Apache-2.0
+
+name: Reusable OnRamp Quickstart
+
+on:
+  workflow_call:
+    inputs:
+      agent_label:
+        description: Runner label to use
+        required: false
+        default: ubuntu-latest
+        type: string
+      target_group:
+        description: Inventory group to map to localhost
+        required: true
+        type: string
+      vars_template:
+        description: Path to the vars template to copy into vars/main.yml
+        required: true
+        type: string
+      configure_commands:
+        description: Shell commands to customize vars/main.yml after network detection
+        required: true
+        type: string
+      install_commands:
+        description: Shell commands that install the scenario components
+        required: true
+        type: string
+      inspect_commands:
+        description: Shell commands that print post-install diagnostics
+        required: true
+        type: string
+      run_commands:
+        description: Optional shell commands to execute the workload
+        required: false
+        default: ""
+        type: string
+      run_continue_on_error:
+        description: Whether the workload execution step should continue on error
+        required: false
+        default: false
+        type: boolean
+      validate_commands:
+        description: Shell commands to validate the scenario outcome
+        required: true
+        type: string
+      validate_continue_on_error:
+        description: Whether the validation step should continue on error
+        required: false
+        default: false
+        type: boolean
+      log_prefix:
+        description: Prefix for common 5GC log files
+        required: true
+        type: string
+      artifact_name:
+        description: Uploaded artifact name for collected logs
+        required: true
+        type: string
+      extra_log_commands:
+        description: Optional shell commands for scenario-specific log collection
+        required: false
+        default: ""
+        type: string
+      cleanup_targets:
+        description: Space-delimited make cleanup targets
+        required: true
+        type: string
+
+jobs:
+  quickstart:
+    runs-on: ${{ inputs.agent_label }}
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Install Ansible
+        run: |
+          if command -v ansible-playbook >/dev/null 2>&1; then
+            echo "Ansible is already installed"
+          elif [ "${{ runner.os }}" = "Linux" ] && command -v apt-get >/dev/null 2>&1; then
+            if command -v sudo >/dev/null 2>&1; then
+              sudo apt-get update
+              sudo apt-get install -y ansible
+            else
+              apt-get update
+              apt-get install -y ansible
+            fi
+          else
+            echo "ansible-playbook is not installed and automatic installation is only supported on Linux runners with apt-get." >&2
+            echo "Use an Ubuntu/Debian runner or preinstall Ansible on the selected runner." >&2
+            exit 1
+          fi
+
+          ansible-galaxy collection install -r requirements.yml
+          ansible-galaxy collection list community.docker
+
+      - name: Configure OnRamp
+        run: |
+          MYIP=$(hostname -I | awk '{print $1}')
+          echo "MY IP is: $MYIP"
+          MYIFC=$(ip route get 8.8.8.8 | awk '/dev/ {print $5; exit}' || echo "eth0")
+          echo "MY IFC is: $MYIFC"
+
+          bash .github/scripts/generate-local-hosts.sh "${{ inputs.target_group }}"
+
+          cp "${{ inputs.vars_template }}" vars/main.yml
+
+          # CI-only: shrink MongoDB to a single, lightly-sized instance so the
+          # 5gc control plane fits within a standard 4 vCPU Actions runner.
+          # This does not affect the blueprint files real deployments use.
+          # Ansible may be preinstalled via pip/venv on self-hosted runners, so
+          # system python3 is not guaranteed to have PyYAML; install it if missing.
+          if ! python3 -c "import yaml" >/dev/null 2>&1; then
+            if command -v apt-get >/dev/null 2>&1; then
+              if command -v sudo >/dev/null 2>&1; then
+                sudo apt-get update
+                sudo apt-get install -y python3-yaml
+              else
+                apt-get update
+                apt-get install -y python3-yaml
+              fi
+            else
+              python3 -m pip install --user PyYAML
+            fi
+          fi
+
+          python3 - <<'PY'
+          import yaml
+
+          with open("vars/main.yml") as f:
+              main_vars = yaml.safe_load(f) or {}
+
+          # Merge per-key so any pre-existing core.mongodb keys from the vars
+          # template are preserved instead of being clobbered, even when only
+          # some of the nested requests/limits keys are already set.
+          mongodb = main_vars.setdefault("core", {}).setdefault("mongodb", {})
+          mongodb.setdefault("replicaCount", 1)
+          resources = mongodb.setdefault("resources", {})
+          requests = resources.setdefault("requests", {})
+          requests.setdefault("cpu", "250m")
+          requests.setdefault("memory", "256Mi")
+          limits = resources.setdefault("limits", {})
+          limits.setdefault("cpu", "500m")
+          limits.setdefault("memory", "512Mi")
+
+          with open("vars/main.yml", "w") as f:
+              yaml.safe_dump(main_vars, f, sort_keys=False)
+          PY
+
+          ${{ inputs.configure_commands }}
+
+          make aether-pingall
+
+      - name: Install Aether
+        run: |
+          ${{ inputs.install_commands }}
+
+      - name: Inspect Installed Components
+        run: |
+          ${{ inputs.inspect_commands }}
+
+      - name: Run Scenario Workload
+        if: ${{ inputs.run_commands != '' }}
+        continue-on-error: ${{ inputs.run_continue_on_error }}
+        run: |
+          ${{ inputs.run_commands }}
+
+      - name: Validate Results
+        continue-on-error: ${{ inputs.validate_continue_on_error }}
+        run: |
+          ${{ inputs.validate_commands }}
+
+      - name: Retrieve Logs
+        if: always()
+        run: |
+          mkdir -p logs
+          cp vars/main.yml "logs/${{ inputs.log_prefix }}_vars_main.yml" 2>/dev/null || echo "No vars/main.yml found"
+          ${{ inputs.extra_log_commands }}
+          bash .github/scripts/collect-core-logs.sh logs "${{ inputs.log_prefix }}"
+
+      - name: Archive Artifacts
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ inputs.artifact_name }}
+          path: |
+            logs/*.log
+            logs/*.yml
+          if-no-files-found: ignore
+
+      - name: Cleanup
+        if: always()
+        run: |
+          bash .github/scripts/run-cleanup-targets.sh ${{ inputs.cleanup_targets }}
+
+      - name: Notify on Failure
+        if: failure()
+        run: |
+          echo "Workflow failed: ${{ github.repository }} - ${{ github.run_number }} - ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          # Add Slack notification here if needed using secrets.SLACK_WEBHOOK_URL

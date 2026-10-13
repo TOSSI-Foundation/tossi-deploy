@@ -1,0 +1,17 @@
+# Airgap behaviour for `apt: update_cache` tasks. See vars/main.yml
+# for full documentation.
+airgapped:
+  enabled: false                 # set true to skip `apt update_cache` (offline / mirror-only sites)
+
+amp:
+  monitor_dashboard: "roles/monitor-load/templates/5g-monitoring"
+
+  monitor:
+    helm:
+      chart_ref: rancher/rancher-monitoring
+      chart_version: 110.0.1+up80.9.1-rancher.19
+
+  monitor_crd:
+    helm:
+      chart_ref: rancher/rancher-monitoring-crd
+      chart_version: 110.0.1+up80.9.1-rancher.19
