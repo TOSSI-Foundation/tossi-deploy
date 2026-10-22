@@ -101,7 +101,7 @@ omec-control-plane:
       deploy: false # If enabled then deploy upf adapter pod
 
     metricfunc:
-      deploy: true
+      deploy: false # stock metricfunc only accepts sdcore-* topic names; not part of TOSSI
       cfgFiles:
         metricscfg.yaml:
           configuration:
