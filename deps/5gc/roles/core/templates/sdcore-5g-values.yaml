@@ -22,7 +22,7 @@ omec-control-plane:
   images:
     repository: ""
     tags:
-      init: ghcr.io/omec-project/pod-init:rel-1.3.1
+      init: docker.io/tossi/pod-init:1.3.1-6412aad
       amf: docker.io/tossi/amf:3.3.2-aab4cb5
       ausf: docker.io/tossi/ausf:3.1.2-2977071
       nrf: docker.io/tossi/nrf:3.1.3-c9955e1
@@ -491,7 +491,7 @@ omec-user-plane:
     tags:
       bess: docker.io/tossi/upf-bess:2.6.3-dc3d3a6
       pfcp: docker.io/tossi/upf-pfcp:2.6.3-dc3d3a6
-      tools: ghcr.io/omec-project/pod-init:rel-1.3.1
+      tools: docker.io/tossi/pod-init:1.3.1-6412aad
       sriov: ghcr.io/omec-project/aether-cni:rel-1.4.1
   config:
     upf:
