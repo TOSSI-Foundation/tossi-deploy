@@ -32,7 +32,7 @@ core:
   upf:
     type: bess           # User plane: bess (BESS, af_packet or dpdk) or eupf (eBPF/XDP)
     eupf:                # used when type is eupf
-      image: docker.io/tossi/eupf:d3d0ecf
+      image: docker.io/tossi/eupf:f253b24
       attach: generic    # XDP attach mode: generic or native
       mss: 1360          # TCP MSS clamp for the UE pool (GTP-U is added in XDP, no fragmentation)
       urr:               # usage reporting from the SMF to the eUPF
