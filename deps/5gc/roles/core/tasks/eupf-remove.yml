@@ -1,0 +1,26 @@
+---
+# Back to BESS (core.upf.type: bess): remove an eUPF left from an earlier
+# install, so the BESS chart can own the "upf" Service again.
+
+- name: remove eUPF release
+  kubernetes.core.helm:
+    name: eupf
+    release_namespace: aether-5gc
+    state: absent
+    wait: true
+  register: eupf_removed
+  when: inventory_hostname in groups['master_nodes']
+
+- name: remove the eUPF headless upf Service
+  ansible.builtin.command: kubectl -n aether-5gc delete service -l app=eupf --ignore-not-found
+  register: eupf_svc_delete
+  changed_when: "'deleted' in eupf_svc_delete.stdout"
+  when: inventory_hostname in groups['master_nodes']
+
+- name: remove the eUPF UE pool route
+  ansible.builtin.shell: |
+    ip rule del to {{ core.upf.default_upf.ue_ip_pool }} lookup 200 priority 100 2>/dev/null || true
+    ip route flush table 200 2>/dev/null || true
+  become: true
+  changed_when: false
+  when: inventory_hostname in groups['master_nodes']

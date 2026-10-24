@@ -30,6 +30,15 @@ core:
     chart_ref: oci://ghcr.io/omec-project/sd-core
     chart_version: 5.0.0
   upf:
+    type: bess           # User plane: bess (BESS, af_packet or dpdk) or eupf (eBPF/XDP)
+    eupf:                # used when type is eupf
+      image: docker.io/tossi/eupf:d3d0ecf
+      attach: generic    # XDP attach mode: generic or native
+      mss: 1360          # TCP MSS clamp for the UE pool (GTP-U is added in XDP, no fragmentation)
+      urr:               # usage reporting from the SMF to the eUPF
+        enable: true
+        volume_threshold_bytes: 943718400
+        volume_quota_bytes: 1073741824
     access_subnet: "192.168.252.1/24"  # access subnet & gateway
     core_subnet: "192.168.250.1/24"  # core subnet & gateway
     mode: af_packet      # Options: af_packet or dpdk

@@ -1,0 +1,56 @@
+---
+# eBPF/XDP user plane (core.upf.type: eupf). BESS is disabled in the
+# sd-core values; this installs the eUPF, the headless "upf" Service the
+# slice config resolves, and the node-side N6 routing and NAT.
+
+- name: copy eUPF chart, Service and N6 script
+  ansible.builtin.copy:
+    src: "{{ item.src }}"
+    dest: "/tmp/{{ item.dest }}"
+    mode: "{{ item.mode | default('0644') }}"
+  loop:
+    - { src: eupf-chart/, dest: eupf-chart/ }
+    - { src: eupf-upf-service.yaml, dest: eupf-upf-service.yaml }
+    - { src: eupf-n6-setup.sh, dest: eupf-n6-setup.sh, mode: "0755" }
+  when: inventory_hostname in groups['master_nodes']
+
+- name: render eUPF values
+  ansible.builtin.template:
+    src: eupf-values.yaml
+    dest: /tmp/eupf-values.yaml
+  when: inventory_hostname in groups['master_nodes']
+
+- name: create the headless upf Service
+  kubernetes.core.k8s:
+    state: present
+    src: /tmp/eupf-upf-service.yaml
+  when: inventory_hostname in groups['master_nodes']
+
+- name: deploy eUPF
+  kubernetes.core.helm:
+    name: eupf
+    chart_ref: /tmp/eupf-chart
+    release_namespace: aether-5gc
+    values_files:
+      - /tmp/eupf-values.yaml
+    wait: true
+  when: inventory_hostname in groups['master_nodes']
+
+- name: route the UE pool to the eUPF and NAT it
+  ansible.builtin.command: /tmp/eupf-n6-setup.sh
+  environment:
+    KUBECONFIG: /etc/rancher/rke2/rke2.yaml
+    UE_POOL: "{{ core.upf.default_upf.ue_ip_pool }}"
+    RAN_SUBNET: "{{ core.ran_subnet | default('172.20.0.0/16', true) }}"
+    MSS: "{{ core.upf.eupf.mss | default(1360) }}"
+  become: true
+  when: inventory_hostname in groups['master_nodes']
+
+- name: restart the SMF so it associates with the eUPF and loads URR settings
+  ansible.builtin.command: kubectl -n aether-5gc rollout restart deploy/smf
+  when: inventory_hostname in groups['master_nodes']
+
+- name: wait for the SMF
+  ansible.builtin.command: kubectl -n aether-5gc rollout status deploy/smf --timeout=180s
+  changed_when: false
+  when: inventory_hostname in groups['master_nodes']

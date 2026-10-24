@@ -291,6 +291,10 @@
       - "{{ local_sd_core_chart_path }}"
   when: inventory_hostname in groups['master_nodes'] and core.helm.local_charts
 
+- name: remove eUPF when the user plane is BESS
+  ansible.builtin.include_tasks: eupf-remove.yml
+  when: (core.upf.type | default('bess')) == 'bess'
+
 # TODO: add systems check to avoid issues (e.g., mongodb needing avx support)
 - name: deploy aether 5gc
   block:
@@ -469,3 +473,16 @@
       when:
         - inventory_hostname in groups['master_nodes']
         - (pod_still_not_ready_names | default([]) | length) > 0
+
+- name: deploy eUPF when it is the user plane
+  ansible.builtin.include_tasks: eupf.yml
+  when: (core.upf.type | default('bess')) == 'eupf'
+
+- name: restart the SMF after switching from eUPF back to BESS
+  ansible.builtin.shell: |
+    kubectl -n aether-5gc rollout restart deploy/smf
+    kubectl -n aether-5gc rollout status deploy/smf --timeout=180s
+  when:
+    - inventory_hostname in groups['master_nodes']
+    - (core.upf.type | default('bess')) == 'bess'
+    - eupf_removed is defined and eupf_removed.changed

@@ -157,10 +157,12 @@ omec-control-plane:
         smfcfg.yaml:
           configuration:
             enableDBStore: true  # Store SMF subscribers in the datastore
+{% if (core.upf.type | default('bess')) == 'eupf' %}
             urr:                 # usage reporting towards the eUPF
-              enable: true
-              volumeThresholdBytes: 943718400
-              volumeQuotaBytes: 1073741824
+              enable: {{ core.upf.eupf.urr.enable | default(true) | lower }}
+              volumeThresholdBytes: {{ core.upf.eupf.urr.volume_threshold_bytes | default(943718400) }}
+              volumeQuotaBytes: {{ core.upf.eupf.urr.volume_quota_bytes | default(1073741824) }}
+{% endif %}
             smfDBName: tossi_smf
             kafkaInfo:
               topicName: tossi-data-source-smf
@@ -484,7 +486,7 @@ omec-sub-provision:
 # Override values for omec-user-plane Helm Chart
 # https://github.com/omec-project/sdcore-helm-charts/blob/main/bess-upf/values.yaml
 omec-user-plane:
-  enable: false # TOSSI: eUPF is the user plane (nfs/eupf/deploy/tossi)
+  enable: {{ (core.upf.type | default('bess')) == 'bess' }}  # TOSSI: BESS or eUPF, see core.upf.type
   nodeSelectors:
     enabled: true
   resources:
