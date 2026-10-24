@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 ---
 # eBPF/XDP user plane (core.upf.type: eupf). BESS is disabled in the
 # sd-core values; this installs the eUPF, the headless "upf" Service the

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 ---
 # Back to BESS (core.upf.type: bess): remove an eUPF left from an earlier
 # install, so the BESS chart can own the "upf" Service again.
