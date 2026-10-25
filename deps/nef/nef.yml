@@ -11,7 +11,6 @@
       ansible.builtin.command: "{{ ROOT_DIR }}/deps/nef/files/deploy-nef.sh"
       environment:
         IMAGE: "{{ release.images.nef }}"
-        KUBECONFIG: "{{ ansible_env.HOME | default('/root') }}/.kube/config"
       register: nef_out
       changed_when: true
       when: nef.enabled | default(true) | bool
