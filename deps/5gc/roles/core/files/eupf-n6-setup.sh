@@ -36,6 +36,10 @@ for dir in -s -d; do
 	iptables -t mangle -C FORWARD -p tcp --tcp-flags SYN,RST SYN $dir "$UE_POOL" -j TCPMSS --set-mss "$MSS" 2>/dev/null ||
 		iptables -t mangle -A FORWARD -p tcp --tcp-flags SYN,RST SYN $dir "$UE_POOL" -j TCPMSS --set-mss "$MSS"
 done
+# systemd-networkd deletes rules it does not own when it restarts (the gnbsim
+# and router roles restart it), so tell it to leave foreign rules alone.
+mkdir -p /etc/systemd/networkd.conf.d
+printf '[Network]\nManageForeignRoutingPolicyRules=no\n' > /etc/systemd/networkd.conf.d/tossi-eupf.conf
 # Felix removes foreign routes on cali* devices in the main table; use table 200.
 ip route replace "$UE_POOL" via "$EIP" dev "$VETH" table 200
 ip rule list | grep -q "to $UE_POOL lookup 200" || ip rule add to "$UE_POOL" lookup 200 priority 100
