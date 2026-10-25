@@ -1,9 +1,9 @@
-apiVersion: onramp.aetherproject.org/v1
+apiVersion: deploy.tossi.org/v1
 kind: Component
 name: oscric
 description: O-RAN SC near-RT RIC
-repo_url: https://github.com/opennetworkinglab/aether-onramp
-docs_url: https://docs.aetherproject.org/onramp/start.html
+repo_url: https://github.com/TOSSI-Foundation/tossi-deploy
+docs_url: https://github.com/TOSSI-Foundation/tossi-deploy#readme
 status: active
 ui_visible: true
 group: ran
@@ -12,11 +12,11 @@ install_tier: 2
 actions:
   - name: ric-install
     description: Deploy OSC near-RT RIC
-    target: aether-oscric-ric-install
+    target: tossi-oscric-ric-install
     lifecycle: install
   - name: ric-uninstall
     description: Remove OSC near-RT RIC
-    target: aether-oscric-ric-uninstall
+    target: tossi-oscric-ric-uninstall
     lifecycle: uninstall
 dependencies:
   requires: []

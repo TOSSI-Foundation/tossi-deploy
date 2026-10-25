@@ -1,8 +1,8 @@
 # OSC RIC
 
-The `aether-oscric` repository helps to deploy the OSC-RIC as part of OnRamp.
+The `tossi-oscric` repository helps to deploy the OSC-RIC as part of tossi-deploy.
 
-To download the 'aether-oscric' repository, use the following command:
+To download the 'tossi-oscric' repository, use the following command:
 ```
 git clone https://github.com/opennetworkinglab/aether-oscric.git
 ```

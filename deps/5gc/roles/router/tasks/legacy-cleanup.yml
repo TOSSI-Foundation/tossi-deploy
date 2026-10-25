@@ -1,0 +1,41 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
+---
+# Hosts set up by Aether OnRamp have the same units and network files under
+# aether-* names. Remove them so they do not fight the tossi-* ones.
+
+- name: stop and disable legacy aether units
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    state: stopped
+    enabled: false
+  loop:
+    - aether-ue-nat.service
+    - aether-5gc-macvlan.service
+  failed_when: false
+  become: true
+  when: inventory_hostname in groups['master_nodes']
+
+- name: delete legacy aether units and network files
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /etc/systemd/system/aether-ue-nat.service
+    - /etc/systemd/system/aether-5gc-macvlan.service
+    - /etc/systemd/network/10-aether-access.netdev
+    - /etc/systemd/network/20-aether-access.network
+    - /etc/systemd/network/10-aether-core.netdev
+    - /etc/systemd/network/20-aether-core.network
+  register: legacy_removed
+  become: true
+  when: inventory_hostname in groups['master_nodes']
+
+- name: reload systemd after removing legacy units
+  ansible.builtin.systemd:
+    daemon_reload: true
+  become: true
+  when:
+    - inventory_hostname in groups['master_nodes']
+    - legacy_removed is changed

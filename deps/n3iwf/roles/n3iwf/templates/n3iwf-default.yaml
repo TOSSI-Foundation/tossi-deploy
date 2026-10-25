@@ -9,7 +9,7 @@ configuration:
         mcc: "001"
         mnc: "01"
       n3iwfId: {{ n3iwf_id | int }}
-    name: aether_n3iwf
+    name: tossi_n3iwf
     supportedTaList:
       - tac: 1
         broadcastPlmnList:
@@ -30,7 +30,7 @@ configuration:
   localSctpAddress: "{{ n2_ip }}"
   gtpBindAddress: "{{ n3_ip }}"
   nasTcpPort: 20000
-  fqdn: n3iwf.aether.org
+  fqdn: n3iwf.tossi.local
   privateKey: /opt/n3iwf.key
   certificateAuthority: /opt/n3iwf.crt
   certificate: /opt/n3iwf.crt

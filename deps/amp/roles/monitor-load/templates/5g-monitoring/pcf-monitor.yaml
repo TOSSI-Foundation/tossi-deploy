@@ -5,14 +5,14 @@ apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
 metadata:
   name: pcf
-  namespace: aether-5gc
+  namespace: tossi-core
 spec:
   endpoints:
     - path: /metrics
       port: prometheus-exporter
   namespaceSelector:
     matchNames:
-      - aether-5gc
+      - tossi-core
   selector:
     matchLabels:
       app: pcf

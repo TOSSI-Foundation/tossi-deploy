@@ -3,7 +3,7 @@
 
 ---
 # eBPF/XDP user plane (core.upf.type: eupf). BESS is disabled in the
-# sd-core values; this installs the eUPF, the headless "upf" Service the
+# core values; this installs the eUPF, the headless "upf" Service the
 # slice config resolves, and the node-side N6 routing and NAT.
 
 - name: copy eUPF chart, Service and N6 script
@@ -33,7 +33,7 @@
   kubernetes.core.helm:
     name: eupf
     chart_ref: /tmp/eupf-chart
-    release_namespace: aether-5gc
+    release_namespace: tossi-core
     values_files:
       - /tmp/eupf-values.yaml
     wait: true
@@ -50,10 +50,10 @@
   when: inventory_hostname in groups['master_nodes']
 
 - name: restart the SMF so it associates with the eUPF and loads URR settings
-  ansible.builtin.command: kubectl -n aether-5gc rollout restart deploy/smf
+  ansible.builtin.command: kubectl -n tossi-core rollout restart deploy/smf
   when: inventory_hostname in groups['master_nodes']
 
 - name: wait for the SMF
-  ansible.builtin.command: kubectl -n aether-5gc rollout status deploy/smf --timeout=180s
+  ansible.builtin.command: kubectl -n tossi-core rollout status deploy/smf --timeout=180s
   changed_when: false
   when: inventory_hostname in groups['master_nodes']

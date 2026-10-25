@@ -13,10 +13,10 @@ resources:
 #   tags:
 #     bess: <bess image tag>
 #     pfcpiface: <pfcp image tag>
-#     tools: <aether-pod-init image tag>
+#     tools: <tossi-pod-init image tag>
 config:
   upf:
-    name: "aether-upf"
+    name: "tossi-upf"
     sriov:
       enabled: {{ (core.upf.mode == 'dpdk') | ternary('true', 'false') }}
     hugepage:

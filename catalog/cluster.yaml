@@ -1,9 +1,9 @@
-apiVersion: onramp.aetherproject.org/v1
+apiVersion: deploy.tossi.org/v1
 kind: Component
 name: cluster
 description: Cluster-level operations
-repo_url: https://github.com/opennetworkinglab/aether-onramp
-docs_url: https://docs.aetherproject.org/onramp/start.html
+repo_url: https://github.com/TOSSI-Foundation/tossi-deploy
+docs_url: https://github.com/TOSSI-Foundation/tossi-deploy#readme
 status: active
 ui_visible: false
 group: meta
@@ -11,21 +11,21 @@ install_tier: 4
 actions:
   - name: pingall
     description: Ping all cluster nodes
-    target: aether-pingall
+    target: tossi-pingall
   - name: install
     description: Deploy the quickstart stack
-    target: aether-install
+    target: tossi-install
     lifecycle: install
   - name: uninstall
     description: Remove the quickstart stack
-    target: aether-uninstall
+    target: tossi-uninstall
     lifecycle: uninstall
   - name: add-upfs
     description: Add additional UPFs
-    target: aether-add-upfs
+    target: tossi-add-upfs
   - name: remove-upfs
     description: Remove additional UPFs
-    target: aether-remove-upfs
+    target: tossi-remove-upfs
 dependencies:
   requires: []
   required_by: []

@@ -42,31 +42,31 @@
   when: inventory_hostname in groups['master_nodes']
   become: true
 
-- name: copy 10-aether-access.netdev to {{ systemd_network_dir }}/10-aether-access.netdev
+- name: copy 10-tossi-access.netdev to {{ systemd_network_dir }}/10-tossi-access.netdev
   template:
-    src: roles/router/templates/systemd/10-aether-access.netdev
-    dest: "{{ systemd_network_dir }}/10-aether-access.netdev"
+    src: roles/router/templates/systemd/10-tossi-access.netdev
+    dest: "{{ systemd_network_dir }}/10-tossi-access.netdev"
   when: inventory_hostname in groups['master_nodes']
   become: true
 
-- name: copy 20-aether-access.network to {{ systemd_network_dir }}/20-aether-access.network
+- name: copy 20-tossi-access.network to {{ systemd_network_dir }}/20-tossi-access.network
   template:
-    src: roles/router/templates/systemd/20-aether-access.network
-    dest: "{{ systemd_network_dir }}/20-aether-access.network"
+    src: roles/router/templates/systemd/20-tossi-access.network
+    dest: "{{ systemd_network_dir }}/20-tossi-access.network"
   when: inventory_hostname in groups['master_nodes']
   become: true
 
-- name: copy 10-aether-core.netdev to {{ systemd_network_dir }}/10-aether-core.netdev
+- name: copy 10-tossi-core.netdev to {{ systemd_network_dir }}/10-tossi-core.netdev
   template:
-    src: roles/router/templates/systemd/10-aether-core.netdev
-    dest: "{{ systemd_network_dir }}/10-aether-core.netdev"
+    src: roles/router/templates/systemd/10-tossi-core.netdev
+    dest: "{{ systemd_network_dir }}/10-tossi-core.netdev"
   when: inventory_hostname in groups['master_nodes']
   become: true
 
-- name: copy 20-aether-core.network to {{ systemd_network_dir }}/20-aether-core.network
+- name: copy 20-tossi-core.network to {{ systemd_network_dir }}/20-tossi-core.network
   template:
-    src: roles/router/templates/systemd/20-aether-core.network
-    dest: "{{ systemd_network_dir }}/20-aether-core.network"
+    src: roles/router/templates/systemd/20-tossi-core.network
+    dest: "{{ systemd_network_dir }}/20-tossi-core.network"
   when: inventory_hostname in groups['master_nodes']
   become: true
 
@@ -116,10 +116,10 @@
     - (data_iface_network_filename | default('') | trim) != ''
   become: true
 
-- name: copy aether-ue-nat.service to {{ systemd_system_dir }}/aether-ue-nat.service
+- name: copy tossi-ue-nat.service to {{ systemd_system_dir }}/tossi-ue-nat.service
   template:
-    src: roles/router/templates/systemd/aether-ue-nat.service
-    dest: "{{ systemd_system_dir }}/aether-ue-nat.service"
+    src: roles/router/templates/systemd/tossi-ue-nat.service
+    dest: "{{ systemd_system_dir }}/tossi-ue-nat.service"
   when: inventory_hostname in groups['master_nodes']
   become: true
 
@@ -129,16 +129,16 @@
   when: inventory_hostname in groups['master_nodes']
   become: true
 
-- name: enable aether-ue-nat.service
+- name: enable tossi-ue-nat.service
   systemd:
-    name: aether-ue-nat.service
+    name: tossi-ue-nat.service
     enabled: true
   when: inventory_hostname in groups['master_nodes']
   become: true
 
-- name: start aether-ue-nat.service
+- name: start tossi-ue-nat.service
   systemd:
-    name: aether-ue-nat.service
+    name: tossi-ue-nat.service
     state: started
   when: inventory_hostname in groups['master_nodes']
   become: true

@@ -6,14 +6,14 @@ apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
 metadata:
   name: enodebd
-  namespace: aether-apps
+  namespace: tossi-apps
 spec:
   endpoints:
     - path: /
       port: prometheus-exporter
   namespaceSelector:
     matchNames:
-      - aether-apps
+      - tossi-apps
   selector:
     matchLabels:
       app.kubernetes.io/name: enodebd

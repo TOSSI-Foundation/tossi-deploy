@@ -29,23 +29,23 @@
       Run the k8s provisioning flow first, or install 5GC core with a valid
       kubeconfig_source so the cluster context is bootstrapped.
 
-- name: remove aether upfs
+- name: remove tossi upfs
   kubernetes.core.helm:
     name: bess-upf
-    release_namespace: aether-upf-{{ item.key }}
+    release_namespace: tossi-upf-{{ item.key }}
     state: absent
     wait: true
   with_dict: "{{ core.upf.additional_upfs}}"
   when: inventory_hostname in groups['master_nodes']
   ignore_errors: yes
 
-- name: delete namespace aether-upf
+- name: delete namespace tossi-upf
   command:
     argv:
       - kubectl
       - delete
       - namespace
-      - "aether-upf-{{ item.key }}"
+      - "tossi-upf-{{ item.key }}"
   with_dict: "{{ core.upf.additional_upfs}}"
   when: inventory_hostname in groups['master_nodes']
   ignore_errors: yes

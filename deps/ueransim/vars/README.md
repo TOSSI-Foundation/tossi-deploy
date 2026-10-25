@@ -1,6 +1,6 @@
-# OnRamp Variables
+# tossi-deploy Variables
 
-File `main.yml` specifies global variables used to configure how Aether is deployed.
+File `main.yml` specifies global variables used to configure how TOSSI is deployed.
 By default, it is configured for the Quick Start deployment. The other files define
 common configurations, any one of which you can copy to `main.yml`, and then
 edit to account for your local details. These alternative configurations include:

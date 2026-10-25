@@ -1,8 +1,8 @@
 # AMP
 
-## Aether Monitoring Platform
+## TOSSI Monitoring Platform
 
-The amp repository builds the Aether Monitoring Platform. It relies on a k8s cluster that can be created from the k8s repository.
+The amp repository builds the TOSSI Monitoring Platform. It relies on a k8s cluster that can be created from the k8s repository.
 
 ### Step-by-Step Installation
 To install AMP, follow these steps:

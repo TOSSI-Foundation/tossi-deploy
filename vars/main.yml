@@ -13,7 +13,7 @@ k8s:
     version: v1.36.4+rke2r1
     ready_timeout: 900s     # node-Ready wait; raise on slow registry links
     config:
-      token: aether-k8s-rke2
+      token: tossi-rke2
       port: 9345
       params_file:
         master: "deps/k8s/roles/rke2/templates/master-config.yaml"
@@ -24,7 +24,7 @@ k8s:
 
 core:
   data_iface: eth0
-  values_file: "deps/5gc/roles/core/templates/sdcore-5g-values.yaml"
+  values_file: "deps/5gc/roles/core/templates/tossi-5g-values.yaml"
   ran_subnet: "172.20.0.0/16"    # set to empty string to get subnet from 'data_iface'
   helm:
     local_charts: false      # set chart_ref to local path name if true
@@ -50,6 +50,10 @@ core:
         access: "192.168.252.3"
         core:   "192.168.250.3"
       ue_ip_pool: "192.168.100.0/24"
+  mongodb:
+    probe_timeout: 30        # seconds; raise if MongoDB restart-loops on a busy host
+    init_retry_attempts: 60  # replica set init retries on first boot
+    init_retry_delay: 10     # seconds between retries
   amf:
     ip: "10.76.28.113"
     # external_traffic_policy: Local  # Options: Cluster or Local

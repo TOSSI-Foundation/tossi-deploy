@@ -24,6 +24,6 @@
 
     - name: remove NEF
       ansible.builtin.shell: |
-        kubectl -n aether-5gc delete deployment/nef service/nef configmap/nef-config secret/nef-certs --ignore-not-found
+        kubectl -n tossi-core delete deployment/nef service/nef configmap/nef-config secret/nef-certs --ignore-not-found
       changed_when: true
       tags: uninstall

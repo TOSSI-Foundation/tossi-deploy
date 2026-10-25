@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 The Linux Foundation
 # SPDX-License-Identifier: Apache-2.0
 
-name: Reusable OnRamp Quickstart
+name: Reusable tossi-deploy Quickstart
 
 on:
   workflow_call:
@@ -98,7 +98,7 @@ jobs:
           ansible-galaxy collection install -r requirements.yml
           ansible-galaxy collection list community.docker
 
-      - name: Configure OnRamp
+      - name: Configure tossi-deploy
         run: |
           MYIP=$(hostname -I | awk '{print $1}')
           echo "MY IP is: $MYIP"
@@ -153,9 +153,9 @@ jobs:
 
           ${{ inputs.configure_commands }}
 
-          make aether-pingall
+          make tossi-pingall
 
-      - name: Install Aether
+      - name: Install TOSSI
         run: |
           ${{ inputs.install_commands }}
 

@@ -1,13 +1,13 @@
 # 5gc
 
-The 5gc repository builds a standalone Aether core with a physical RAN setup.
+The 5gc repository builds a standalone TOSSI core with a physical RAN setup.
 It depends on a k8s cluster, which can be deployed using the k8s repository to create a multi-node cluster.
 
 To set up the 5gc repository, you need to provide the following:
 
 1. Node configurations with IP addresses in the hosts.ini file.
    - You can specify both master and worker nodes.
-2. Aether configuration parameters, such as `data_iface`, in the `./vars/main.yml` file.
+2. TOSSI configuration parameters, such as `data_iface`, in the `./vars/main.yml` file.
 
 To download the 5gc repository, use the following command:
 ```
@@ -22,7 +22,7 @@ To install the 5g-core, follow these steps:
 1. Set the configuration variables in the `vars/main.yml` file.
    - Specify the "data_iface" parameter as the network interface name of the machine.
    - Set the "values_file" parameter:
-      - Use "roles/core/templates/sdcore-5g-values.yaml" for a stateful 5g core.
+      - Use "roles/core/templates/tossi-5g-values.yaml" for a stateful 5g core.
       - Set `core.upf.mode` to `dpdk` when you want the built-in UPF rendered with SR-IOV, hugepages, and `vfioveth` networking.
    - If the `core.ran_subnet` parameter is left empty, the core will use the subnet of "data_iface" for UPF.
 2. Add the hosts to `hosts.ini`.

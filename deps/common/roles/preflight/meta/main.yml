@@ -1,10 +1,10 @@
 ---
 galaxy_info:
   role_name: preflight
-  namespace: aether
-  author: Aether OnRamp
+  namespace: tossi
+  author: tossi-deploy
   description: >-
-    Shared preflight checks for OnRamp deployments. Each entry point under
+    Shared preflight checks for tossi-deploy deployments. Each entry point under
     `tasks/` is a self-contained sanity check that callers include via
     `tasks_from:` from their role's `start.yml` or `install.yml`.
   license: Apache-2.0

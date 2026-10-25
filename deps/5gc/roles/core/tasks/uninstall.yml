@@ -15,29 +15,33 @@
       Run the k8s provisioning flow first, or set kubeconfig_source and rerun
       the install path that bootstraps it.
 
-- name: delete local charts from /tmp/sdcore-helm-charts/
+- name: delete local charts from /tmp/tossi-charts/
   file:
-    path: /tmp/sdcore-helm-charts/
+    path: /tmp/tossi-charts/
     state: absent
   when: inventory_hostname in groups['master_nodes']  and core.helm.local_charts
   ignore_errors: yes
 
-- name: remove aether 5gc
+- name: remove the eUPF and its node routing
+  ansible.builtin.include_tasks: eupf-remove.yml
+  when: inventory_hostname in groups['master_nodes']
+
+- name: remove tossi 5gc
   kubernetes.core.helm:
-    name: sd-core
-    release_namespace: aether-5gc
+    name: tossi-core
+    release_namespace: tossi-core
     state: absent
     wait: true
   when: inventory_hostname in groups['master_nodes']
   ignore_errors: yes
 
-- name: waiting for aether pods to terminate
+- name: waiting for tossi pods to terminate
   command:
     argv:
       - kubectl
       - wait
       - -n
-      - aether-5gc
+      - tossi-core
       - --for=delete
       - --all=true
       - -l
@@ -47,13 +51,13 @@
   when: inventory_hostname in groups['master_nodes']
   ignore_errors: yes
 
-- name: delete namespace aether-5gc
+- name: delete namespace tossi-core
   command:
     argv:
       - kubectl
       - delete
       - namespace
-      - aether-5gc
+      - tossi-core
   when: inventory_hostname in groups['master_nodes']
   ignore_errors: yes
 

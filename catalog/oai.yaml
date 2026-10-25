@@ -1,9 +1,9 @@
-apiVersion: onramp.aetherproject.org/v1
+apiVersion: deploy.tossi.org/v1
 kind: Component
 name: oai
 description: OpenAirInterface RAN
-repo_url: https://github.com/opennetworkinglab/aether-onramp
-docs_url: https://docs.aetherproject.org/onramp/start.html
+repo_url: https://github.com/TOSSI-Foundation/tossi-deploy
+docs_url: https://github.com/TOSSI-Foundation/tossi-deploy#readme
 status: active
 ui_visible: true
 group: ran
@@ -13,19 +13,19 @@ install_tier: 3
 actions:
   - name: gnb-install
     description: Deploy OAI gNB
-    target: aether-oai-gnb-install
+    target: tossi-oai-gnb-install
     lifecycle: install
   - name: gnb-uninstall
     description: Remove OAI gNB
-    target: aether-oai-gnb-uninstall
+    target: tossi-oai-gnb-uninstall
     lifecycle: uninstall
   - name: uesim-start
     description: Start OAI UE simulator
-    target: aether-oai-uesim-start
+    target: tossi-oai-uesim-start
     lifecycle: start
   - name: uesim-stop
     description: Stop OAI UE simulator
-    target: aether-oai-uesim-stop
+    target: tossi-oai-uesim-stop
     lifecycle: stop
 dependencies:
   requires: [5gc]

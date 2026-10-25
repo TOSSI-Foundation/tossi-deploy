@@ -56,7 +56,7 @@
 
 - name: generate self-signed certificate
   command: >
-    openssl req -new -x509 -key /tmp/n3iwf.key -out /tmp/n3iwf.crt -days 365 -subj "/C=US/ST=State/L=City/O=Organization/OU=Unit/CN=aetherproject.org"
+    openssl req -new -x509 -key /tmp/n3iwf.key -out /tmp/n3iwf.crt -days 365 -subj "/C=US/ST=State/L=City/O=Organization/OU=Unit/CN=tossiproject.org"
   args:
     creates: "/tmp/n3iwf.crt"
   when: inventory_hostname in groups['n3iwf_nodes']

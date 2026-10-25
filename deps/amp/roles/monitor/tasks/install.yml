@@ -106,9 +106,9 @@
     dest: "/tmp/monitor-values.yaml"
   when: inventory_hostname in groups['master_nodes']
 
-- name: deploy aether monitor-crd
+- name: deploy tossi monitor-crd
   block:
-    - name: deploy aether monitor-crd
+    - name: deploy tossi monitor-crd
       kubernetes.core.helm:
         update_repo_cache: true
         name: rancher-monitoring-crd
@@ -127,11 +127,11 @@
       register: result
   rescue:
     - debug:
-        msg: "Failed to deploy aether monitor-crd after multiple attempts."
+        msg: "Failed to deploy tossi monitor-crd after multiple attempts."
 
-- name: deploy aether monitor
+- name: deploy tossi monitor
   block:
-    - name: deploy aether monitor
+    - name: deploy tossi monitor
       kubernetes.core.helm:
         update_repo_cache: true
         name: rancher-monitoring
@@ -150,4 +150,4 @@
       register: result
   rescue:
     - debug:
-        msg: "Failed to deploy aether monitor after multiple attempts."
+        msg: "Failed to deploy tossi monitor after multiple attempts."

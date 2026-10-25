@@ -1,12 +1,16 @@
 ---
 
+- name: remove legacy aether host units
+  ansible.builtin.import_tasks: roles/router/tasks/legacy-cleanup.yml
+
+
 # TODO: running on master node for now (fix to run on multiple nodes)
 
 # Path is shared with install.yml; declared up-front so the recovery
 # slurp below and the later set_fact block use one source of truth.
 - name: declare paths shared with install.yml
   ansible.builtin.set_fact:
-    router_sysctl_backup_file: /var/lib/aether-5gc-router-sysctl-backup.conf
+    router_sysctl_backup_file: /var/lib/tossi-router-sysctl-backup.conf
 
 # Recover the install-time data_iface from the sysctl backup file.
 # The backup was written by install.yml in the form
@@ -169,49 +173,49 @@
   become: true
   ignore_errors: yes
 
-- name: stop aether-ue-nat.service
+- name: stop tossi-ue-nat.service
   systemd:
-    name: aether-ue-nat.service
+    name: tossi-ue-nat.service
     state: stopped
   when: inventory_hostname in groups['master_nodes']
   become: true
   ignore_errors: yes
 
-- name: disable aether-ue-nat.service
+- name: disable tossi-ue-nat.service
   systemd:
-    name: aether-ue-nat.service
+    name: tossi-ue-nat.service
     enabled: false
   when: inventory_hostname in groups['master_nodes']
   become: true
   ignore_errors: yes
 
-- name: delete {{ systemd_system_dir }}/aether-ue-nat.service
+- name: delete {{ systemd_system_dir }}/tossi-ue-nat.service
   file:
-    path: "{{ systemd_system_dir }}/aether-ue-nat.service"
+    path: "{{ systemd_system_dir }}/tossi-ue-nat.service"
     state: absent
   when: inventory_hostname in groups['master_nodes']
   become: true
   ignore_errors: yes
 
-- name: stop aether-5gc-macvlan.service
+- name: stop tossi-macvlan.service
   systemd:
-    name: aether-5gc-macvlan.service
+    name: tossi-macvlan.service
     state: stopped
   when: inventory_hostname in groups['master_nodes']
   become: true
   ignore_errors: yes
 
-- name: disable aether-5gc-macvlan.service
+- name: disable tossi-macvlan.service
   systemd:
-    name: aether-5gc-macvlan.service
+    name: tossi-macvlan.service
     enabled: false
   when: inventory_hostname in groups['master_nodes']
   become: true
   ignore_errors: yes
 
-- name: delete {{ systemd_system_dir }}/aether-5gc-macvlan.service
+- name: delete {{ systemd_system_dir }}/tossi-macvlan.service
   file:
-    path: "{{ systemd_system_dir }}/aether-5gc-macvlan.service"
+    path: "{{ systemd_system_dir }}/tossi-macvlan.service"
     state: absent
   when: inventory_hostname in groups['master_nodes']
   become: true
@@ -347,33 +351,33 @@
   become: true
   ignore_errors: yes
 
-- name: delete {{ systemd_network_dir }}/20-aether-core.network
+- name: delete {{ systemd_network_dir }}/20-tossi-core.network
   file:
-    path: "{{ systemd_network_dir }}/20-aether-core.network"
+    path: "{{ systemd_network_dir }}/20-tossi-core.network"
     state: absent
   when: inventory_hostname in groups['master_nodes']
   become: true
   ignore_errors: yes
 
-- name: delete {{ systemd_network_dir }}/10-aether-core.netdev
+- name: delete {{ systemd_network_dir }}/10-tossi-core.netdev
   file:
-    path: "{{ systemd_network_dir }}/10-aether-core.netdev"
+    path: "{{ systemd_network_dir }}/10-tossi-core.netdev"
     state: absent
   when: inventory_hostname in groups['master_nodes']
   become: true
   ignore_errors: yes
 
-- name: delete {{ systemd_network_dir }}/20-aether-access.network
+- name: delete {{ systemd_network_dir }}/20-tossi-access.network
   file:
-    path: "{{ systemd_network_dir }}/20-aether-access.network"
+    path: "{{ systemd_network_dir }}/20-tossi-access.network"
     state: absent
   when: inventory_hostname in groups['master_nodes'] and core.upf.multihop_gnb == false
   become: true
   ignore_errors: yes
 
-- name: delete  {{ systemd_network_dir }}/10-aether-access.netdev
+- name: delete  {{ systemd_network_dir }}/10-tossi-access.netdev
   file:
-    path: "{{ systemd_network_dir }}/10-aether-access.netdev"
+    path: "{{ systemd_network_dir }}/10-tossi-access.netdev"
     state: absent
   when: inventory_hostname in groups['master_nodes'] and core.upf.multihop_gnb == false
   become: true

@@ -3,7 +3,7 @@
 
 # GitHub Actions workflow replicating quickstart.groovy functionality
 
-name: Aether OnRamp Quickstart
+name: tossi-deploy Quickstart
 
 on:
   workflow_dispatch:
@@ -86,14 +86,14 @@ jobs:
         sed -i "s/10.76.28.113/$MYIP/" vars/main.yml
         sed -i "s/ens18/$MYIFC/g" vars/main.yml
       install_commands: |
-        make aether-k8s-install
-        make aether-5gc-install
-        make aether-gnbsim-install
+        make tossi-k8s-install
+        make tossi-5gc-install
+        make tossi-gnbsim-install
       inspect_commands: |
-        kubectl get pods -n aether-5gc -o custom-columns=NAME:.metadata.name,READY:.status.containerStatuses[*].ready,STATUS:.status.phase,RESTARTS:.status.containerStatuses[*].restartCount,IMAGE:.spec.containers[*].image
+        kubectl get pods -n tossi-core -o custom-columns=NAME:.metadata.name,READY:.status.containerStatuses[*].ready,STATUS:.status.phase,RESTARTS:.status.containerStatuses[*].restartCount,IMAGE:.spec.containers[*].image
         docker ps
       run_commands: |
-        make aether-gnbsim-run
+        make tossi-gnbsim-run
         docker exec gnbsim-1 cat summary.log
       validate_commands: |
         docker exec gnbsim-1 cat summary.log | grep "Ue's Passed" | grep -v "Passed: 0"

@@ -1,9 +1,9 @@
 # OAI gNB
 
-The `aether-oai` repository allows OAI RAN (both physical and simulated) to work with the Aether SD-Core using Docker.
+The `tossi-oai` repository allows OAI RAN (both physical and simulated) to work with the TOSSI Core using Docker.
 It has been tested in simulation mode and with USRP X310 as the RAN hardware.
 
-To download the 'aether-oai' repository, use the following command:
+To download the 'tossi-oai' repository, use the following command:
 ```
 git clone https://github.com/opennetworkinglab/aether-oai.git
 ```
@@ -16,7 +16,7 @@ To install oai-gNB, follow these steps:
    - Set the "data_iface" parameter to the network interface name of the machine.
    - Set "network.name" to the name of the Docker network to be created.
    - Set "network.bridge.name" to the name of the interface to be created.
-   - Set "subnet", which should correspond to the "ran_subnet" of 5GC (SD-Core) or the machine's subnet.
+   - Set "subnet", which should correspond to the "ran_subnet" of 5GC (TOSSI Core) or the machine's subnet.
    - run `make oai-router-install` to create the network.
       - To remove the network, run `make oai-router-uninstall`.
 3. Start the OAI-gNB Docker containers:
@@ -24,7 +24,7 @@ To install oai-gNB, follow these steps:
    - Set "simulation" to true to run in simulation mode.
    - Set "gnb_conf" path for corresponding conf file for gNB i.e., for simulation.
    - Set "gnb_ip" for gNB container, it should in same subnet as network.
-   - Set "core.amf.ip" with IP address of Aether core.
+   - Set "core.amf.ip" with IP address of TOSSI core.
    - Start docker container using `make oai-gnb-install`.
       - To stop the gNB, run `make oai-gnb-stop`.
 4. Start the UE simulation:

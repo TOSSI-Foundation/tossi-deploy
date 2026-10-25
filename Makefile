@@ -1,101 +1,96 @@
 #### Variables ####
 
 export ROOT_DIR ?= $(PWD)
-export AETHER_ROOT_DIR ?= $(ROOT_DIR)
+export TOSSI_ROOT_DIR ?= $(ROOT_DIR)
 
-export SDRAN_ROOT_DIR ?= $(AETHER_ROOT_DIR)/deps/sdran
-export 5GC_ROOT_DIR ?= $(AETHER_ROOT_DIR)/deps/5gc
-export 4GC_ROOT_DIR ?= $(AETHER_ROOT_DIR)/deps/4gc
-export AMP_ROOT_DIR ?= $(AETHER_ROOT_DIR)/deps/amp
-export GNBSIM_ROOT_DIR ?= $(AETHER_ROOT_DIR)/deps/gnbsim
-export OAI_ROOT_DIR ?= $(AETHER_ROOT_DIR)/deps/oai
-export OSCRIC_ROOT_DIR ?= $(AETHER_ROOT_DIR)/deps/oscric
-export SRSRAN_ROOT_DIR ?= $(AETHER_ROOT_DIR)/deps/srsran
-export OCUDU_ROOT_DIR ?= $(AETHER_ROOT_DIR)/deps/ocudu
-export UERANSIM_ROOT_DIR ?= $(AETHER_ROOT_DIR)/deps/ueransim
-export N3IWF_ROOT_DIR ?= $(AETHER_ROOT_DIR)/deps/n3iwf
-export K8S_ROOT_DIR ?= $(AETHER_ROOT_DIR)/deps/k8s
+export SDRAN_ROOT_DIR ?= $(TOSSI_ROOT_DIR)/deps/sdran
+export 5GC_ROOT_DIR ?= $(TOSSI_ROOT_DIR)/deps/5gc
+export 4GC_ROOT_DIR ?= $(TOSSI_ROOT_DIR)/deps/4gc
+export AMP_ROOT_DIR ?= $(TOSSI_ROOT_DIR)/deps/amp
+export GNBSIM_ROOT_DIR ?= $(TOSSI_ROOT_DIR)/deps/gnbsim
+export OAI_ROOT_DIR ?= $(TOSSI_ROOT_DIR)/deps/oai
+export OSCRIC_ROOT_DIR ?= $(TOSSI_ROOT_DIR)/deps/oscric
+export SRSRAN_ROOT_DIR ?= $(TOSSI_ROOT_DIR)/deps/srsran
+export OCUDU_ROOT_DIR ?= $(TOSSI_ROOT_DIR)/deps/ocudu
+export UERANSIM_ROOT_DIR ?= $(TOSSI_ROOT_DIR)/deps/ueransim
+export N3IWF_ROOT_DIR ?= $(TOSSI_ROOT_DIR)/deps/n3iwf
+export K8S_ROOT_DIR ?= $(TOSSI_ROOT_DIR)/deps/k8s
 
-export ANSIBLE_NAME ?= ansible-aether
-export ANSIBLE_CONFIG ?= $(AETHER_ROOT_DIR)/ansible.cfg
-export HOSTS_INI_FILE ?= $(AETHER_ROOT_DIR)/hosts.ini
+export ANSIBLE_NAME ?= ansible-tossi
+export ANSIBLE_CONFIG ?= $(TOSSI_ROOT_DIR)/ansible.cfg
+export HOSTS_INI_FILE ?= $(TOSSI_ROOT_DIR)/hosts.ini
 
-export EXTRA_VARS ?= "@$(AETHER_ROOT_DIR)/vars/main.yml" --extra-vars "@$(AETHER_ROOT_DIR)/release.yaml"
+export EXTRA_VARS ?= "@$(TOSSI_ROOT_DIR)/vars/main.yml" --extra-vars "@$(TOSSI_ROOT_DIR)/release.yaml"
 
 
 #### Validate Ansible Configuration ####
-aether-pingall:
-	echo $(AETHER_ROOT_DIR)
-	ansible-playbook -i $(HOSTS_INI_FILE) $(AETHER_ROOT_DIR)/pingall.yml \
+tossi-pingall:
+	echo $(TOSSI_ROOT_DIR)
+	ansible-playbook -i $(HOSTS_INI_FILE) $(TOSSI_ROOT_DIR)/pingall.yml \
 		--extra-vars "ROOT_DIR=$(ROOT_DIR)" --extra-vars $(EXTRA_VARS)
 
-#### Provision AETHER Components for 5G ####
-aether-k8s-install: k8s-install
-aether-k8s-uninstall: k8s-uninstall
-aether-5gc-install: 5gc-install
-aether-5gc-uninstall: 5gc-uninstall
-aether-gnbsim-install: gnbsim-install
-aether-gnbsim-uninstall: gnbsim-uninstall
-aether-amp-install: amp-install
-aether-amp-uninstall: amp-uninstall
-aether-sdran-install: sdran-install
-aether-sdran-uninstall: sdran-uninstall
-aether-ueransim-install: ueransim-install
-aether-ueransim-uninstall: ueransim-uninstall
-aether-oai-gnb-install: oai-gnb-install
-aether-oai-gnb-uninstall: oai-gnb-uninstall
-aether-oai-uesim-start: oai-uesim-start
-aether-oai-uesim-stop: oai-uesim-stop
-aether-srsran-gnb-install: srsran-gnb-install
-aether-srsran-gnb-uninstall: srsran-gnb-uninstall
-aether-srsran-uesim-start: srsran-uesim-start
-aether-srsran-uesim-stop: srsran-uesim-stop
-aether-ocudu-gnb-install: ocudu-gnb-install
-aether-ocudu-gnb-uninstall: ocudu-gnb-uninstall
-aether-ocudu-uesim-start: ocudu-uesim-start
-aether-ocudu-uesim-stop: ocudu-uesim-stop
-aether-oscric-ric-install: oscric-ric-install
-aether-oscric-ric-uninstall: oscric-ric-uninstall
-aether-n3iwf-install: n3iwf-install
-aether-n3iwf-uninstall: n3iwf-uninstall
+#### Provision TOSSI Components for 5G ####
+tossi-k8s-install: k8s-install
+tossi-k8s-uninstall: k8s-uninstall
+tossi-5gc-install: 5gc-install
+tossi-5gc-uninstall: 5gc-uninstall
+tossi-gnbsim-install: gnbsim-install
+tossi-gnbsim-uninstall: gnbsim-uninstall
+tossi-amp-install: amp-install
+tossi-amp-uninstall: amp-uninstall
+tossi-sdran-install: sdran-install
+tossi-sdran-uninstall: sdran-uninstall
+tossi-ueransim-install: ueransim-install
+tossi-ueransim-uninstall: ueransim-uninstall
+tossi-oai-gnb-install: oai-gnb-install
+tossi-oai-gnb-uninstall: oai-gnb-uninstall
+tossi-oai-uesim-start: oai-uesim-start
+tossi-oai-uesim-stop: oai-uesim-stop
+tossi-srsran-gnb-install: srsran-gnb-install
+tossi-srsran-gnb-uninstall: srsran-gnb-uninstall
+tossi-srsran-uesim-start: srsran-uesim-start
+tossi-srsran-uesim-stop: srsran-uesim-stop
+tossi-ocudu-gnb-install: ocudu-gnb-install
+tossi-ocudu-gnb-uninstall: ocudu-gnb-uninstall
+tossi-ocudu-uesim-start: ocudu-uesim-start
+tossi-ocudu-uesim-stop: ocudu-uesim-stop
+tossi-oscric-ric-install: oscric-ric-install
+tossi-oscric-ric-uninstall: oscric-ric-uninstall
+tossi-n3iwf-install: n3iwf-install
+tossi-n3iwf-uninstall: n3iwf-uninstall
 
 #### Shortcut for QuickStart Only ####
-aether-install: k8s-install 5gc-install gnbsim-install amp-install
-aether-uninstall: amp-uninstall gnbsim-uninstall 5gc-uninstall k8s-uninstall
+tossi-install: k8s-install 5gc-install gnbsim-install amp-install
+tossi-uninstall: amp-uninstall gnbsim-uninstall 5gc-uninstall k8s-uninstall
 
 #### TOSSI Core (used by ./tossi) ####
 tossi-images:
-	ansible-playbook -i $(HOSTS_INI_FILE) $(AETHER_ROOT_DIR)/images.yml \
+	ansible-playbook -i $(HOSTS_INI_FILE) $(TOSSI_ROOT_DIR)/images.yml \
 		--extra-vars "ROOT_DIR=$(ROOT_DIR)" --extra-vars $(EXTRA_VARS)
 tossi-nef-install:
-	ansible-playbook -i $(HOSTS_INI_FILE) $(AETHER_ROOT_DIR)/deps/nef/nef.yml --tags install \
+	ansible-playbook -i $(HOSTS_INI_FILE) $(TOSSI_ROOT_DIR)/deps/nef/nef.yml --tags install \
 		--extra-vars "ROOT_DIR=$(ROOT_DIR)" --extra-vars $(EXTRA_VARS)
 tossi-nef-uninstall:
-	ansible-playbook -i $(HOSTS_INI_FILE) $(AETHER_ROOT_DIR)/deps/nef/nef.yml --tags uninstall \
+	ansible-playbook -i $(HOSTS_INI_FILE) $(TOSSI_ROOT_DIR)/deps/nef/nef.yml --tags uninstall \
+		--extra-vars "ROOT_DIR=$(ROOT_DIR)" --extra-vars $(EXTRA_VARS)
+tossi-verify:
+	ansible-playbook -i $(HOSTS_INI_FILE) $(TOSSI_ROOT_DIR)/verify-core.yml \
 		--extra-vars "ROOT_DIR=$(ROOT_DIR)" --extra-vars $(EXTRA_VARS)
 
-#### One-click SD-Core (k8s + 5G core + verify, no RAN) ####
-aether-sdcore-oneclick: aether-pingall k8s-install aether-sdcore-prepull 5gc-install aether-sdcore-verify
-aether-sdcore-prepull:
-	ansible-playbook -i $(HOSTS_INI_FILE) $(AETHER_ROOT_DIR)/prepull-sdcore.yml \
-		--extra-vars "ROOT_DIR=$(ROOT_DIR)" --extra-vars $(EXTRA_VARS)
-aether-sdcore-verify:
-	ansible-playbook -i $(HOSTS_INI_FILE) $(AETHER_ROOT_DIR)/verify-sdcore.yml \
-		--extra-vars "ROOT_DIR=$(ROOT_DIR)" --extra-vars $(EXTRA_VARS)
 
-#### Provision AETHER for 4G ####
+#### Provision TOSSI for 4G ####
 #### 4G/5G share router role ####
-aether-4gc-install: 4gc-core-install 5gc-router-install
-aether-4gc-uninstall: 4gc-core-uninstall 5gc-router-uninstall
+tossi-4gc-install: 4gc-core-install 5gc-router-install
+tossi-4gc-uninstall: 4gc-core-uninstall 5gc-router-uninstall
 
 #### Other Useful Targets ####
-aether-5gc-reset: 5gc-core-reset
-aether-4gc-reset: 4gc-core-uninstall 4gc-core-install
-aether-gnbsim-run: gnbsim-simulator-run
-aether-add-upfs: 5gc-upf-install
-aether-remove-upfs: 5gc-upf-uninstall
-aether-ueransim-run: ueransim-run
-aether-ueransim-stop: ueransim-stop
+tossi-5gc-reset: 5gc-core-reset
+tossi-4gc-reset: 4gc-core-uninstall 4gc-core-install
+tossi-gnbsim-run: gnbsim-simulator-run
+tossi-add-upfs: 5gc-upf-install
+tossi-remove-upfs: 5gc-upf-uninstall
+tossi-ueransim-run: ueransim-run
+tossi-ueransim-stop: ueransim-stop
 
 # Rules:
 #	amp-install: amp-monitor-install amp-monitor-load

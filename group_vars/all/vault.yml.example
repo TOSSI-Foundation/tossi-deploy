@@ -23,8 +23,8 @@
 #      or remove the plain default line for that node. Without this step the
 #      node still has no ansible_password/ansible_sudo_pass and vault-based
 #      login is not used.
-#   5. Tell Ansible where to find the matching vault password. OnRamp drives
-#      Ansible through Make targets (e.g. "make aether-pingall") whose recipes
+#   5. Tell Ansible where to find the matching vault password. tossi-deploy drives
+#      Ansible through Make targets (e.g. "make tossi-pingall") whose recipes
 #      do not forward --ask-vault-pass, so Make-based use requires a vault
 #      password file: create one and uncomment "vault_password_file" in
 #      ansible.cfg. (--ask-vault-pass works only for direct "ansible-playbook"

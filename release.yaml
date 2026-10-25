@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 # One TOSSI Core release = this file. Every image the installer deploys is
-# pinned here; the sd-core values, the eUPF and the NEF read their images
+# pinned here; the core values, the eUPF and the NEF read their images
 # from it. Images are taken from the local container runtime, then from the
 # image bundle (bundle/*.tar), then pulled from their registry.
 release:

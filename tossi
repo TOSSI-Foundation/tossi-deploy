@@ -18,7 +18,7 @@ set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")"
 ROOT=$PWD
 export PATH=$HOME/.local/bin:/var/lib/rancher/rke2/bin:$PATH
-NS=aether-5gc
+NS=tossi-core
 
 log() { echo -e "\n\033[1;36m[tossi $(date +%T)] $*\033[0m"; }
 ok() { echo -e "  \033[32mOK\033[0m   $*"; }
@@ -146,7 +146,7 @@ cmd_install() {
 	# a release left half installed by an earlier run cannot be upgraded
 	if [ -f /etc/rancher/rke2/rke2.yaml ] && command -v helm >/dev/null; then
 		local st
-		st=$(sudo helm --kubeconfig /etc/rancher/rke2/rke2.yaml -n $NS status sd-core -o json 2>/dev/null |
+		st=$(sudo helm --kubeconfig /etc/rancher/rke2/rke2.yaml -n $NS status tossi-core -o json 2>/dev/null |
 			python3 -c "import json,sys;print(json.load(sys.stdin)['info']['status'])" 2>/dev/null || true)
 		if [ -n "$st" ] && [ "$st" != deployed ]; then
 			log "core release is '$st' from an earlier run, removing it first"
@@ -155,7 +155,7 @@ cmd_install() {
 	fi
 
 	log "kubernetes"
-	make aether-pingall k8s-install
+	make tossi-pingall k8s-install
 	log "images"
 	make tossi-images
 	log "5G core ($upf)"
@@ -165,7 +165,7 @@ cmd_install() {
 		make tossi-nef-install
 	fi
 	log "verify"
-	make aether-sdcore-verify
+	make tossi-verify
 	if [ "$test" = yes ]; then
 		cmd_test
 	fi
@@ -175,10 +175,10 @@ cmd_install() {
 cmd_test() {
 	use_local_config
 	log "end-to-end test (gnbsim)"
-	make aether-gnbsim-install >/dev/null
+	make tossi-gnbsim-install >/dev/null
 	local out pass=no
 	for i in 1 2; do
-		out=$(make aether-gnbsim-run 2>&1 || true)
+		out=$(make tossi-gnbsim-run 2>&1 || true)
 		if echo "$out" | grep -q "Ue's Passed: 5, Ue's Failed: 0"; then pass=yes; break; fi
 		warn "attempt $i did not pass, retrying"
 	done
@@ -198,6 +198,7 @@ cmd_uninstall() {
 	use_local_config
 	log "uninstall"
 	make tossi-nef-uninstall || true
+	make gnbsim-uninstall || true
 	make 5gc-uninstall || true
 	if [ "${1:-}" = --all ]; then make k8s-uninstall; fi
 	ok "done"

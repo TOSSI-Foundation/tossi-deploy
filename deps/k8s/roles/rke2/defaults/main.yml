@@ -3,7 +3,7 @@ k8s:
     version: v1.36.4+rke2r1
     config:
       preserve_existing: true
-      token: aether-k8s-rke2
+      token: tossi-rke2
       port: 9345
       params_file:
         master: ""

@@ -1,7 +1,7 @@
 # OCUDU
 
 OCUDU provisions and runs the OCUDU gNB and the optional srsRAN UE simulator
-against Aether SD-Core using Ansible and Docker. The repository includes
+against TOSSI Core using Ansible and Docker. The repository includes
 playbooks for Docker bootstrap, routing changes required on OCUDU nodes, gNB
 lifecycle management, and UE simulation.
 
@@ -9,7 +9,7 @@ lifecycle management, and UE simulation.
 
 ```bash
 git clone https://github.com/opennetworkinglab/aether-ocudu.git
-cd aether-ocudu
+cd tossi-ocudu
 ```
 
 ## Repository Layout
@@ -28,7 +28,7 @@ cd aether-ocudu
 - Ansible installed on the control machine
 - Reachability from the control machine to every host in `hosts.ini`
 - Docker-capable Ubuntu hosts for the `ocudu_nodes` group
-- A reachable Aether SD-Core AMF address
+- A reachable TOSSI Core AMF address
 - For simulated UE runs, valid UPF-related values for `core.upf.default_upf.ue_ip_pool` and `core.upf.core_subnet`
 
 The playbooks use `community.docker` and `ansible.posix` modules. Make sure
@@ -86,7 +86,7 @@ core:
       ip: "10.76.28.113"
 ```
 
-Override `core.amf.ip` to the actual SD-Core AMF address in your environment when
+Override `core.amf.ip` to the actual TOSSI Core AMF address in your environment when
 you are not using the checked-in OCUDU blueprint values.
 
 Key variables:

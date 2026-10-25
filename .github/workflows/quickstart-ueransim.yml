@@ -1,9 +1,9 @@
 # SPDX-FileCopyrightText: 2026 The Linux Foundation
 # SPDX-License-Identifier: Apache-2.0
 
-# GitHub Actions workflow for validating SD-Core with UERANSIM.
+# GitHub Actions workflow for validating TOSSI Core with UERANSIM.
 
-name: Aether OnRamp UERANSIM
+name: tossi-deploy UERANSIM
 
 on:
   workflow_dispatch:
@@ -85,14 +85,14 @@ jobs:
         sed -i "s|aetherproject/ueransim:rel-1.0.0|${{ github.event.inputs.ueransim_image || 'aetherproject/ueransim:rel-1.0.0' }}|" vars/main.yml
         git diff vars/main.yml
       install_commands: |
-        make aether-k8s-install
-        make aether-5gc-install
-        make aether-ueransim-install
+        make tossi-k8s-install
+        make tossi-5gc-install
+        make tossi-ueransim-install
       inspect_commands: |
-        kubectl get pods -n aether-5gc -o custom-columns=NAME:.metadata.name,READY:.status.containerStatuses[*].ready,STATUS:.status.phase,RESTARTS:.status.containerStatuses[*].restartCount,IMAGE:.spec.containers[*].image
+        kubectl get pods -n tossi-core -o custom-columns=NAME:.metadata.name,READY:.status.containerStatuses[*].ready,STATUS:.status.phase,RESTARTS:.status.containerStatuses[*].restartCount,IMAGE:.spec.containers[*].image
         docker ps -a
       run_commands: |
-        make aether-ueransim-run
+        make tossi-ueransim-run
         docker ps
         ip -o -4 addr show uesimtun0
       validate_commands: |
@@ -106,5 +106,5 @@ jobs:
         docker logs ueransim > logs/ueransim.log 2>&1 || echo "Failed to get ueransim container logs"
         ip addr > logs/ip-addr.log 2>&1 || echo "Failed to collect host interfaces"
         cp ueransim-ping.log logs/ueransim-ping.log 2>/dev/null || echo "No ueransim-ping.log found"
-      cleanup_targets: aether-ueransim-uninstall aether-5gc-uninstall aether-k8s-uninstall
+      cleanup_targets: tossi-ueransim-uninstall tossi-5gc-uninstall tossi-k8s-uninstall
     secrets: inherit

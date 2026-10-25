@@ -1,248 +1,159 @@
-# aether-onramp
+# tossi-deploy
 
-Single Click Deployment of Aether SD-Core.
+One-command installer for TOSSI Core, an open 5G standalone core.
 
-This repository is [Aether OnRamp](https://github.com/opennetworkinglab/aether-onramp)
-(upstream history preserved) plus a one-click path that deploys RKE2 Kubernetes and the
-SD-Core 5G core on a single Ubuntu 22.04 node, then verifies it. No RAN or gNBsim is
-installed. The deployment itself is still OnRamp's own `make` and Ansible roles.
+`./tossi install` takes a plain Ubuntu machine to a running, tested 5G core:
+it installs Kubernetes (RKE2), loads the TOSSI Core images, deploys the core,
+checks every network function and runs an end-to-end test with simulated UEs.
+On a 16 GB VM this takes about 12 minutes.
+
+## What gets installed
+
+| Function | Image (from `release.yaml`) |
+|---|---|
+| AMF | `tossi/amf:3.3.2` |
+| SMF (with usage reporting, URR) | `tossi/smf:4.3.3` |
+| NRF | `tossi/nrf:3.1.3` |
+| AUSF, UDM, UDR, NSSF | `tossi/ausf`, `tossi/udm`, `tossi/udr`, `tossi/nssf:3.1.2` |
+| PCF | `tossi/pcf:3.2.2` |
+| NEF | `tossi/nef:1.2.5` |
+| UPF, default | BESS UPF, `tossi/upf-bess` + `tossi/upf-pfcp:2.6.3` |
+| UPF, optional | eUPF (eBPF/XDP), `tossi/eupf` |
+
+MongoDB and Kafka run alongside the core. Everything goes into the `tossi-core`
+Kubernetes namespace.
+
+## Requirements
+
+- Ubuntu 22.04, 24.04 or 26.04, kernel 5.15 or newer
+- 4 or more CPUs with AVX (MongoDB needs it), 16 GB RAM, 15 GB free disk
+- sudo, no active host firewall (ufw), IPv6 not disabled
+- For the eUPF: the bpf filesystem (standard on these kernels)
+
+`./tossi preflight` checks all of this without changing anything.
 
 ## Quick start
 
-Requirements: Ubuntu 22.04, 8+ cores, 16+ GiB RAM, ~40 GB free disk, passwordless sudo,
-internet access to docker.io and ghcr.io.
+```bash
+git clone https://github.com/TOSSI-Foundation/tossi-deploy.git
+cd tossi-deploy
+./tossi install
+```
+
+If sudo asks for a password, export it first. It is read from the environment
+and never written to disk:
 
 ```bash
-git clone https://github.com/TOSSI-Foundation/aether-onramp.git ~/aether-onramp
-cd ~/aether-onramp
-./oneclick.sh
+export TOSSI_SUDO_PASS='<sudo password>'
+./tossi install
 ```
 
-`oneclick.sh` works on any single-node VM or server. On every run it writes `hosts.ini`
-and `vars/main.yml` for the host it runs on:
+A successful run ends with:
 
-| Setting | Source |
-|---|---|
-| Ansible user (`hosts.ini`) | the user running the script |
-| `core.data_iface`, `gnbsim.router.data_iface` | interface on the default route |
-| `core.amf.ip` | that interface's IPv4 address |
-| `core.ran_subnet` | `172.20.0.0/16`, or `172.30.0.0/16` if 172.20 is already routed (kind/Docker) |
+```
+TOSSI CORE VERIFY: PASS
+Ue's Passed: 5, Ue's Failed: 0
+TEST PASS
+TOSSI Core 0.1.0-dev installed in 12 min 23 s (AMF N2 at <node IP>:38412)
+```
 
-Override any of them:
+Point a gNB at the AMF address printed on the last line.
+
+## Install options
 
 ```bash
-NODE_IP=10.0.0.5 IFACE=ens18 RAN_SUBNET=172.30.0.0/16 ./oneclick.sh
+./tossi install --upf eupf     # eBPF user plane instead of BESS
+./tossi install --no-nef       # skip the NEF
+./tossi install --no-test      # skip the gnbsim end-to-end test
 ```
 
-It is safe to re-run. A failed `sd-core` Helm release from an earlier attempt is removed
-first; a healthy deployed release is left alone. Pulled images stay cached.
+The installer detects the network settings of the machine it runs on. Override
+them with environment variables:
 
-Multi-node: edit `hosts.ini` by hand as in standard OnRamp; the auto-config covers node1 only.
-
-## What `oneclick.sh` does
-
-1. Installs `make`, `git`, `pipx` and Ansible via pipx (Ubuntu 22.04's apt Ansible 2.10 is
-   too old for `community.docker` 5.x), plus the Galaxy collections in `requirements.yml`.
-2. Creates a localhost SSH key so Ansible can reach `node1` at `127.0.0.1`.
-3. Writes `hosts.ini` and `vars/main.yml` for this host (table above).
-4. Saves any existing `~/.kube/config` to `~/.kube/pre-aether.config` and merges it back
-   afterwards, because OnRamp overwrites it with the RKE2 kubeconfig. The RKE2 context is
-   named `aether-rke2`.
-5. Runs `make aether-sdcore-oneclick`.
-
-## Make targets added
-
-| Target | Runs |
+| Variable | Default |
 |---|---|
-| `aether-sdcore-oneclick` | `aether-pingall` → `k8s-install` → `aether-sdcore-prepull` → `5gc-install` → `aether-sdcore-verify` |
-| `aether-sdcore-prepull` | `prepull-sdcore.yml`: renders the SD-Core chart's image list and pulls all images into RKE2's containerd in parallel |
-| `aether-sdcore-verify` | `verify-sdcore.yml`: node Ready, all `aether-5gc` pods Ready, UPF↔SMF PFCP association (recycles `upf-0` on the known "datapath down" startup race), AMF N2 SCTP 38412 exposed on `core.amf.ip`, webui API responding |
-
-## Changes to upstream files
-
-| File | Change |
-|---|---|
-| `deps/k8s/roles/rke2/tasks/install.yml` | Node-Ready wait was a fixed 300 s; now `k8s.rke2.ready_timeout` (default 900 s) |
-| `deps/5gc/roles/core/tasks/install.yml` | Helm `--wait` was a fixed 5 min; now `core.helm.wait_timeout` (default 20 min). Rescue-path pod wait was 300 s; now `core.helm.pod_ready_timeout` (default 1200 s) |
-| `deps/5gc/roles/core/templates/sdcore-5g-values.yaml` | MongoDB hardening for CPU-contended hosts, for both data nodes and the arbiter. Probe timeouts raised from 10 s/5 s to `core.mongodb.probe_timeout` (default 30 s), failureThreshold 10: the chart's `mongosh` exec probes time out and the kubelet restart-loops MongoDB. First-boot replica-set init retries raised from 7 x 5 s to `core.mongodb.init_retry_attempts` x `init_retry_delay` (default 60 x 10 s): Bitnami's `rs.initiate` otherwise gives up ("primary node failed to get configured") and the restarted pod never forms the replica set, which takes UDR, SMF and webui down with it |
-| `vars/main.yml` | Adds the three timeout keys above |
-| `Makefile` | Adds the three targets above |
-
-The fixed upstream timeouts fail on slow registry links: the kubelet pulls images one at a
-time, so the node or the SD-Core pods are not Ready within 5 minutes.
-
-If MongoDB still restarts on a heavily loaded host, raise these in `vars/main.yml`:
-
-```yaml
-core:
-  mongodb:
-    probe_timeout: 60
-    init_retry_attempts: 120
-```
-
-## Useful commands
+| `IFACE` | interface on the default route |
+| `NODE_IP` | IPv4 address of that interface (the AMF N2 address) |
+| `RAN_SUBNET` | `172.20.0.0/16`, or `172.30.0.0/16` if 172.20 is already in use |
 
 ```bash
-make aether-sdcore-verify                 # re-run health checks only
-kubectl -n aether-5gc get pods            # core NFs
-make aether-5gc-uninstall                 # remove the core
-make aether-k8s-uninstall                 # remove RKE2
+IFACE=ens18 NODE_IP=10.0.0.5 ./tossi install
 ```
 
----
+Running `./tossi install` again is safe. Healthy parts are left alone, and a core
+release left half installed by an earlier run is removed and installed again.
+Switching between `--upf bess` and `--upf eupf` on an installed core swaps the
+user plane in place.
 
-# Upstream Aether OnRamp README
+## Commands
 
-# Aether OnRamp
+| Command | What it does |
+|---|---|
+| `./tossi install [options]` | Install or update everything (see above) |
+| `./tossi test` | Run the gnbsim end-to-end test again |
+| `./tossi status` | Show the release, the user plane and every pod with its image |
+| `./tossi uninstall` | Remove the core, keep Kubernetes |
+| `./tossi uninstall --all` | Remove the core and Kubernetes |
+| `./tossi bundle` | Save the TOSSI images to `bundle/tossi-images.tar` |
+| `./tossi preflight [bess\|eupf]` | Check this host only |
+| `./tossi version` | Print the release version |
 
-Aether OnRamp provides a low-overhead way to bring up a
-Kubernetes cluster, deploy a 5G version of SD-Core on that
-cluster, and then connect that Core to either an emulated 5G RAN
-or a network of physical gNBs. (OnRamp also supports a 4G
-configuration that connects physical eNBs.)
+## Releases and images
 
-To download Aether OnRamp, type:
+`release.yaml` is the release. It pins every image the installer deploys, and the
+core values, the eUPF and the NEF all read their images from it. To ship a new
+build of a network function, change its line in `release.yaml`.
 
-```
-$ git clone https://github.com/opennetworkinglab/aether-onramp.git
-```
+Each image is taken from the first place it is found:
 
-Taking a quick look at your ``aether-onramp`` directory, you will
-find the following.
+1. the cluster's container runtime (already loaded)
+2. an image bundle in `bundle/*.tar`
+3. its registry
 
-1. The ``deps`` directory contains vendored Ansible deployment
-   specifications for all the Aether subsystems. Each of these
-   subdirectories (e.g., ``deps/5gc``) is self-contained, but
-   the Makefile in the main OnRamp directory imports the
-   per-subsystem Makefiles, meaning all the steps required
-   to install Aether can be (and typically should be) managed from
-   this main directory.
+For a machine without registry access, run `./tossi bundle` on a machine that has
+the images, copy the repo together with `bundle/`, then run `./tossi install`.
 
-2. File ``vars/main.yml`` defines all the Ansible variables you will
-   potentially need to modify to specify your deployment scenario.
-   This file is the union of all the per-component ``var/main.yml``
-   files you find in the corresponding ``deps`` directory. This
-    top-level variable file overrides the per-component files, so
-   you will not need to modify the latter. The ``vars`` directory
-   contains several variants of ``main.yml``, each tailored for a
-   different deployment scenario, with the default ``main.yml``
-   supporting the Quick Start deployment described below.
+## User planes
 
-3. File ``hosts.ini`` specifies the set of servers (physical or
-   virtual) that Ansible targets with various playbooks. The
-   default version included with OnRamp is simplified to run
-   everything on a single server (the one you've cloned the
-   repo onto). Example multi-node inventories are commented out.
-   To keep connection passwords out of ``hosts.ini``, OnRamp also
-   ships an optional Ansible Vault example at
-   ``group_vars/all/vault.yml.example``; follow the instructions in
-   that file to supply credentials via encrypted ``vault_password``
-   and ``vault_sudo_password`` variables. This step is optional and
-   disabled by default, so the default single-node setup works
-   without it.
+**BESS** (default) runs the UPF as a pod with two macvlan interfaces, `access`
+(N3) and `core` (N6), on the node's data interface. The node routes the UE pool
+to the UPF's core interface and NATs it to the internet.
 
-OnRamp is officially supported on Ubuntu 22.04 and Ubuntu 24.04.
-Install the prerequisites, including Ansible, from the Ubuntu package
-repository on those releases:
+**eUPF** runs the UPF datapath in XDP on the pod interface. The installer adds what
+it needs on the node:
 
-```
-$ sudo apt update
-$ sudo apt install sshpass ansible make git
-```
+- a route for the UE pool to the eUPF pod (routing table 200, so the CNI does not remove it)
+- NAT for the UE pool, and no NAT for GTP-U towards the RAN subnet
+- a TCP MSS clamp (`core.upf.eupf.mss`, default 1360), because XDP cannot fragment
+- Calico set to accept pod traffic from the UE pool
+- systemd-networkd set to keep routing rules it did not create
 
-Aether OnRamp assumes Ansible is installed. (See the
-[Aether Guide](https://docs.aetherproject.org/onramp/start.html#prep-environment)
-for instructions on doing this, along with additional guidance if this
-is your first attempt to install OnRamp.) Then, once you edit ``hosts.ini`` to
-match your local details, type the following to verify the setup:
+The SMF sends usage reporting rules to the eUPF. Thresholds and quotas are in
+`core.upf.eupf.urr` in `vars/main.yml`; per-subscriber usage is stored in MongoDB
+(`tossi_smf`, collection `smf.data.subUsage`).
 
-```
-$ make aether-pingall
-```
+## Configuration
 
-## Quick Start
+`vars/main.yml` holds the defaults. The installer copies it to `vars/local.yml`,
+fills in this host's values and uses that copy, so `vars/main.yml` stays as
+shipped. Settings you may want to change:
 
-Edit ``vars/main.yml`` to reflect your local scenario. For
-the Quick Start deployment, this means setting variable
-``data_iface`` to your server's network interface. Note there are
-**two** lines that define this variable, one in the ``core`` section
-and one in the ``gnbsim`` section. You also need to set the
-IP address of the AMF (in the ``core`` section) to your servers's
-IP address.
+| Key | Meaning |
+|---|---|
+| `core.upf.type` | `bess` or `eupf` (same as `--upf`) |
+| `core.upf.default_upf.ue_ip_pool` | UE address pool, default `192.168.100.0/24` |
+| `core.upf.mode` | BESS mode, `af_packet` or `dpdk` |
+| `core.upf.eupf.attach` | XDP mode, `generic` or `native` |
+| `core.mongodb.probe_timeout` | Raise on slow or busy hosts if MongoDB restarts |
+| `nef.enabled` | NEF on or off (same as `--no-nef`) |
+| `proxy`, `airgapped` | HTTP proxy and offline apt settings, see below |
 
-You are now ready to install a one-node Kubernetes cluster. Type:
+Other deployment layouts (external gNB, multiple UPFs, UERANSIM, srsRAN, OAI,
+SR-IOV/DPDK and more) are in `vars/main-*.yml`, described in
+[vars/README.md](vars/README.md). These run through `make` targets
+(`make tossi-k8s-install`, `make tossi-5gc-install`, ...) and `hosts.ini`.
 
-```
-$ make aether-k8s-install
-```
-
-Once Kubernetes is running (which you can verify with ``kubectl``),
-you are ready to install the 5G version of SD-Core. Type:
-
-```
-$ make aether-5gc-install
-```
-
-Once the Core is running (which you can verify by using ``kubectl`` to
-check the ``omec`` name space), you are ready to emulate a RAN
-workload. Type:
-
-```
-$ make aether-gnbsim-install
-$ make aether-gnbsim-run
-```
-
-The second command can be executed multiple times, where the
-results of each run are saved in a file within the Docker container
-running the test. You can access that file by typing:
-
-```
-$ docker exec -it gnbsim-1 cat summary.log
-```
-
-Finally, you can bring up the Aether Monitoring Platform (AMP) to view
-dashboards showing different aspects of Aether's runtime behavior. Type:
-
-```
-$ make aether-amp-install
-```
-
-You can access the dashboards for Aether's Monitoring system at the
-following URL:
-
-```
-http://<server_ip>:30950
-```
-
-You will probably want to rerun ``make aether-gnbsim-run`` to generate
-traffic for the monitoring system to display.
-
-When you are ready to tear down your Quick Start deployment of Aether,
-execute the following commands:
-
-```
-$ make aether-gnbsim-uninstall
-$ make aether-amp-uninstall
-$ make aether-5gc-uninstall
-$ make aether-k8s-uninstall
-```
-
-Or alternatively:
-
-```
-$ make aether-uninstall
-```
-
-## Beyond Quick Start
-
-Being able to support more complex configurations of Aether is whole
-point of OnRamp. See the OnRamp documentation available as part of
-the [Aether Guide](https://docs.aetherproject.org) for details.
-
-## Deploying Behind a Proxy
-
-If your servers access the Internet through an HTTP proxy, enable proxy
-support in ``vars/main.yml``:
+### Behind a proxy
 
 ```yaml
 proxy:
@@ -252,50 +163,44 @@ proxy:
   no_proxy: "localhost,127.0.0.1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,10.42.0.0/16,10.43.0.0/16,.svc,.svc.cluster.local,.cluster.local"
 ```
 
-When ``proxy.enabled`` is ``true``, OnRamp automatically configures
-proxy settings for all deployment steps, including:
+The proxy is applied to Ansible downloads, Docker on the gnbsim host and the RKE2
+container runtime.
 
-* Ansible tasks that download packages and scripts (``apt``, ``pip``,
-  ``get_url``, ``git``, ``helm``).
-* The Docker daemon on nodes that run Docker-based components
-  (gNBsim, OAI, srsRAN, etc.), so that ``docker pull`` works
-  through the proxy.
-* RKE2's embedded containerd runtime on Kubernetes master and worker
-  nodes, so that container image pulls work through the proxy.
-
-Adjust ``no_proxy`` to include any additional internal hosts or
-domains that should bypass the proxy. The default value covers
-localhost, private RFC 1918 subnets, and Kubernetes internal domains.
-
-You might also check the `vars` directory of this repo, where file
-`main.yml` specifies global variables used to configure how Aether is
-deployed. By default, it is configured for the Quick Start deployment.
-The other files define other common configurations, any one of which
-you can copy to `main.yml`, and then edit to account for your local
-details. These alternative configurations are identified in the README.
-
-## Deploying Offline / On Local Mirrors (Airgap)
-
-Several roles run `apt: update_cache=yes` to refresh the apt cache
-before installing packages (`iptables` in the 5gc/router, gnbsim/router,
-and oai/router roles, `software-properties-common` in
-amp/monitor, the docker-ce stack in srsran/ocudu/oai/n3iwf/gnbsim/
-oscric docker roles, build deps in ueransim/simulator). On a host
-that can not reach upstream apt archives — airgapped sites, baked
-images, internal mirrors that do not need upstream refresh — that
-refresh hard-fails and aborts the install.
-
-Set the `airgapped` block in `vars/main.yml` (and in any
-`vars/main-<flavor>.yml` you `cp` over `main.yml`) to opt out:
+### Without upstream apt mirrors
 
 ```yaml
 airgapped:
   enabled: true
 ```
 
-When `enabled: true`, every gated `apt: update_cache` call site is
-skipped. Operators are responsible for ensuring the required
-packages are already installed (offline bundle, baked image, or a
-local mirror keeping the apt cache fresh out-of-band) before running
-the install. The default (`enabled: false`) preserves online
-behaviour — apt cache is refreshed as before.
+This skips every `apt update`. The required packages must already be installed.
+
+## Repository layout
+
+| Path | Contents |
+|---|---|
+| `tossi` | The installer |
+| `release.yaml` | Image pins for this release |
+| `images.yml` | Loads the release images into the cluster |
+| `verify-core.yml` | Health checks run after install |
+| `vars/` | Settings and deployment layouts |
+| `deps/k8s` | RKE2 and Helm |
+| `deps/5gc` | Core chart values, host networking (router role), BESS UPF and eUPF |
+| `deps/nef` | NEF deployment |
+| `deps/gnbsim` | gnbsim, used by `./tossi test` |
+| `deps/*` (others) | Optional RAN, monitoring and 4G components |
+
+## Notes
+
+- The installer replaces `~/.kube/config` with the RKE2 kubeconfig. Save your
+  own first if you have one.
+- Hosts that were set up with Aether OnRamp before have `aether-*` network units;
+  the installer removes them and creates the `tossi-*` ones.
+- Kubernetes runs as a single node. Multi-node clusters work through `hosts.ini`
+  and the `make` targets, but `./tossi` configures node1 only.
+
+## License
+
+Apache-2.0, see [LICENSE](LICENSE). tossi-deploy is based on
+[Aether OnRamp](https://github.com/opennetworkinglab/aether-onramp); upstream
+copyright notices are kept in the files they came with.

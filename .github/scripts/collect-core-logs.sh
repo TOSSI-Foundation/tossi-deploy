@@ -9,7 +9,7 @@ fi
 
 output_dir="$1"
 file_prefix="$2"
-namespace="${3:-aether-5gc}"
+namespace="${3:-tossi-core}"
 error_log="${output_dir}/${file_prefix}_log_collection_errors.log"
 
 mkdir -p "$output_dir"

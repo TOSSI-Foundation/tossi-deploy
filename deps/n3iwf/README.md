@@ -1,9 +1,9 @@
-# aether-n3iwf
+# tossi-n3iwf
 
-The `aether-n3iwf` repository allows to deploy the Non-3GPP Interworking
-Function (N3IWF) using Docker and work with the Aether SD-Core.
+The `tossi-n3iwf` repository allows to deploy the Non-3GPP Interworking
+Function (N3IWF) using Docker and work with the TOSSI Core.
 
-To download the 'aether-n3iwf' repository, use the following command:
+To download the 'tossi-n3iwf' repository, use the following command:
 ```
 git clone https://github.com/opennetworkinglab/aether-n3iwf.git
 ```
@@ -23,7 +23,7 @@ To install N3IWF, follow these steps:
    - Set "n2_ip", "n3_ip", and "n3iwf_ip" addresses for N3IWF container. Note
    that the "n3iwf_ip" is the IP address for the interface that will be used as
    parent interface for the `ipsec` tunnel(s) towards the UE(s)
-   - Set "core.amf.ip" with IP address of Aether core.
+   - Set "core.amf.ip" with IP address of TOSSI core.
    - Start docker container using `make n3iwf-start`.
       - To stop the N3IWF, run `make n3iwf-stop`.
 

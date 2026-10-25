@@ -45,7 +45,7 @@
 # post-processing.
 #
 # Strategy: only act when ~/.kube/config is missing. When the k8s
-# role has already run (full onramp flow) the file exists and the
+# role has already run (full install flow) the file exists and the
 # whole block is a no-op. When operators bring a pre-existing
 # cluster and skip the k8s role, the file is absent and we probe
 # /etc/rancher/{rke2,k3s}/*.yaml for a source to copy from.
@@ -141,39 +141,39 @@
     var: ran_subnet
   when: inventory_hostname in groups['master_nodes']
 
-- name: remove /tmp/sdcore-5g-values.yaml
+- name: remove /tmp/tossi-5g-values.yaml
   file:
-    path: "/tmp/sdcore-5g-values.yaml"
+    path: "/tmp/tossi-5g-values.yaml"
     state: absent
   when: inventory_hostname in groups['master_nodes']
 
-- name: copy {{ core.values_file }} to /tmp/sdcore-5g-values.yaml
+- name: copy {{ core.values_file }} to /tmp/tossi-5g-values.yaml
   template:
     src: "{{ ROOT_DIR }}/{{ core.values_file }}"
-    dest: "/tmp/sdcore-5g-values.yaml"
+    dest: "/tmp/tossi-5g-values.yaml"
   when: inventory_hostname in groups['master_nodes']
 
 - set_fact:
-    local_sd_core_chart_root: "{{ core.helm.chart_ref | regex_replace('^(.*)/.*$', '\\1')  }}"
-    local_sd_core_chart_path: "/tmp/sdcore-helm-charts/{{ core.helm.chart_ref | regex_replace('^.*/(.*)$', '\\1') }}"
+    local_core_chart_root: "{{ core.helm.chart_ref | regex_replace('^(.*)/.*$', '\\1')  }}"
+    local_core_chart_path: "/tmp/tossi-charts/{{ core.helm.chart_ref | regex_replace('^.*/(.*)$', '\\1') }}"
   when: inventory_hostname in groups['master_nodes'] and core.helm.local_charts
 
 - debug:
-    var: local_sd_core_chart_root
+    var: local_core_chart_root
   when: inventory_hostname in groups['master_nodes'] and core.helm.local_charts
 
 - set_fact:
     core_helm_requires_repo_update: "{{ (not core.helm.local_charts) and not (core.helm.chart_ref is match('^oci://')) }}"
   when: inventory_hostname in groups['master_nodes']
 
-- name: copy local_charts to /tmp/sdcore-helm-charts
+- name: copy local_charts to /tmp/tossi-charts
   # ansible.builtin.copy cannot exclude paths during recursive directory
   # copies, so package the chart tree on the controller while omitting the
   # local git metadata and then unarchive it on the target via the normal
   # Ansible transport. This preserves ansible_user ownership on the remote
   # host and avoids spending time traversing .git.
   block:
-    - name: create local archive path for sd-core charts
+    - name: create local archive path for core charts
       ansible.builtin.tempfile:
         state: file
         suffix: .tar.gz
@@ -184,16 +184,16 @@
 
     - name: archive local_charts without git metadata
       ansible.builtin.archive:
-        path: "{{ local_sd_core_chart_root }}/"
+        path: "{{ local_core_chart_root }}/"
         dest: "{{ core_local_chart_archive.path }}"
         format: gz
         exclude_path:
-          - "{{ local_sd_core_chart_root }}/.git"
+          - "{{ local_core_chart_root }}/.git"
       delegate_to: localhost
       become: false
       run_once: true
 
-    - name: publish local sd-core charts archive path
+    - name: publish local core charts archive path
       ansible.builtin.set_fact:
         core_local_chart_archive_path: "{{ core_local_chart_archive.path }}"
       delegate_to: localhost
@@ -201,24 +201,24 @@
       become: false
       run_once: true
 
-    - name: remove remote sd-core chart staging directory
+    - name: remove remote core chart staging directory
       ansible.builtin.file:
-        path: /tmp/sdcore-helm-charts
+        path: /tmp/tossi-charts
         state: absent
 
-    - name: create remote sd-core chart staging directory
+    - name: create remote core chart staging directory
       ansible.builtin.file:
-        path: /tmp/sdcore-helm-charts
+        path: /tmp/tossi-charts
         state: directory
         mode: "0755"
 
-    - name: unpack local_charts to /tmp/sdcore-helm-charts
+    - name: unpack local_charts to /tmp/tossi-charts
       ansible.builtin.unarchive:
         src: "{{ hostvars['localhost'].core_local_chart_archive_path }}"
-        dest: /tmp/sdcore-helm-charts/
+        dest: /tmp/tossi-charts/
 
   always:
-    - name: remove local sd-core charts archive
+    - name: remove local core charts archive
       ansible.builtin.file:
         path: "{{ core_local_chart_archive.path }}"
         state: absent
@@ -231,12 +231,12 @@
   when: inventory_hostname in groups['master_nodes'] and core.helm.local_charts
 
 - debug:
-    var: local_sd_core_chart_path
+    var: local_core_chart_path
   when: inventory_hostname in groups['master_nodes'] and core.helm.local_charts
 
 - name: read local 5gc-cp Chart.yaml
   slurp:
-    src: /tmp/sdcore-helm-charts/5g-control-plane/Chart.yaml
+    src: /tmp/tossi-charts/5g-control-plane/Chart.yaml
   register: core_cp_chart_yaml
   when: inventory_hostname in groups['master_nodes'] and core.helm.local_charts
 
@@ -252,13 +252,13 @@
 
 - name: check local 5gc-cp charts directory
   stat:
-    path: /tmp/sdcore-helm-charts/5g-control-plane/charts
+    path: /tmp/tossi-charts/5g-control-plane/charts
   register: core_cp_charts_dir
   when: inventory_hostname in groups['master_nodes'] and core.helm.local_charts
 
 - name: check local 5gc-cp chart dependencies
   find:
-    paths: /tmp/sdcore-helm-charts/5g-control-plane/charts
+    paths: /tmp/tossi-charts/5g-control-plane/charts
     patterns: "{{ item }}-*"
     recurse: false
   loop: "{{ core_cp_dependency_names }}"
@@ -273,22 +273,22 @@
   fail:
     msg: >-
       Missing 5g-control-plane chart dependencies under
-      /tmp/sdcore-helm-charts/5g-control-plane/charts. Run
-      'helm dep up {{ local_sd_core_chart_root }}/5g-control-plane' before
-      deploying with local SD-Core charts.
+      /tmp/tossi-charts/5g-control-plane/charts. Run
+      'helm dep up {{ local_core_chart_root }}/5g-control-plane' before
+      deploying with local TOSSI Core charts.
       Missing: {{ core_cp_chart_dependencies.results | default([]) | selectattr('matched', 'equalto', 0) | map(attribute='item') | join(', ') }}.
   when:
     - inventory_hostname in groups['master_nodes']
     - core.helm.local_charts
     - not core_cp_charts_dir.stat.exists or (core_cp_chart_dependencies.results | default([]) | selectattr('matched', 'equalto', 0) | list | length) > 0
 
-- name: update aether 5gc helm dependencies
+- name: update tossi 5gc helm dependencies
   command:
     argv:
       - helm
       - dep
       - up
-      - "{{ local_sd_core_chart_path }}"
+      - "{{ local_core_chart_path }}"
   when: inventory_hostname in groups['master_nodes'] and core.helm.local_charts
 
 - name: remove eUPF when the user plane is BESS
@@ -296,21 +296,21 @@
   when: (core.upf.type | default('bess')) == 'bess'
 
 # TODO: add systems check to avoid issues (e.g., mongodb needing avx support)
-- name: deploy aether 5gc
+- name: deploy tossi 5gc
   block:
     # Render helm-diff server-side so `lookup` works on upgrade (Helm 3.13+).
-    - name: deploy aether 5gc
+    - name: deploy tossi 5gc
       environment:
         HELM_DIFF_USE_UPGRADE_DRY_RUN: "true"
       kubernetes.core.helm:
         update_repo_cache: "{{ core_helm_requires_repo_update }}"
-        name: sd-core
-        release_namespace: aether-5gc
+        name: tossi-core
+        release_namespace: tossi-core
         create_namespace: true
-        chart_ref: "{{ core.helm.chart_ref if core.helm.local_charts == false else local_sd_core_chart_path }}"
+        chart_ref: "{{ core.helm.chart_ref if core.helm.local_charts == false else local_core_chart_path }}"
         chart_version: "{{ core.helm.chart_version if core.helm.local_charts == false else omit }}"
         values_files:
-          - /tmp/sdcore-5g-values.yaml
+          - /tmp/tossi-5g-values.yaml
         wait: true
         wait_timeout: "{{ core.helm.wait_timeout | default('20m0s') }}" # Increase wait timeout to allow for longer deployment times in systems with limited compute resources
         force: true
@@ -326,14 +326,14 @@
     # cases; `pod_status.resources | default([])` below normalises
     # both to an empty list so the loud-fail fires.
     # label_selectors excludes app=ue: the gnbsim/UE-simulator pods that
-    # can share this namespace are not part of the sd-core release and
+    # can share this namespace are not part of the core release and
     # must not be restarted or block this rescue's readiness checks
     # (see the same exclusion in roles/core/tasks/uninstall.yml).
     - name: Get Pods Status
       kubernetes.core.k8s_info:
         api_version: v1
         kind: Pod
-        namespace: aether-5gc
+        namespace: tossi-core
         label_selectors:
           - app!=ue
       register: pod_status
@@ -357,8 +357,8 @@
     - name: fail loudly when helm deploy produced no pods to recover
       ansible.builtin.fail:
         msg: |-
-          sd-core helm deploy failed and no pods were found in
-          aether-5gc (the namespace is empty, or k8s_info could not
+          core helm deploy failed and no pods were found in
+          tossi-core (the namespace is empty, or k8s_info could not
           query the cluster API) — nothing for the rescue to recover.
 
           Original failure in task '{{ ansible_failed_task.name | default('unknown', true) }}':
@@ -375,7 +375,7 @@
       kubernetes.core.k8s:
         api_version: v1
         kind: Pod
-        namespace: aether-5gc
+        namespace: tossi-core
         name: "{{ item.metadata.name }}"
         state: absent
       loop: "{{ pod_status.resources | default([]) }}"
@@ -393,8 +393,8 @@
     - name: fail loudly when helm deploy failed and the rescue restarted no pods
       ansible.builtin.fail:
         msg: |-
-          sd-core helm deploy failed and the rescue restarted no pods in
-          aether-5gc (every pod was Ready, or the unready ones were already
+          core helm deploy failed and the rescue restarted no pods in
+          tossi-core (every pod was Ready, or the unready ones were already
           terminating or could not be deleted), so it recovered nothing.
 
           Original failure in task '{{ ansible_failed_task.name | default('unknown', true) }}':
@@ -408,11 +408,11 @@
     # query (until it is non-empty) and then waits per-pod for the Ready
     # condition, up to wait_timeout — no need for a manual until/retries
     # loop or an extra collection dependency to express the Ready check.
-    - name: wait for aether-5gc pods to be Ready after restart
+    - name: wait for tossi-core pods to be Ready after restart
       kubernetes.core.k8s_info:
         api_version: v1
         kind: Pod
-        namespace: aether-5gc
+        namespace: tossi-core
         label_selectors:
           - app!=ue
         wait: true
@@ -429,11 +429,11 @@
     # soon as any single pod times out, without populating pod_ready_status
     # for the rest — re-query (no wait) so the checks below reflect the
     # actual current state of every pod for accurate diagnostics.
-    - name: re-check aether-5gc pod status after wait
+    - name: re-check tossi-core pod status after wait
       kubernetes.core.k8s_info:
         api_version: v1
         kind: Pod
-        namespace: aether-5gc
+        namespace: tossi-core
         label_selectors:
           - app!=ue
       register: pod_final_status
@@ -441,17 +441,17 @@
       failed_when: false
       when: inventory_hostname in groups['master_nodes']
 
-    - name: fail loudly when no aether-5gc pods were found after restart
+    - name: fail loudly when no tossi-core pods were found after restart
       ansible.builtin.fail:
         msg: |-
-          No pods were found in aether-5gc after the rescue block
+          No pods were found in tossi-core after the rescue block
           restarted them — the namespace is empty, or k8s_info could
           not query the cluster API.
       when:
         - inventory_hostname in groups['master_nodes']
         - (pod_final_status.resources | default([])) | length == 0
 
-    - name: identify aether-5gc pods that are still not Ready
+    - name: identify tossi-core pods that are still not Ready
       ansible.builtin.set_fact:
         pod_still_not_ready_names: >-
           {{ (pod_still_not_ready_names | default([])) + ([item.metadata.name]
@@ -467,7 +467,7 @@
     - name: fail loudly when pods are still not Ready after restart
       ansible.builtin.fail:
         msg: >-
-          The following aether-5gc pods did not become Ready after being
+          The following tossi-core pods did not become Ready after being
           restarted by the rescue block:
           {{ pod_still_not_ready_names | default([]) | join(', ') }}.
       when:
@@ -480,8 +480,8 @@
 
 - name: restart the SMF after switching from eUPF back to BESS
   ansible.builtin.shell: |
-    kubectl -n aether-5gc rollout restart deploy/smf
-    kubectl -n aether-5gc rollout status deploy/smf --timeout=180s
+    kubectl -n tossi-core rollout restart deploy/smf
+    kubectl -n tossi-core rollout status deploy/smf --timeout=180s
   when:
     - inventory_hostname in groups['master_nodes']
     - (core.upf.type | default('bess')) == 'bess'

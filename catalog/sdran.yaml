@@ -1,9 +1,9 @@
-apiVersion: onramp.aetherproject.org/v1
+apiVersion: deploy.tossi.org/v1
 kind: Component
 name: sdran
 description: SD-RAN intelligent RAN controller
-repo_url: https://github.com/opennetworkinglab/aether-onramp
-docs_url: https://docs.aetherproject.org/onramp/start.html
+repo_url: https://github.com/TOSSI-Foundation/tossi-deploy
+docs_url: https://github.com/TOSSI-Foundation/tossi-deploy#readme
 status: active
 ui_visible: true
 group: ran
@@ -13,11 +13,11 @@ install_tier: 2
 actions:
   - name: install
     description: Deploy SD-RAN
-    target: aether-sdran-install
+    target: tossi-sdran-install
     lifecycle: install
   - name: uninstall
     description: Remove SD-RAN
-    target: aether-sdran-uninstall
+    target: tossi-sdran-uninstall
     lifecycle: uninstall
 dependencies:
   requires: [k8s]

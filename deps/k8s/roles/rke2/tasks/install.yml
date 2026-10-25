@@ -1,6 +1,6 @@
 ---
 
-# prep Ubuntu to support RKE2-for-Aether
+# prep Ubuntu to support RKE2-for-TOSSI
 - name: set fs.file-max to 2097152
   ansible.posix.sysctl:
     name: fs.file-max
@@ -28,7 +28,7 @@
   when: inventory_hostname in groups['master_nodes']
   become: true
 
-# install RKE2-for-Aether
+# install RKE2-for-TOSSI
 - set_fact:
     script_dir: /tmp/rke2
 

@@ -1,9 +1,9 @@
-apiVersion: onramp.aetherproject.org/v1
+apiVersion: deploy.tossi.org/v1
 kind: Component
 name: gnbsim
 description: gNBSim simulated RAN
-repo_url: https://github.com/opennetworkinglab/aether-onramp
-docs_url: https://docs.aetherproject.org/onramp/gnbsim.html
+repo_url: https://github.com/TOSSI-Foundation/tossi-deploy
+docs_url: https://github.com/TOSSI-Foundation/tossi-deploy#readme
 status: active
 ui_visible: true
 group: simulator
@@ -13,15 +13,15 @@ install_tier: 3
 actions:
   - name: install
     description: Deploy gNBSim
-    target: aether-gnbsim-install
+    target: tossi-gnbsim-install
     lifecycle: install
   - name: uninstall
     description: Remove gNBSim
-    target: aether-gnbsim-uninstall
+    target: tossi-gnbsim-uninstall
     lifecycle: uninstall
   - name: run
     description: Run gNBSim simulation
-    target: aether-gnbsim-run
+    target: tossi-gnbsim-run
     lifecycle: start
 dependencies:
   requires: [5gc]

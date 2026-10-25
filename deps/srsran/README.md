@@ -1,9 +1,9 @@
 # srsRAN gNB
 
-The `aether-srsran` repository allows srsRAN (both physical and simulated) to work with the Aether SD-Core using Docker.
+The `tossi-srsran` repository allows srsRAN (both physical and simulated) to work with the TOSSI Core using Docker.
 It has been tested in simulation mode and with USRP X310 as the RAN hardware.
 
-To download the 'aether-srsran' repository, use the following command:
+To download the 'tossi-srsran' repository, use the following command:
 ```
 git clone https://github.com/opennetworkinglab/aether-srsran.git
 ```
@@ -22,7 +22,7 @@ To install srsRAN-gNB, follow these steps:
    - Set "simulation" to true to run in simulation mode.
    - Set "gnb_conf" path for corresponding gNB config file.
    - Set "gnb_ip" for gNB host/container connectivity.
-   - Set "core.amf.ip" with IP address of Aether core.
+   - Set "core.amf.ip" with IP address of TOSSI core.
    - Start docker container using `make srsran-gnb-install`.
       - To stop the gNB, run `make srsran-gnb-stop`.
 4. Start the UE simulation:

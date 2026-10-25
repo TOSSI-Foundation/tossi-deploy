@@ -1,6 +1,6 @@
 # GitHub Actions Workflows
 
-This directory contains GitHub Actions workflows for the Aether OnRamp project.
+This directory contains GitHub Actions workflows for the tossi-deploy project.
 
 ## Quickstart Workflow
 
@@ -14,8 +14,8 @@ and share repeated shell logic through helper scripts under
 
 1. **Checkout repository**: Clones the repository onto the runner
 1. **Set up Python**: Installs Python and creates a virtual environment with Ansible, then exports the virtualenv bin directory to later workflow steps
-1. **Configure OnRamp**: Generates a local ``hosts.ini`` via a shared helper script, configures ``vars/main.yml``, and validates connectivity
-1. **Install Aether**: Installs Kubernetes, 5GC core, and gNBsim
+1. **Configure tossi-deploy**: Generates a local ``hosts.ini`` via a shared helper script, configures ``vars/main.yml``, and validates connectivity
+1. **Install TOSSI**: Installs Kubernetes, 5GC core, and gNBsim
 1. **Inspect Installed Components**: Captures pod and container status before starting traffic generation
 1. **Run gNBsim**: Executes the gNBsim test with retry logic (2 attempts)
 1. **Validate Results**: Checks that tests passed using the same validation pattern as Jenkins
@@ -28,7 +28,7 @@ and share repeated shell logic through helper scripts under
 
 The workflow has the following triggers:
 
-1. **Manual Dispatch**: Go to Actions → Aether OnRamp Quickstart → Run workflow
+1. **Manual Dispatch**: Go to Actions → tossi-deploy Quickstart → Run workflow
 1. **Push to main**: Automatically runs on pushes to the main branch
 1. **Pull Request**: Automatically runs for pull requests targeting the main branch
 

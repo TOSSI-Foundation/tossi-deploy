@@ -15,9 +15,9 @@
       Run the k8s provisioning flow first, or set kubeconfig_source and rerun
       the install path that bootstraps it.
 
-- name: remove aether 4gc
+- name: remove tossi 4gc
   kubernetes.core.helm:
-    name: sd-core
+    name: tossi-core
     release_namespace: omec
     state: absent
     wait: true
@@ -32,7 +32,7 @@
   when: inventory_hostname in groups['master_nodes']
   ignore_errors: yes
 
-- name: waiting for aether pods to terminate
+- name: waiting for tossi pods to terminate
   command:
     argv:
       - kubectl

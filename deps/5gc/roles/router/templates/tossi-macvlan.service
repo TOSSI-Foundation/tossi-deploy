@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 [Unit]
-Description=Aether 5GC macvlan fallback interfaces
+Description=TOSSI 5GC macvlan fallback interfaces
 After=network-online.target
 Wants=network-online.target
 

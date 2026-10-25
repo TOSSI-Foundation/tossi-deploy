@@ -6,7 +6,7 @@
 # eUPF does no NAT, and XDP bypasses in-pod iptables, so the node does it.
 # Re-run after every eUPF pod restart (the pod IP changes on Canal). Run as root.
 set -euo pipefail
-NS=${NS:-aether-5gc}
+NS=${NS:-tossi-core}
 UE_POOL=${UE_POOL:-192.168.100.0/24}
 RAN_SUBNET=${RAN_SUBNET:-172.20.0.0/16}
 POD_CIDR=${POD_CIDR:-10.42.0.0/16}

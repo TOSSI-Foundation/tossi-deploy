@@ -1,16 +1,16 @@
 ---
-# make aether-sdcore-verify : post-install health gate for the SD-Core 5G core.
+# make tossi-verify : post-install health gate for the TOSSI Core 5G core.
 # Checks node, all pods Ready, UPF<->SMF PFCP association (auto-heals the
 # pfcp-agent "datapath down" startup race), no restarting pods, AMF N2
 # exposure on core.amf.ip, and the webui subscriber provisioning API.
-- name: verify sd-core
+- name: verify TOSSI Core
   hosts: master_nodes[0]
   gather_facts: false
   become: true
   vars_files:
     - "vars/main.yml"
   vars:
-    ns: aether-5gc
+    ns: tossi-core
     kc: "/var/lib/rancher/rke2/bin/kubectl --kubeconfig /etc/rancher/rke2/rke2.yaml"
   tasks:
     - name: k8s node Ready

@@ -1,9 +1,9 @@
-apiVersion: onramp.aetherproject.org/v1
+apiVersion: deploy.tossi.org/v1
 kind: Component
 name: ueransim
 description: UERANSIM UE and gNB simulator
-repo_url: https://github.com/opennetworkinglab/aether-onramp
-docs_url: https://docs.aetherproject.org/onramp/start.html
+repo_url: https://github.com/TOSSI-Foundation/tossi-deploy
+docs_url: https://github.com/TOSSI-Foundation/tossi-deploy#readme
 status: active
 ui_visible: true
 group: simulator
@@ -13,19 +13,19 @@ install_tier: 3
 actions:
   - name: install
     description: Deploy UERANSIM
-    target: aether-ueransim-install
+    target: tossi-ueransim-install
     lifecycle: install
   - name: uninstall
     description: Remove UERANSIM
-    target: aether-ueransim-uninstall
+    target: tossi-ueransim-uninstall
     lifecycle: uninstall
   - name: run
     description: Start UERANSIM simulation
-    target: aether-ueransim-run
+    target: tossi-ueransim-run
     lifecycle: start
   - name: stop
     description: Stop UERANSIM simulation
-    target: aether-ueransim-stop
+    target: tossi-ueransim-stop
     lifecycle: stop
 dependencies:
   requires: [5gc]

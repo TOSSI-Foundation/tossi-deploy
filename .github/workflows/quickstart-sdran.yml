@@ -3,7 +3,7 @@
 
 # GitHub Actions workflow replicating sdran.groovy functionality
 
-name: Aether OnRamp SD-RAN
+name: tossi-deploy SD-RAN
 
 on:
   workflow_dispatch:
@@ -29,7 +29,7 @@ jobs:
         make 5gc-install
         make sdran-install
       inspect_commands: |
-        kubectl get pods -n aether-5gc -o custom-columns=NAME:.metadata.name,READY:.status.containerStatuses[*].ready,STATUS:.status.phase,RESTARTS:.status.containerStatuses[*].restartCount,IMAGE:.spec.containers[*].image
+        kubectl get pods -n tossi-core -o custom-columns=NAME:.metadata.name,READY:.status.containerStatuses[*].ready,STATUS:.status.phase,RESTARTS:.status.containerStatuses[*].restartCount,IMAGE:.spec.containers[*].image
         kubectl get pods -n sdran -o custom-columns=NAME:.metadata.name,READY:.status.containerStatuses[*].ready,STATUS:.status.phase,RESTARTS:.status.containerStatuses[*].restartCount,IMAGE:.spec.containers[*].image
       validate_commands: |
         echo "Give the simulator a chance to run (ideally, playbook should loop until done)"

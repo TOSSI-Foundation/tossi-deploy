@@ -1,6 +1,6 @@
 # ueransim
 
-This blueprint runs UERANSIM in place of gNBsim, providing a second way to direct workload at SD-Core. Of particular note, UERANSIM runs iperf3, making it possible to measure UPF throughput. (In contrast, gNBsim primarily stresses the Core's Control Plane.)
+This blueprint runs UERANSIM in place of gNBsim, providing a second way to direct workload at TOSSI Core. Of particular note, UERANSIM runs iperf3, making it possible to measure UPF throughput. (In contrast, gNBsim primarily stresses the Core's Control Plane.)
 
 The UERANSIM blueprint includes the following:
 
@@ -8,7 +8,7 @@ Global vars file `vars/main-ueransim.yml` gives the overall blueprint specificat
 
 ## Step-by-Step Installation
 To install ueransim, follow these steps:
-1. Inventory file hosts.ini needs to be modified to identify the server that is to run UERANSIM. UERANSIM can run on the same server as SD-Core or on a separate server. For single-node deployments, set the AMF IP and UERANSIM gNB IP to the host IP. For multi-node deployments, ensure the UERANSIM host can reach the SD-Core N2/N3 addresses.
+1. Inventory file hosts.ini needs to be modified to identify the server that is to run UERANSIM. UERANSIM can run on the same server as TOSSI Core or on a separate server. For single-node deployments, set the AMF IP and UERANSIM gNB IP to the host IP. For multi-node deployments, ensure the UERANSIM host can reach the TOSSI Core N2/N3 addresses.
 ```
 [ueransim_nodes]
 node2

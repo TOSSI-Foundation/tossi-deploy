@@ -1,6 +1,6 @@
 # preflight
 
-Shared preflight checks for OnRamp deployments. Each entry point under
+Shared preflight checks for tossi-deploy deployments. Each entry point under
 `tasks/` is a self-contained sanity check that callers include explicitly via
 `tasks_from:`. Importing the role without a `tasks_from:` is a no-op so
 callers don't silently pick up new checks as the role grows.

@@ -157,7 +157,7 @@
   kubernetes.core.helm:
     update_repo_cache: "{{ upf_helm_requires_repo_update }}"
     name: bess-upf
-    release_namespace: aether-upf-{{ item.key }}
+    release_namespace: tossi-upf-{{ item.key }}
     create_namespace: true
     chart_ref: "{{ core.upf.helm.chart_ref }}"
     chart_version: "{{ core.upf.helm.chart_version if core.upf.helm.local_charts == false else omit }}"

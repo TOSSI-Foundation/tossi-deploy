@@ -1,9 +1,9 @@
-apiVersion: onramp.aetherproject.org/v1
+apiVersion: deploy.tossi.org/v1
 kind: Component
 name: srsran
 description: srsRAN Project RAN
-repo_url: https://github.com/opennetworkinglab/aether-onramp
-docs_url: https://docs.aetherproject.org/onramp/start.html
+repo_url: https://github.com/TOSSI-Foundation/tossi-deploy
+docs_url: https://github.com/TOSSI-Foundation/tossi-deploy#readme
 status: active
 ui_visible: true
 group: ran
@@ -13,19 +13,19 @@ install_tier: 3
 actions:
   - name: gnb-install
     description: Deploy srsRAN gNB
-    target: aether-srsran-gnb-install
+    target: tossi-srsran-gnb-install
     lifecycle: install
   - name: gnb-uninstall
     description: Remove srsRAN gNB
-    target: aether-srsran-gnb-uninstall
+    target: tossi-srsran-gnb-uninstall
     lifecycle: uninstall
   - name: uesim-start
     description: Start srsRAN UE simulator
-    target: aether-srsran-uesim-start
+    target: tossi-srsran-uesim-start
     lifecycle: start
   - name: uesim-stop
     description: Stop srsRAN UE simulator
-    target: aether-srsran-uesim-stop
+    target: tossi-srsran-uesim-stop
     lifecycle: stop
 dependencies:
   requires: [5gc]

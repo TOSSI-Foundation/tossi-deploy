@@ -13,7 +13,7 @@
 # after any TOSSI Core reinstall.
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
-NS=${NS:-aether-5gc}
+NS=${NS:-tossi-core}
 IMAGE=${IMAGE:?set IMAGE, e.g. docker.io/tossi/nef:1.2.5-abc1234}
 K="kubectl"
 WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT
@@ -38,7 +38,7 @@ CN=nef
 basicConstraints=critical,CA:FALSE
 keyUsage=critical,digitalSignature,keyEncipherment
 extendedKeyUsage=serverAuth,clientAuth
-subjectAltName=DNS:nef,DNS:nef.aether-5gc,DNS:nef.aether-5gc.svc,DNS:nef.aether-5gc.svc.cluster.local
+subjectAltName=DNS:nef,DNS:nef.tossi-core,DNS:nef.tossi-core.svc,DNS:nef.tossi-core.svc.cluster.local
 EOF
 openssl req -new -key nef.key -out nef.csr -config nef.cnf 2>/dev/null
 openssl x509 -req -in nef.csr -CA ca.crt -CAkey ca.key -CAcreateserial \

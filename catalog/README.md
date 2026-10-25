@@ -1,17 +1,17 @@
-# Aether OnRamp Component Catalog
+# tossi-deploy Component Catalog
 
 This directory contains YAML catalog entries that describe the deployable
-Aether OnRamp components and the shape of the corresponding `vars/main.yml`
+tossi-deploy components and the shape of the corresponding `vars/main.yml`
 sections.
 
-These files are intended to be consumed by external tooling such as
-`aether-ops`. OnRamp itself does not currently load them at runtime.
+These files are intended to be consumed by external tooling, such as a
+future TOSSI dashboard. tossi-deploy itself does not currently load them at runtime.
 
 ## Catalog entry shape
 
 Every entry starts with the format identifiers:
 
-- `apiVersion` — catalog format version. Currently `onramp.aetherproject.org/v1`.
+- `apiVersion` — catalog format version. Currently `deploy.tossi.org/v1`.
 - `kind` — always `Component` for entries in this directory.
 
 The remaining top-level fields are:
@@ -79,7 +79,7 @@ source of defaults and apply them in this order, last write wins:
 2. Optional blueprint overlay from `vars/main-<flavor>.yml` when a
    non-default flavor is selected.
 3. Locally-detected values supplied by the composer (host IPs, network
-   interfaces, subnets — i.e. `configdefaults` in `aether-ops`).
+   interfaces, subnets).
 4. User-supplied overrides.
 
 The catalog `defaults` deliberately omit any field that the composer's
@@ -91,7 +91,7 @@ RAN components, and `ueransim.gnb.ip`.
 ### `probe.type` values
 
 Probes are advisory hints for consumers that want to render health state.
-OnRamp itself does not execute them.
+tossi-deploy itself does not execute them.
 
 - `kubectl_nodes` — cluster nodes report Ready via `kubectl get nodes`.
   No additional fields.

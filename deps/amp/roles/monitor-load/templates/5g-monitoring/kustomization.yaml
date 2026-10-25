@@ -15,7 +15,7 @@ resources:
   - ./webui-monitor.yaml
 
 configMapGenerator:
-  - name: grafana-aether-dashboards
+  - name: grafana-tossi-dashboards
     namespace: cattle-dashboards
     files:
       - ./5g-dashboard.json

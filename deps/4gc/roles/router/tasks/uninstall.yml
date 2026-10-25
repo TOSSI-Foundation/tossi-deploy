@@ -50,9 +50,9 @@
   become: true
   ignore_errors: yes
 
-- name: delete {{ systemd_system_dir }}/aether-ue-nat.service
+- name: delete {{ systemd_system_dir }}/tossi-ue-nat.service
   file:
-    path: "{{ systemd_system_dir }}/aether-ue-nat.service"
+    path: "{{ systemd_system_dir }}/tossi-ue-nat.service"
     state: absent
   when: inventory_hostname in groups['master_nodes']
   become: true
@@ -98,33 +98,33 @@
   become: true
   ignore_errors: yes
 
-- name: delete {{ systemd_network_dir }}/20-aether-core.network
+- name: delete {{ systemd_network_dir }}/20-tossi-core.network
   file:
-    path: "{{ systemd_network_dir }}/20-aether-core.network"
+    path: "{{ systemd_network_dir }}/20-tossi-core.network"
     state: absent
   when: inventory_hostname in groups['master_nodes']
   become: true
   ignore_errors: yes
 
-- name: delete {{ systemd_network_dir }}/10-aether-core.netdev
+- name: delete {{ systemd_network_dir }}/10-tossi-core.netdev
   file:
-    path: "{{ systemd_network_dir }}/10-aether-core.netdev"
+    path: "{{ systemd_network_dir }}/10-tossi-core.netdev"
     state: absent
   when: inventory_hostname in groups['master_nodes']
   become: true
   ignore_errors: yes
 
-- name: delete {{ systemd_network_dir }}/20-aether-access.network
+- name: delete {{ systemd_network_dir }}/20-tossi-access.network
   file:
-    path: "{{ systemd_network_dir }}/20-aether-access.network"
+    path: "{{ systemd_network_dir }}/20-tossi-access.network"
     state: absent
   when: inventory_hostname in groups['master_nodes']
   become: true
   ignore_errors: yes
 
-- name: delete  {{ systemd_network_dir }}/10-aether-access.netdev
+- name: delete  {{ systemd_network_dir }}/10-tossi-access.netdev
   file:
-    path: "{{ systemd_network_dir }}/10-aether-access.netdev"
+    path: "{{ systemd_network_dir }}/10-tossi-access.netdev"
     state: absent
   when: inventory_hostname in groups['master_nodes']
   become: true
@@ -218,17 +218,17 @@
   become: true
   ignore_errors: yes
 
-# - name: stop aether-ue-nat.service
+# - name: stop tossi-ue-nat.service
 #   systemd:
-#     name: aether-ue-nat.service
+#     name: tossi-ue-nat.service
 #     state: stopped
 #   when: inventory_hostname in groups['master_nodes']
 #   become: true
 #   ignore_errors: yes
 
-# - name: disbale aether-ue-nat.service
+# - name: disbale tossi-ue-nat.service
 #   systemd:
-#     name: aether-ue-nat.service
+#     name: tossi-ue-nat.service
 #     enabled: false
 #   when: inventory_hostname in groups['master_nodes']
 #   become: true

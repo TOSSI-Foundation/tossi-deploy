@@ -1,9 +1,9 @@
-apiVersion: onramp.aetherproject.org/v1
+apiVersion: deploy.tossi.org/v1
 kind: Component
 name: n3iwf
 description: Non-3GPP Interworking Function
-repo_url: https://github.com/opennetworkinglab/aether-onramp
-docs_url: https://docs.aetherproject.org/onramp/start.html
+repo_url: https://github.com/TOSSI-Foundation/tossi-deploy
+docs_url: https://github.com/TOSSI-Foundation/tossi-deploy#readme
 status: active
 ui_visible: true
 group: network
@@ -13,11 +13,11 @@ install_tier: 3
 actions:
   - name: install
     description: Deploy N3IWF
-    target: aether-n3iwf-install
+    target: tossi-n3iwf-install
     lifecycle: install
   - name: uninstall
     description: Remove N3IWF
-    target: aether-n3iwf-uninstall
+    target: tossi-n3iwf-uninstall
     lifecycle: uninstall
 dependencies:
   requires: [5gc]

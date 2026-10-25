@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 [Unit]
-After=network-online.target aether-5gc-macvlan.service
+After=network-online.target tossi-macvlan.service
 Wants=network-online.target
 
 [Service]

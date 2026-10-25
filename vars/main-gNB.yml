@@ -12,7 +12,7 @@ k8s:
   rke2:
     version: v1.36.4+rke2r1
     config:
-      token: aether-k8s-rke2
+      token: tossi-rke2
       port: 9345
       params_file:
         master: "deps/k8s/roles/rke2/templates/master-config.yaml"
@@ -23,7 +23,7 @@ k8s:
 
 core:
   data_iface: ens18
-  values_file: "deps/5gc/roles/core/templates/sdcore-5g-values.yaml"
+  values_file: "deps/5gc/roles/core/templates/tossi-5g-values.yaml"
   ran_subnet: ""      # set to empty string to get subnet from 'data_iface'
   helm:
     local_charts: false      # set chart_ref to local path name if true

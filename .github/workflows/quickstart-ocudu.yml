@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 The Linux Foundation
 # SPDX-License-Identifier: Apache-2.0
 
-name: Aether OnRamp OCUDU
+name: tossi-deploy OCUDU
 
 on:
   workflow_dispatch:
@@ -27,16 +27,16 @@ jobs:
         sed -i "s|10.76.28.115|$MYIP|" vars/main.yml
         git diff
       install_commands: |
-        make aether-k8s-install
-        make aether-5gc-install
+        make tossi-k8s-install
+        make tossi-5gc-install
         sleep 30
-        make aether-ocudu-gnb-install
+        make tossi-ocudu-gnb-install
         sleep 60
       inspect_commands: |
-        kubectl get pods -n aether-5gc -o custom-columns=NAME:.metadata.name,READY:.status.containerStatuses[*].ready,STATUS:.status.phase,RESTARTS:.status.containerStatuses[*].restartCount,IMAGE:.spec.containers[*].image
+        kubectl get pods -n tossi-core -o custom-columns=NAME:.metadata.name,READY:.status.containerStatuses[*].ready,STATUS:.status.phase,RESTARTS:.status.containerStatuses[*].restartCount,IMAGE:.spec.containers[*].image
         docker ps
       run_commands: |
-        make aether-ocudu-uesim-start
+        make tossi-ocudu-uesim-start
       run_continue_on_error: true
       validate_commands: |
         docker exec rfsim5g-nr-ue ip netns exec ue1 ping -c 5 192.168.250.1 > ocudu-uesim.log
@@ -46,5 +46,5 @@ jobs:
       extra_log_commands: |
         docker logs ocudu-gnb > logs/ocudu_gnb.log 2>&1 || echo "Failed to get ocudu-gnb logs"
         docker logs rfsim5g-nr-ue > logs/ocudu_ue.log 2>&1 || echo "Failed to get rfsim5g-nr-ue logs"
-      cleanup_targets: aether-ocudu-uesim-stop aether-ocudu-gnb-uninstall aether-5gc-uninstall aether-k8s-uninstall
+      cleanup_targets: tossi-ocudu-uesim-stop tossi-ocudu-gnb-uninstall tossi-5gc-uninstall tossi-k8s-uninstall
     secrets: inherit

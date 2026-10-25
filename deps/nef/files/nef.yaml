@@ -4,10 +4,10 @@
 # NEF deployed alongside TOSSI Core.
 # - speaks HTTPS to TOSSI Core's SBI (scheme https, NRF on 29510)
 # - trusts TOSSI Core's CA via SSL_CERT_FILE (Go honours it) -> no code change, no insecure-skip
-# - presents its own cert issued by that same CA (SANs: nef, nef.aether-5gc, ...)
+# - presents its own cert issued by that same CA (SANs: nef, nef.tossi-core, ...)
 apiVersion: v1
 kind: ConfigMap
-metadata: { name: nef-config, namespace: aether-5gc }
+metadata: { name: nef-config, namespace: tossi-core }
 data:
   nefcfg.yaml: |
     info:
@@ -45,7 +45,7 @@ data:
 ---
 apiVersion: apps/v1
 kind: Deployment
-metadata: { name: nef, namespace: aether-5gc, labels: { app: nef } }
+metadata: { name: nef, namespace: tossi-core, labels: { app: nef } }
 spec:
   replicas: 1                      # MUST stay 1: NEF keeps all AF state in memory
   selector: { matchLabels: { app: nef } }
@@ -77,7 +77,7 @@ spec:
 ---
 apiVersion: v1
 kind: Service
-metadata: { name: nef, namespace: aether-5gc, labels: { app: nef } }
+metadata: { name: nef, namespace: tossi-core, labels: { app: nef } }
 spec:
   selector: { app: nef }
   ports:

@@ -1,9 +1,9 @@
-apiVersion: onramp.aetherproject.org/v1
+apiVersion: deploy.tossi.org/v1
 kind: Component
 name: k8s
 description: Kubernetes (RKE2) cluster lifecycle
-repo_url: https://github.com/opennetworkinglab/aether-onramp
-docs_url: https://docs.aetherproject.org/onramp/start.html
+repo_url: https://github.com/TOSSI-Foundation/tossi-deploy
+docs_url: https://github.com/TOSSI-Foundation/tossi-deploy#readme
 status: active
 ui_visible: false
 group: core
@@ -12,11 +12,11 @@ install_tier: 0
 actions:
   - name: install
     description: Deploy Kubernetes (RKE2)
-    target: aether-k8s-install
+    target: tossi-k8s-install
     lifecycle: install
   - name: uninstall
     description: Remove Kubernetes (RKE2)
-    target: aether-k8s-uninstall
+    target: tossi-k8s-uninstall
     lifecycle: uninstall
 dependencies:
   requires: []
@@ -65,7 +65,7 @@ defaults:
   rke2:
     version: v1.36.4+rke2r1
     config:
-      token: aether-k8s-rke2
+      token: tossi-rke2
       port: 9345
       params_file:
         master: "deps/k8s/roles/rke2/templates/master-config.yaml"

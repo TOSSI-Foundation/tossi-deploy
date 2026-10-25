@@ -118,7 +118,7 @@
   ignore_errors: yes
 
 # TODO: use ansible's net_static_route module
-- name: configure static route for oai traffic on aether node
+- name: configure static route for oai traffic on tossi node
   command:
     argv:
       - ip
