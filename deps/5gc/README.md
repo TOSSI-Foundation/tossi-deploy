@@ -1,22 +1,14 @@
 # 5gc
 
-The 5gc repository builds a standalone TOSSI core with a physical RAN setup.
-It depends on a k8s cluster, which can be deployed using the k8s repository to create a multi-node cluster.
+Installs TOSSI Core on a Kubernetes cluster (see `deps/k8s`): the router role
+sets up host networking for the user plane, the core role deploys the core
+chart, the BESS UPF or the eUPF, and the multi-UPF role adds extra UPFs.
 
-To set up the 5gc repository, you need to provide the following:
+`./tossi install` runs this for you. To run it by hand you need:
 
-1. Node configurations with IP addresses in the hosts.ini file.
-   - You can specify both master and worker nodes.
-2. TOSSI configuration parameters, such as `data_iface`, in the `./vars/main.yml` file.
+1. Node addresses in `hosts.ini` (master and worker nodes).
+2. Settings such as `core.data_iface` in `vars/main.yml`.
 
-To download the 5gc repository, use the following command:
-```
-git clone https://github.com/omec-project/aether-5gc.git
-```
-To download the k8s repository used to provision the cluster, use:
-```
-git clone https://github.com/omec-project/aether-k8s.git
-```
 ### Step-by-Step Installation
 To install the 5g-core, follow these steps:
 1. Set the configuration variables in the `vars/main.yml` file.
@@ -26,9 +18,8 @@ To install the 5g-core, follow these steps:
       - Set `core.upf.mode` to `dpdk` when you want the built-in UPF rendered with SR-IOV, hugepages, and `vfioveth` networking.
    - If the `core.ran_subnet` parameter is left empty, the core will use the subnet of "data_iface" for UPF.
 2. Add the hosts to `hosts.ini`.
-3. Run `make ansible`.
-4. In the running Ansible docker terminal:
-   - Make sure you have deployed a k8s cluster using `k8s-install` from the k8s repo.
+3. Make sure a Kubernetes cluster is running (`make k8s-install`).
+4. Install the core:
    - Run `make 5gc-install`.
    - It creates networking interfaces for UPF, such as access/core, using `5gc-router-install`.
    - Finally, it installs the 5g core using the values specified in `5gc-core-install`.
