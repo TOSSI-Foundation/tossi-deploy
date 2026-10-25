@@ -71,8 +71,8 @@
 
     - name: webui provisioning API responds
       shell: |
-        port=$({{ kc }} -n {{ ns }} get svc webui -o jsonpath='{.spec.ports[?(@.port==5000)].nodePort}')
-        curl -s -o /dev/null -w "%{http_code}" --max-time 10 http://127.0.0.1:${port:-30001}/api/subscriber
+        cip=$({{ kc }} -n {{ ns }} get svc webui -o jsonpath='{.spec.clusterIP}')
+        curl -s -o /dev/null -w "%{http_code}" --max-time 10 http://$cip:5000/api/subscriber
       register: webui
       changed_when: false
       failed_when: webui.stdout not in ['200', '401']
