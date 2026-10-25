@@ -1,0 +1,67 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
+# Make every image in release.yaml available to the cluster runtime:
+# already present -> keep; in bundle/*.tar -> import; otherwise pull.
+- name: load TOSSI Core images
+  hosts: master_nodes
+  gather_facts: false
+  become: true
+  vars:
+    ctr: "/var/lib/rancher/rke2/bin/ctr --address /run/k3s/containerd/containerd.sock -n k8s.io"
+    crictl: "/var/lib/rancher/rke2/bin/crictl --runtime-endpoint unix:///run/k3s/containerd/containerd.sock"
+    bundle_dir: "{{ ROOT_DIR }}/bundle"
+    wanted: "{{ release.images.values() | list }}"
+  tasks:
+    - name: list images already in the runtime
+      ansible.builtin.shell: "{{ ctr }} images ls -q"
+      register: present
+      changed_when: false
+
+    - name: find images that are missing
+      ansible.builtin.set_fact:
+        missing: "{{ wanted | reject('in', present.stdout_lines) | list }}"
+
+    - name: find image bundles
+      ansible.builtin.find:
+        paths: "{{ bundle_dir }}"
+        patterns: "*.tar"
+      register: bundles
+      delegate_to: localhost
+      become: false
+      when: missing | length > 0
+
+    - name: import image bundles
+      ansible.builtin.shell: "{{ ctr }} images import {{ item.path | quote }}"
+      loop: "{{ bundles.files | default([]) }}"
+      loop_control:
+        label: "{{ item.path | basename }}"
+      when: missing | length > 0
+
+    - name: list images after import
+      ansible.builtin.shell: "{{ ctr }} images ls -q"
+      register: present2
+      changed_when: false
+      when: missing | length > 0
+
+    - name: pull the rest from their registries
+      ansible.builtin.shell: |
+        for img in {{ (wanted | reject('in', present2.stdout_lines | default(present.stdout_lines)) | list) | map('quote') | join(' ') }}; do
+          {{ crictl }} pull "$img" >/dev/null && echo "pulled $img" || echo "FAILED $img"
+        done
+      register: pulled
+      changed_when: "'pulled ' in pulled.stdout"
+      when: missing | length > 0
+
+    - name: fail if any image is still missing
+      ansible.builtin.fail:
+        msg: >-
+          These images are not available: {{ pulled.stdout_lines | select('match', '^FAILED') | list }}.
+          Put them in {{ bundle_dir }} (./tossi bundle on a machine that has them) or make the registry reachable.
+      when:
+        - pulled is defined and pulled.stdout_lines is defined
+        - pulled.stdout_lines | select('match', '^FAILED') | list | length > 0
+
+    - name: images ready
+      ansible.builtin.debug:
+        msg: "{{ wanted | length }} images ready ({{ missing | length }} were missing)"

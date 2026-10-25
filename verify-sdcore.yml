@@ -21,6 +21,19 @@
       shell: "{{ kc }} -n {{ ns }} wait --for=condition=Ready pod --all --timeout=900s"
       changed_when: false
 
+    - name: eUPF PFCP association with SMF
+      shell: |
+        cip=$({{ kc }} -n {{ ns }} get svc eupf -o jsonpath='{.spec.clusterIP}')
+        for t in $(seq 1 36); do
+          a=$(curl -s -m5 http://$cip:8080/api/v1/pfcp_associations)
+          [ -n "$a" ] && [ "$a" != "{}" ] && [ "$a" != "null" ] && { echo "associated"; exit 0; }
+          sleep 5
+        done
+        exit 1
+      register: pfcp_eupf
+      changed_when: false
+      when: (core.upf.type | default('bess')) == 'eupf'
+
     - name: UPF PFCP association with SMF (recycle upf-0 on datapath-down race)
       shell: |
         for i in 1 2 3; do
@@ -36,6 +49,7 @@
         exit 1
       register: pfcp
       changed_when: "'recycling' in pfcp.stdout"
+      when: (core.upf.type | default('bess')) == 'bess'
 
     - name: all pods Running and fully ready after settle
       shell: |
@@ -63,10 +77,18 @@
       changed_when: false
       failed_when: webui.stdout not in ['200', '401']
 
+    - name: NEF registered with NRF
+      shell: |
+        {{ kc }} -n {{ ns }} wait --for=condition=Ready pod -l app=nef --timeout=180s >/dev/null &&
+        {{ kc }} -n {{ ns }} logs deploy/nef -c nef | grep -q "register to NRF successfully" && echo registered
+      register: nef_check
+      changed_when: false
+      when: nef.enabled | default(true) | bool
+
     - name: summary
       shell: "{{ kc }} -n {{ ns }} get pods,svc -o wide"
       register: summary
       changed_when: false
 
     - debug:
-        msg: "{{ ['SD-CORE VERIFY: PASS', 'pfcp: ' ~ pfcp.stdout_lines[-1], 'amf svc: ' ~ amf.stdout, 'webui http: ' ~ webui.stdout] + summary.stdout_lines }}"
+        msg: "{{ ['TOSSI CORE VERIFY: PASS', 'upf: ' ~ (core.upf.type | default('bess')) ~ ', pfcp associated', 'amf svc: ' ~ amf.stdout, 'webui http: ' ~ webui.stdout, 'nef: ' ~ (nef_check.stdout | default('disabled'))] + summary.stdout_lines }}"

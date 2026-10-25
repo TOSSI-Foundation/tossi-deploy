@@ -1,0 +1,30 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
+# NEF (nef.enabled): issue its certificate from the live core CA and apply
+# the manifests with the image pinned in release.yaml.
+- name: deploy NEF
+  hosts: master_nodes[0]
+  gather_facts: false
+  tasks:
+    - name: deploy NEF
+      ansible.builtin.command: "{{ ROOT_DIR }}/deps/nef/files/deploy-nef.sh"
+      environment:
+        IMAGE: "{{ release.images.nef }}"
+        KUBECONFIG: "{{ ansible_env.HOME | default('/root') }}/.kube/config"
+      register: nef_out
+      changed_when: true
+      when: nef.enabled | default(true) | bool
+      tags: install
+
+    - name: show NEF registration
+      ansible.builtin.debug:
+        msg: "{{ nef_out.stdout_lines | select('search', 'register|rolled out') | list }}"
+      when: nef_out is defined and nef_out.stdout_lines is defined
+      tags: install
+
+    - name: remove NEF
+      ansible.builtin.shell: |
+        kubectl -n aether-5gc delete deployment/nef service/nef configmap/nef-config secret/nef-certs --ignore-not-found
+      changed_when: true
+      tags: uninstall

@@ -35,7 +35,6 @@ core:
   upf:
     type: bess           # User plane: bess (BESS, af_packet or dpdk) or eupf (eBPF/XDP)
     eupf:                # used when type is eupf
-      image: docker.io/tossi/eupf:f253b24
       attach: generic    # XDP attach mode: generic or native
       mss: 1360          # TCP MSS clamp for the UE pool (GTP-U is added in XDP, no fragmentation)
       urr:               # usage reporting from the SMF to the eUPF
@@ -54,6 +53,9 @@ core:
   amf:
     ip: "10.76.28.113"
     # external_traffic_policy: Local  # Options: Cluster or Local
+
+nef:
+  enabled: true        # TOSSI Core NEF (deps/nef)
 
 gnbsim:
   docker:

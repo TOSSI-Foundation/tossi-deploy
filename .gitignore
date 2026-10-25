@@ -12,3 +12,8 @@ group_vars/all/vault.yml
 # debug
 *.log
 *.pcap
+
+# TOSSI: machine-specific settings and image bundles
+hosts.local.ini
+vars/local.yml
+bundle/

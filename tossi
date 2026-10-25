@@ -1,0 +1,225 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
+# tossi: install, test and manage TOSSI Core on this machine.
+#
+#   ./tossi install [--upf bess|eupf] [--no-nef] [--no-test]
+#   ./tossi test                 end-to-end check (gnbsim) and core verify
+#   ./tossi status               pods, user plane, images
+#   ./tossi uninstall [--all]    remove the core (--all also removes Kubernetes)
+#   ./tossi bundle               save the TOSSI images to bundle/ for offline installs
+#   ./tossi preflight            check this host only
+#   ./tossi version
+#
+# Settings are rendered into vars/local.yml and hosts.local.ini (not tracked).
+# If sudo needs a password, export TOSSI_SUDO_PASS before running.
+set -euo pipefail
+cd "$(dirname "$(readlink -f "$0")")"
+ROOT=$PWD
+export PATH=$HOME/.local/bin:/var/lib/rancher/rke2/bin:$PATH
+NS=aether-5gc
+
+log() { echo -e "\n\033[1;36m[tossi $(date +%T)] $*\033[0m"; }
+ok() { echo -e "  \033[32mOK\033[0m   $*"; }
+bad() { echo -e "  \033[31mFAIL\033[0m $*"; }
+warn() { echo -e "  \033[33mWARN\033[0m $*"; }
+die() { echo -e "\033[31m[tossi] $*\033[0m" >&2; exit 1; }
+
+version() { python3 -c "import yaml;print(yaml.safe_load(open('release.yaml'))['release']['version'])"; }
+
+sudo_ok() {
+	if sudo -n true 2>/dev/null; then return 0; fi
+	[ -n "${TOSSI_SUDO_PASS:-}" ] && echo "$TOSSI_SUDO_PASS" | sudo -S -v 2>/dev/null
+}
+
+# ---------------------------------------------------------------- preflight
+preflight() {
+	local upf=${1:-bess} fails=0
+	log "preflight"
+	. /etc/os-release
+	case "$VERSION_ID" in 22.04 | 24.04 | 26.04) ok "OS $PRETTY_NAME" ;; *) warn "OS $PRETTY_NAME is not tested (22.04, 24.04, 26.04 are)" ;; esac
+	local k
+	k=$(uname -r | cut -d. -f1-2)
+	if [ "$(printf '%s\n5.15\n' "$k" | sort -V | head -1)" = "5.15" ]; then ok "kernel $(uname -r)"; else bad "kernel $(uname -r), need 5.15 or newer"; fails=1; fi
+	grep -qw avx /proc/cpuinfo && ok "CPU has AVX (MongoDB)" || { bad "CPU has no AVX, MongoDB will not run"; fails=1; }
+	local cpus mem disk
+	cpus=$(nproc)
+	[ "$cpus" -ge 4 ] && ok "$cpus CPUs" || { bad "$cpus CPUs, need 4 or more"; fails=1; }
+	mem=$(awk '/MemTotal/{print int($2/1048576)}' /proc/meminfo)
+	[ "$mem" -ge 15 ] && ok "${mem} GB RAM" || { bad "${mem} GB RAM, need 16 GB or more"; fails=1; }
+	disk=$(df -BG --output=avail / | tail -1 | tr -dc 0-9)
+	[ "$disk" -ge 15 ] && ok "${disk} GB free disk" || { bad "${disk} GB free disk, need 15 GB or more"; fails=1; }
+	sudo_ok && ok "sudo" || { bad "sudo needs a password: export TOSSI_SUDO_PASS or allow passwordless sudo"; fails=1; }
+	if command -v ufw >/dev/null && sudo ufw status 2>/dev/null | grep -q "Status: active"; then bad "ufw is active, disable it"; fails=1; else ok "no host firewall"; fi
+	[ "$(sysctl -n net.ipv6.conf.all.disable_ipv6 2>/dev/null || echo 0)" = 0 ] && ok "IPv6 enabled" || { bad "IPv6 is disabled"; fails=1; }
+	if [ "$upf" = eupf ]; then
+		if [ -d /sys/fs/bpf ] || grep -q bpf /proc/filesystems; then ok "eBPF available (eUPF)"; else bad "no bpf filesystem for eUPF"; fails=1; fi
+	fi
+	[ $fails = 0 ] || die "preflight failed"
+}
+
+# ---------------------------------------------------------------- configure
+configure() {
+	local upf=$1 nef=$2
+	log "configure"
+	local iface node_ip ran_subnet user
+	iface=${IFACE:-$(ip -o -4 route show default | awk '{print $5; exit}')}
+	node_ip=${NODE_IP:-$(ip -o -4 addr show dev "$iface" | awk '{split($4,a,"/"); print a[1]; exit}')}
+	if [ -z "${RAN_SUBNET:-}" ]; then
+		ran_subnet=172.20.0.0/16
+		ip -o -4 route | grep -v "dev gnbaccess" | grep -q "^172\.20\." && ran_subnet=172.30.0.0/16
+	else
+		ran_subnet=$RAN_SUBNET
+	fi
+	[ -n "$iface" ] && [ -n "$node_ip" ] || die "cannot detect the network interface or node IP (set IFACE and NODE_IP)"
+	user=$(id -un)
+	ok "interface $iface, node IP $node_ip, RAN subnet $ran_subnet, user plane $upf, NEF $nef"
+
+	python3 - "$iface" "$node_ip" "$ran_subnet" "$upf" "$nef" <<'EOF'
+import sys, yaml
+iface, node_ip, ran_subnet, upf, nef = sys.argv[1:]
+v = yaml.safe_load(open("vars/main.yml"))
+v["core"]["data_iface"] = iface
+v["core"]["ran_subnet"] = ran_subnet
+v["core"]["amf"]["ip"] = node_ip
+v["core"]["upf"]["type"] = upf
+v.setdefault("nef", {})["enabled"] = nef == "on"
+g = v.get("gnbsim", {})
+if isinstance(g.get("router"), dict) and "data_iface" in g["router"]:
+    g["router"]["data_iface"] = iface
+yaml.safe_dump(v, open("vars/local.yml", "w"), sort_keys=False, default_flow_style=False)
+EOF
+	ok "vars/local.yml written"
+
+	{
+		sed "s/^node1 ansible_host=.*/node1 ansible_host=127.0.0.1 ansible_user=$user/" hosts.ini
+	} > hosts.local.ini
+	if ! sudo -n true 2>/dev/null && [ -n "${TOSSI_SUDO_PASS:-}" ]; then
+		sed -i "s/^node1 ansible_host=127.0.0.1 ansible_user=$user\$/& ansible_become_password={{ lookup('env','TOSSI_SUDO_PASS') }}/" hosts.local.ini
+	fi
+	ok "hosts.local.ini written"
+}
+
+use_local_config() {
+	[ -f vars/local.yml ] && [ -f hosts.local.ini ] || die "not configured yet, run ./tossi install first"
+	export HOSTS_INI_FILE=$ROOT/hosts.local.ini
+	export EXTRA_VARS="@$ROOT/vars/local.yml --extra-vars @$ROOT/release.yaml"
+}
+
+# ---------------------------------------------------------------- host tools
+host_tools() {
+	log "host tools"
+	if ! command -v ansible-playbook >/dev/null; then
+		sudo apt-get update -qq
+		sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq make git pipx python3-venv sshpass
+		pipx install --include-deps ansible
+	fi
+	ok "$(ansible --version | head -1)"
+	ansible-galaxy collection install -r requirements.yml >/dev/null && ok "ansible collections"
+	[ -f ~/.ssh/id_ed25519 ] || ssh-keygen -t ed25519 -N "" -f ~/.ssh/id_ed25519 -q
+	touch ~/.ssh/authorized_keys
+	grep -qF "$(cat ~/.ssh/id_ed25519.pub)" ~/.ssh/authorized_keys || cat ~/.ssh/id_ed25519.pub >> ~/.ssh/authorized_keys
+	ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new 127.0.0.1 true && ok "ssh to localhost"
+}
+
+# ---------------------------------------------------------------- commands
+cmd_install() {
+	local upf=bess nef=on test=yes
+	while [ $# -gt 0 ]; do
+		case "$1" in
+		--upf) upf=$2; shift ;;
+		--no-nef) nef=off ;;
+		--no-test) test=no ;;
+		*) die "unknown option $1" ;;
+		esac
+		shift
+	done
+	case "$upf" in bess | eupf) ;; *) die "--upf must be bess or eupf" ;; esac
+	local t0=$SECONDS
+	log "TOSSI Core $(version): install"
+	preflight "$upf"
+	host_tools
+	configure "$upf" "$nef"
+	use_local_config
+
+	# a release left half installed by an earlier run cannot be upgraded
+	if [ -f /etc/rancher/rke2/rke2.yaml ] && command -v helm >/dev/null; then
+		local st
+		st=$(sudo helm --kubeconfig /etc/rancher/rke2/rke2.yaml -n $NS status sd-core -o json 2>/dev/null |
+			python3 -c "import json,sys;print(json.load(sys.stdin)['info']['status'])" 2>/dev/null || true)
+		if [ -n "$st" ] && [ "$st" != deployed ]; then
+			log "core release is '$st' from an earlier run, removing it first"
+			make 5gc-core-uninstall
+		fi
+	fi
+
+	log "kubernetes"
+	make aether-pingall k8s-install
+	log "images"
+	make tossi-images
+	log "5G core ($upf)"
+	make 5gc-install
+	if [ "$nef" = on ]; then
+		log "NEF"
+		make tossi-nef-install
+	fi
+	log "verify"
+	make aether-sdcore-verify
+	if [ "$test" = yes ]; then
+		cmd_test
+	fi
+	log "TOSSI Core $(version) installed in $(((SECONDS - t0) / 60)) min $(((SECONDS - t0) % 60)) s (AMF N2 at $(python3 -c "import yaml;print(yaml.safe_load(open('vars/local.yml'))['core']['amf']['ip'])"):38412)"
+}
+
+cmd_test() {
+	use_local_config
+	log "end-to-end test (gnbsim)"
+	make aether-gnbsim-install >/dev/null
+	local out pass=no
+	for i in 1 2; do
+		out=$(make aether-gnbsim-run 2>&1 || true)
+		if echo "$out" | grep -q "Ue's Passed: 5, Ue's Failed: 0"; then pass=yes; break; fi
+		warn "attempt $i did not pass, retrying"
+	done
+	echo "$out" | grep -oE "Ue's Passed: [0-9]+, Ue's Failed: [0-9]+" | tail -1 | sed 's/^/  /'
+	[ $pass = yes ] && ok "TEST PASS" || { bad "TEST FAIL"; return 1; }
+}
+
+cmd_status() {
+	local kc="kubectl"
+	command -v kubectl >/dev/null || kc="/var/lib/rancher/rke2/bin/kubectl"
+	echo "TOSSI Core $(version)"
+	[ -f vars/local.yml ] && python3 -c "import yaml;v=yaml.safe_load(open('vars/local.yml'));print('user plane:',v['core']['upf']['type'],' NEF:', 'on' if v.get('nef',{}).get('enabled') else 'off')"
+	$kc -n $NS get pods -o custom-columns=POD:.metadata.name,READY:.status.containerStatuses[0].ready,IMAGE:.spec.containers[0].image 2>/dev/null || echo "core not running"
+}
+
+cmd_uninstall() {
+	use_local_config
+	log "uninstall"
+	make tossi-nef-uninstall || true
+	make 5gc-uninstall || true
+	if [ "${1:-}" = --all ]; then make k8s-uninstall; fi
+	ok "done"
+}
+
+cmd_bundle() {
+	mkdir -p bundle
+	local imgs
+	imgs=$(python3 -c "import yaml;[print(i) for i in yaml.safe_load(open('release.yaml'))['release']['images'].values() if '/tossi/' in i]")
+	log "saving TOSSI images to bundle/tossi-images.tar"
+	# shellcheck disable=SC2086
+	docker save -o bundle/tossi-images.tar $(echo "$imgs" | sed 's#^docker.io/##')
+	ok "bundle/tossi-images.tar ($(du -h bundle/tossi-images.tar | cut -f1)), copy it with this repo to install offline"
+}
+
+case "${1:-}" in
+install) shift; cmd_install "$@" ;;
+test) cmd_test ;;
+status) cmd_status ;;
+uninstall) shift; cmd_uninstall "$@" ;;
+bundle) cmd_bundle ;;
+preflight) shift; preflight "${1:-bess}" ;;
+version) version ;;
+*) sed -n '5,17p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+esac

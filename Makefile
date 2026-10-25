@@ -20,7 +20,7 @@ export ANSIBLE_NAME ?= ansible-aether
 export ANSIBLE_CONFIG ?= $(AETHER_ROOT_DIR)/ansible.cfg
 export HOSTS_INI_FILE ?= $(AETHER_ROOT_DIR)/hosts.ini
 
-export EXTRA_VARS ?= "@$(AETHER_ROOT_DIR)/vars/main.yml"
+export EXTRA_VARS ?= "@$(AETHER_ROOT_DIR)/vars/main.yml" --extra-vars "@$(AETHER_ROOT_DIR)/release.yaml"
 
 
 #### Validate Ansible Configuration ####
@@ -62,6 +62,17 @@ aether-n3iwf-uninstall: n3iwf-uninstall
 #### Shortcut for QuickStart Only ####
 aether-install: k8s-install 5gc-install gnbsim-install amp-install
 aether-uninstall: amp-uninstall gnbsim-uninstall 5gc-uninstall k8s-uninstall
+
+#### TOSSI Core (used by ./tossi) ####
+tossi-images:
+	ansible-playbook -i $(HOSTS_INI_FILE) $(AETHER_ROOT_DIR)/images.yml \
+		--extra-vars "ROOT_DIR=$(ROOT_DIR)" --extra-vars $(EXTRA_VARS)
+tossi-nef-install:
+	ansible-playbook -i $(HOSTS_INI_FILE) $(AETHER_ROOT_DIR)/deps/nef/nef.yml --tags install \
+		--extra-vars "ROOT_DIR=$(ROOT_DIR)" --extra-vars $(EXTRA_VARS)
+tossi-nef-uninstall:
+	ansible-playbook -i $(HOSTS_INI_FILE) $(AETHER_ROOT_DIR)/deps/nef/nef.yml --tags uninstall \
+		--extra-vars "ROOT_DIR=$(ROOT_DIR)" --extra-vars $(EXTRA_VARS)
 
 #### One-click SD-Core (k8s + 5G core + verify, no RAN) ####
 aether-sdcore-oneclick: aether-pingall k8s-install aether-sdcore-prepull 5gc-install aether-sdcore-verify

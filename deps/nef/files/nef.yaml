@@ -1,0 +1,84 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
+# NEF deployed alongside TOSSI Core.
+# - speaks HTTPS to TOSSI Core's SBI (scheme https, NRF on 29510)
+# - trusts TOSSI Core's CA via SSL_CERT_FILE (Go honours it) -> no code change, no insecure-skip
+# - presents its own cert issued by that same CA (SANs: nef, nef.aether-5gc, ...)
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: nef-config, namespace: aether-5gc }
+data:
+  nefcfg.yaml: |
+    info:
+      version: 1.0.1
+      description: NEF configuration for TOSSI Core
+    configuration:
+      sbi:
+        scheme: https
+        registerIPv4: nef          # DNS name advertised to the NRF (matches the Service + cert SAN)
+        bindingIPv4: 0.0.0.0
+        port: 29505
+        tls:
+          pem: ./cert/tls.crt
+          key: ./cert/tls.key
+      nrfUri: https://nrf:29510
+      nrfCertPem: ./cert/ca.crt
+      serviceList:
+        # TOSSI Core's NRF validates service names against the 3GPP enum and rejects
+        # anything else with "<name> is not a valid ServiceName". The NEF's own
+        # nnef-oam and nnef-callback are NOT 3GPP names, so they must be omitted
+        # here or registration fails with 400.
+        #   - dropping nnef-oam only loses the (null) OAM index endpoint.
+        #   - dropping nnef-callback costs nothing: server.go mounts the callback
+        #     route group unconditionally, outside the serviceList switch.
+        - serviceName: nnef-pfdmanagement
+        - serviceName: 3gpp-traffic-influence
+        - serviceName: 3gpp-as-session-with-qos
+        - serviceName: 3gpp-cp-parameter-provisioning
+        - serviceName: 3gpp-monitoring-event
+        - serviceName: 3gpp-bdt
+    logger:
+      enable: true
+      level: info
+      reportCaller: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: nef, namespace: aether-5gc, labels: { app: nef } }
+spec:
+  replicas: 1                      # MUST stay 1: NEF keeps all AF state in memory
+  selector: { matchLabels: { app: nef } }
+  template:
+    metadata: { labels: { app: nef } }
+    spec:
+      containers:
+      - name: nef
+        image: docker.io/tossi/nef:TAG
+        imagePullPolicy: IfNotPresent
+        command: ["/sbin/tini", "--", "./nef"]
+        args: ["-c", "./config/nefcfg.yaml"]
+        env:
+          - name: GIN_MODE
+            value: release
+          - name: SSL_CERT_FILE      # Go trusts TOSSI Core's CA for outbound SBI calls
+            value: /tossi/cert/ca.crt
+        ports:
+          - containerPort: 29505
+        volumeMounts:
+          - { name: cfg,     mountPath: /tossi/config/nefcfg.yaml, subPath: nefcfg.yaml }
+          - { name: nefcert, mountPath: /tossi/cert/tls.crt, subPath: tls.crt }
+          - { name: nefcert, mountPath: /tossi/cert/tls.key, subPath: tls.key }
+          - { name: cacert,  mountPath: /tossi/cert/ca.crt,  subPath: ca.crt }
+      volumes:
+        - { name: cfg,     configMap: { name: nef-config } }
+        - { name: nefcert, secret: { secretName: nef-certs } }
+        - { name: cacert,  secret: { secretName: 5g-control-plane-ca } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: nef, namespace: aether-5gc, labels: { app: nef } }
+spec:
+  selector: { app: nef }
+  ports:
+    - { name: sbi, port: 29505, targetPort: 29505, protocol: TCP }

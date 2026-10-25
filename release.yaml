@@ -1,0 +1,31 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
+# One TOSSI Core release = this file. Every image the installer deploys is
+# pinned here; the sd-core values, the eUPF and the NEF read their images
+# from it. Images are taken from the local container runtime, then from the
+# image bundle (bundle/*.tar), then pulled from their registry.
+release:
+  version: 0.1.0-dev
+  images:
+    # TOSSI Core network functions
+    amf: docker.io/tossi/amf:3.3.2-564a208
+    ausf: docker.io/tossi/ausf:3.1.2-2977071
+    nrf: docker.io/tossi/nrf:3.1.3-22cb092
+    nssf: docker.io/tossi/nssf:3.1.2-ccbad90
+    pcf: docker.io/tossi/pcf:3.2.2-3c7bdcf
+    smf: docker.io/tossi/smf:4.3.3-a8f646ca
+    udm: docker.io/tossi/udm:3.1.2-fb03aed
+    udr: docker.io/tossi/udr:3.1.2-4c01d24
+    nef: docker.io/tossi/nef:1.2.5-7adecc8
+    pod_init: docker.io/tossi/pod-init:1.3.1-6412aad
+    upf_bess: docker.io/tossi/upf-bess:2.6.3-dc3d3a6
+    upf_pfcp: docker.io/tossi/upf-pfcp:2.6.3-dc3d3a6
+    eupf: docker.io/tossi/eupf:f253b24
+    # Helpers that are not part of TOSSI Core yet (config and test)
+    webui: ghcr.io/omec-project/5gc-webui:rel-3.1.3
+    simapp: ghcr.io/omec-project/simapp:rel-1.9.4
+    metricfunc: ghcr.io/omec-project/metricfunc:rel-2.1.2
+    sctplb: ghcr.io/omec-project/sctplb:rel-1.9.2
+    upfadapter: ghcr.io/omec-project/upfadapter:rel-2.2.0
+    cni: ghcr.io/omec-project/aether-cni:rel-1.4.1
