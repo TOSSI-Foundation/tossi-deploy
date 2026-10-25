@@ -27,7 +27,7 @@ The remaining top-level fields are:
 - `install_tier` — integer hint for install ordering. Lower tiers install
   first (`k8s` is `0`).
 - `blueprint_file` — optional non-default blueprint under `vars/`
-  (e.g. `main-oai.yml`). Omitted when the component uses the default
+  (e.g. `main-upf.yml`). Omitted when the component uses the default
   `main.yml`.
 - `actions` — Makefile targets exposed to operators. Each action declares
   a `name`, `description`, and `target` (the `make` target), and may carry
@@ -85,8 +85,7 @@ source of defaults and apply them in this order, last write wins:
 The catalog `defaults` deliberately omit any field that the composer's
 configdefaults flow is responsible for at apply time, so those slots stay
 open for runtime injection. Examples include `core.data_iface`,
-`core.amf.ip`, `core.upf.default_upf.ip.*`, per-server `gnb_ip` across
-RAN components, and `ueransim.gnb.ip`.
+`core.amf.ip` and `core.upf.default_upf.ip.*`.
 
 ### `probe.type` values
 
@@ -108,13 +107,5 @@ The current catalog covers:
 
 - `k8s`
 - `5gc`
-- `amp`
-- `sdran`
-- `oscric`
 - `gnbsim`
-- `ueransim`
-- `oai`
-- `srsran`
-- `ocudu`
-- `n3iwf`
 - `cluster`

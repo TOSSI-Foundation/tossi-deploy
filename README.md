@@ -148,8 +148,8 @@ shipped. Settings you may want to change:
 | `nef.enabled` | NEF on or off (same as `--no-nef`) |
 | `proxy`, `airgapped` | HTTP proxy and offline apt settings, see below |
 
-Other deployment layouts (external gNB, multiple UPFs, UERANSIM, srsRAN, OAI,
-SR-IOV/DPDK and more) are in `vars/main-*.yml`, described in
+Other deployment layouts (external gNB, separate gnbsim servers, multiple UPFs,
+SR-IOV/DPDK, IMS DNN) are in `vars/main-*.yml`, described in
 [vars/README.md](vars/README.md). These run through `make` targets
 (`make tossi-k8s-install`, `make tossi-5gc-install`, ...) and `hosts.ini`.
 
@@ -188,7 +188,7 @@ This skips every `apt update`. The required packages must already be installed.
 | `deps/5gc` | Core chart values, host networking (router role), BESS UPF and eUPF |
 | `deps/nef` | NEF deployment |
 | `deps/gnbsim` | gnbsim, used by `./tossi test` |
-| `deps/*` (others) | Optional RAN, monitoring and 4G components |
+| `deps/common` | Shared preflight checks |
 
 ## Notes
 

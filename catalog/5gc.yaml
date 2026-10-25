@@ -24,7 +24,7 @@ actions:
     lifecycle: reset
 dependencies:
   requires: [k8s]
-  required_by: [gnbsim, ueransim, oai, srsran, ocudu, n3iwf]
+  required_by: [gnbsim]
 probe:
   type: namespace_pods
   namespace: tossi-core

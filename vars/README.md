@@ -1,49 +1,28 @@
 # tossi-deploy Variables
 
-File `main.yml` specifies global variables used to configure how TOSSI is deployed.
-By default, it is configured for the Quick Start deployment. The other files define
-common configurations (also called blueprints), any one of which you can copy to
-`main.yml`, and then edit to account for your local details. The current set of
-blueprints include:
+`main.yml` holds the default settings used by `./tossi install`. The installer
+copies it to `local.yml` (not tracked) and fills in the values of the host it
+runs on.
 
-* `main-quickstart.yml`: Configures the RAN emulator (gNBsim) to run in the same
-   server as the Core. Equivalent to `main.yml` by default.
+The other files are blueprints for layouts that run through the `make`
+targets and `hosts.ini` instead of `./tossi`. Copy one over `main.yml` and edit
+it for your site:
 
-* `main-gnbsim.yml`: Configures the RAN emulator (gNBsim) to run in one or more
-   servers, independent of the Core.
+* `main-quickstart.yml`: gnbsim runs on the same server as the core.
+  Equivalent to `main.yml` without the TOSSI additions (NEF, eUPF).
 
-* `main-gNB.yml`: Configures the Core to work with an external 5G radio (gNB), with
-   the Core running independent of AMP.
+* `main-gnbsim.yml`: gnbsim runs on one or more servers separate from the core.
 
-* `main-eNB.yml`: Configures the Core to work with an external 4G radio (eNB), with
-   the Core running independent of AMP.
+* `main-gNB.yml`: the core works with an external 5G radio (gNB).
 
-* `main-upf.yml`: Configures the Core with two UPFs and programs AMP
-   with two slices, each associated with a distinct UPF.
+* `main-upf.yml`: the core with two UPFs, each serving its own slice.
 
-* `main-sdran.yml`: Configures the Core and SD-RAN in tandem, with
-  RANSIM (running in the same Kubernetes namespace as SD-RAN)
-  emulating various RAN elements.
+* `main-sriov.yml`: the BESS UPF in DPDK/SR-IOV mode for higher packet rates.
 
-* `main-ueransim.yml`: Configures UERANSIM in place of gNBsim,
-  providing a second way to direct workload at the Core.
+* `main-ims.yml`: the core with an IMS DNN.
 
-* `main-sriov.yml`: Configures UPF in DPDK/SRIOV mode. It will help to improve
-  UPF packet processing performance.
-
-* `main-oai.yml`: Configures the Core with an OAI-based 5G RAN,
-  supporting another gNB option. Boolean variable `simulation` selects
-  emulated or physical UE.
-
-* `main-srsran.yml`: Configures the TOSSI Core with a srsRAN-based 5G RAN,
-  supporting another gNB option. Boolean variable `simulation` selects
-  emulated or physical UE.
-
-* `main-ocudu.yml`: Configures the TOSSI Core with an OCUDU-based 5G RAN,
-  supporting another gNB option. Boolean variable `simulation` selects
-  emulated or simulated UE workload via the bundled srsRAN UE container.
-
-* `main-n3iwf.yml`: Configures the TOSSI Core with a N3IWF entity for non-3GPP access.
+These blueprints come from the upstream installer and have not yet been tested
+with TOSSI Core.
 
 ## Proxy Configuration
 

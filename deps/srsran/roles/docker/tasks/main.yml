@@ -1,5 +1,0 @@
----
-
-- name: install srsran/docker
-  import_tasks: roles/docker/tasks/install.yml
-  tags: install

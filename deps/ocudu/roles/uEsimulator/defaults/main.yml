@@ -1,8 +1,0 @@
-ocudu:
-  docker:
-    container:
-      ue_image: aetherproject/srsran-ue:rel-1.0.0
-    network:
-      name: host
-
-  simulation: true

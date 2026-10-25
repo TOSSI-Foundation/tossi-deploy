@@ -41,16 +41,3 @@ core:
       ue_ip_pool: "192.168.100.0/24"
   amf:
     ip: "10.76.28.113"
-
-amp:
-  monitor_dashboard: "deps/amp/roles/monitor-load/templates/5g-monitoring"
-
-  monitor:
-    helm:
-      chart_ref: rancher/rancher-monitoring
-      chart_version: 110.0.1+up80.9.1-rancher.19
-
-  monitor_crd:
-    helm:
-      chart_ref: rancher/rancher-monitoring-crd
-      chart_version: 110.0.1+up80.9.1-rancher.19

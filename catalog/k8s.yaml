@@ -20,7 +20,7 @@ actions:
     lifecycle: uninstall
 dependencies:
   requires: []
-  required_by: [5gc, 4gc, amp, sdran]
+  required_by: [5gc]
 probe:
   type: kubectl_nodes
 schema:
