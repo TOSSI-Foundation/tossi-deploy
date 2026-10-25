@@ -18,7 +18,12 @@
       changed_when: false
 
     - name: all {{ ns }} pods Ready (up to 15 min for image pulls)
-      shell: "{{ kc }} -n {{ ns }} wait --for=condition=Ready pod --all --timeout=900s"
+      # wait on each workload's rollout, not on every pod: a pod being replaced
+      # (e.g. the NEF restarted for its certificate) never becomes Ready
+      shell: |
+        for r in $({{ kc }} -n {{ ns }} get deploy,sts -o name); do
+          {{ kc }} -n {{ ns }} rollout status "$r" --timeout=900s || exit 1
+        done
       changed_when: false
 
     - name: eUPF PFCP association with SMF
