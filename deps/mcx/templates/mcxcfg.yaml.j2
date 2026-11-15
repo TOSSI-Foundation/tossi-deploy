@@ -1,0 +1,54 @@
+# TossiCore MCX, written by the deploy (deps/mcx). Its data (certificates, users, groups, files) is on the server in
+# /var/lib/tossi/mcx, mounted at /var/lib/tossi-mcx: kept across redeploys and reinstalls.
+configuration:
+  domain: {{ mcx_domain }}
+  address: {{ mcx_address }}            # where the phones (and an IMS) reach TossiCore MCX: this server
+  sip:                                  # the IMS path (an S-CSCF forwards to MCX)
+    transport: udp
+    bind: 0.0.0.0
+    port: 5070
+    trusted: {{ (mcx.sip_trusted | default([]) or [mcx_address]) | to_json }}   # only these S-CSCFs' requests are taken
+  psi:
+    mcptt: mcptt
+    mcdata: mcdata
+    mcvideo: mcvideo
+  media:                                # each member of a call takes 4 ports
+    bind: 0.0.0.0
+    portMin: {{ mcx.media_ports[0] | default(40000) }}
+    portMax: {{ mcx.media_ports[1] | default(40999) }}
+  # mission critical QoS (TossiCore MCX as an AF): the PCF by its Service name, its certificate checked against the
+  # core's CA; the UE's address finds its PDU session whatever its DNN
+  n5:
+    pcf: https://pcf.{{ mcx_namespace }}.svc:29507
+    ca: /etc/mcx-core-ca/ca.crt
+    notifListen: 0.0.0.0:7778
+    notifUri: http://{{ mcx_address }}:7778/mcx-n5
+  groupsFile: /var/lib/tossi-mcx/groups.yaml      # the live groups (mcx-groups edits it; reloaded within seconds)
+  groups: []                                       # a new site starts with none
+  clientAccess:                         # the app's own SIP over TLS
+    bind: 0.0.0.0
+    port: 5071
+    certFile: /var/lib/tossi-mcx/certs/server.pem  # made once by mcx-certs; the app pins its CA (ca.pem)
+    keyFile: /var/lib/tossi-mcx/certs/server.key
+    flowTimer: 120s
+    maxBindings: {{ mcx.max_bindings | default(1000) }}
+  idms:                                 # sign-in (OAuth 2.0 + PKCE) and the files of MCData, HTTPS
+    listen: 0.0.0.0:8443
+    issuer: https://{{ mcx_address }}:8443/idms
+    audience: tossi-mcx
+    signingKeyFile: /var/lib/tossi-mcx/certs/idms-signing.key
+    usersFile: /var/lib/tossi-mcx/users.yaml       # the operator's MCX users (mcx-users); read again when it changes
+    tokenLifetime: 1h
+    clients:
+      - clientId: tossi-mcx-android
+        redirectUri: org.tossi.mcx:/oauth2redirect
+  mcdata:
+    maxSdsBytes: 8192
+    queuePerUser: 200
+    messageTtl: 24h
+    filesDir: /var/lib/tossi-mcx/files
+    maxFileBytes: 52428800
+    filesQuota: {{ mcx.files_quota | default(2147483648) }}
+    fileTtl: 168h
+logger:
+  level: info

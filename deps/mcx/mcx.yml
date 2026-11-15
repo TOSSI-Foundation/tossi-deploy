@@ -1,0 +1,188 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
+# TossiCore MCX (mcx.enabled): MCPTT, MCData and MCVideo with its sign-in server (IdMS), on the core's server.
+# Everything is found or made here, nothing is assumed about the server: its address (this server's default route's),
+# its SIP domain (the PLMN's IMS domain), the node (the one owning that address), the PCF (by its Service name, checked
+# against the core's CA). Its data (CA and certificates, users, groups, files) is made once in /var/lib/tossi/mcx and
+# kept: a new CA would lock out every installed app, which pins it. A TossiCore MCX started by hand on this server is
+# found by itself: its data is taken over once (from its own configuration), then it is stopped for the pod.
+- name: deploy TossiCore MCX
+  hosts: master_nodes[0]
+  gather_facts: true
+  gather_subset: [network]
+  vars:
+    mcx_namespace: "{{ mcx.namespace | default('tossi-core', true) }}"
+    mcx_data: /var/lib/tossi/mcx
+    mcx_ports: [udp/5070, tcp/5071, tcp/8443, tcp/7778]
+    kubectl: "kubectl --kubeconfig {{ ansible_env.HOME }}/.kube/config"
+  tasks:
+    - name: the release pins TossiCore MCX's image
+      ansible.builtin.assert:
+        that: (release.images.mcx | default('')) | length > 0
+        fail_msg: "release.yaml pins no TossiCore MCX image (release.images.mcx)"
+      tags: install
+
+    # the address phones reach it at: given, else this server's own (its default route's); the SIP domain is the
+    # IMS domain of the core's PLMN (TS 23.003: ims.mnc<MNC>.mcc<MCC>.3gppnetwork.org)
+    - name: its address and domain
+      ansible.builtin.set_fact:
+        mcx_address: "{{ mcx.address | default('', true) or ansible_default_ipv4.address }}"
+        mcx_domain: "{{ 'ims.mnc%03d.mcc%s.3gppnetwork.org' | format(mcx.plmn.mnc | int, mcx.plmn.mcc) }}"
+      tags: install
+
+    - name: its data folder (only its own user reads it)
+      ansible.builtin.file: {path: "{{ item }}", state: directory, owner: "65532", group: "65532", mode: "0700"}
+      become: true
+      loop: ["{{ mcx_data }}", "{{ mcx_data }}/certs"]
+      tags: install
+
+    - name: does it have a CA already
+      ansible.builtin.stat: {path: "{{ mcx_data }}/certs/ca.pem"}
+      become: true
+      register: mcx_ca
+      tags: install
+
+    - name: a TossiCore MCX started by hand on this server
+      ansible.builtin.script:
+        cmd: files/hand_run_mcx.py
+        executable: python3
+      become: true
+      register: mcx_hand_out
+      changed_when: false
+      tags: install
+
+    - name: what it is
+      ansible.builtin.set_fact:
+        mcx_hand: "{{ mcx_hand_out.stdout | from_json }}"
+      tags: install
+
+    # its data taken over before our first start: its CA (installed apps pin it), certificates, sign-in key, users,
+    # sign-ins, groups and files. A partial set is never taken (mcx-certs would refuse it, or make a second CA).
+    - name: take over its data
+      when: mcx_hand.pid is not none and not mcx_ca.stat.exists
+      become: true
+      block:
+        - name: its data can be taken over whole
+          ansible.builtin.assert:
+            that: mcx_hand.problems | length == 0
+            fail_msg: "The TossiCore MCX started by hand (pid {{ mcx_hand.pid }}, {{ mcx_hand.config }}) cannot be taken
+              over: {{ mcx_hand.problems | join('; ') }}. Stop it and deploy again for a new CA (installed apps then
+              need the new one)."
+
+        - name: its certificates
+          ansible.builtin.copy: {src: "{{ item.value }}", dest: "{{ mcx_data }}/certs/{{ item.key }}", remote_src: true,
+                                 owner: "65532", group: "65532", mode: "0600"}
+          loop: "{{ mcx_hand.certs | dict2items }}"
+          loop_control: {label: "{{ item.key }}"}
+
+        - name: its users, sign-ins and groups
+          ansible.builtin.copy: {src: "{{ item.src }}", dest: "{{ mcx_data }}/{{ item.dest }}", remote_src: true,
+                                 owner: "65532", group: "65532", mode: "0600"}
+          loop: "{{ [{'src': mcx_hand.users, 'dest': 'users.yaml'}, {'src': mcx_hand.refresh, 'dest': 'idms-refresh.json'},
+                     {'src': mcx_hand.groups, 'dest': 'groups.yaml'}] | selectattr('src') | list }}"
+          loop_control: {label: "{{ item.dest }}"}
+
+        # u=rwX: X is execute on folders only. A plain 0600 also went on the files folder itself (live 2026-11-14:
+        # drw------- files/, MCX could not enter it: "open files/index.json: permission denied", the pod never ready)
+        - name: its files (MCData)
+          when: mcx_hand.files is not none
+          ansible.builtin.copy: {src: "{{ mcx_hand.files }}/", dest: "{{ mcx_data }}/files/", remote_src: true,
+                                 owner: "65532", group: "65532", directory_mode: "0700", mode: "u=rwX,go="}
+      tags: install
+
+    # on every deploy: its own user can enter each of its folders (repairs one an earlier takeover left closed)
+    - name: its folders can be entered by its own user
+      ansible.builtin.file: {path: "{{ item }}", state: directory, owner: "65532", group: "65532", mode: "0700"}
+      become: true
+      loop: ["{{ mcx_data }}", "{{ mcx_data }}/certs", "{{ mcx_data }}/files"]
+      tags: install
+
+    - name: the deployed data is kept, not the hand-run server's
+      when: mcx_hand.pid is not none and mcx_ca.stat.exists
+      ansible.builtin.debug:
+        msg: "A TossiCore MCX started by hand ({{ mcx_hand.config }}) runs beside the deployed data in {{ mcx_data }}:
+          the deployed data is kept; it is stopped for the pod."
+      tags: install
+
+    - name: stop the hand-run server (the pod takes its ports)
+      when: mcx_hand.pid is not none
+      ansible.builtin.command: "kill -TERM {{ mcx_hand.pid }}"
+      become: true
+      changed_when: true
+      tags: install
+
+    # once it is gone, nothing outside Kubernetes may hold them: another program there is refused, never stopped
+    - name: its ports are free
+      ansible.builtin.script:
+        cmd: "files/ports-held.py {{ mcx_ports | join(' ') }}"
+        executable: python3
+      become: true
+      register: mcx_held
+      changed_when: false
+      until: mcx_held.stdout_lines | length == 0
+      retries: 15
+      delay: 2
+      failed_when: false
+      tags: install
+
+    - name: nothing else holds them
+      ansible.builtin.assert:
+        that: mcx_held.stdout_lines | length == 0
+        fail_msg: "{{ mcx_held.stdout_lines | join('; ') }}: another program holds TossiCore MCX's ports on this
+          server; stop it, then deploy again."
+      tags: install
+
+    # MCX does not start without a users file: a new site's has no users (the operator adds them with mcx-users);
+    # an existing one (taken over, or from an earlier deploy) is never touched
+    - name: its users file
+      ansible.builtin.copy: {content: "users: []\n", dest: "{{ mcx_data }}/users.yaml", owner: "65532", group: "65532",
+                             mode: "0600", force: false}
+      become: true
+      tags: install
+
+    - name: the cluster's nodes
+      ansible.builtin.command: "{{ kubectl }} get nodes -o json"
+      register: mcx_nodes
+      changed_when: false
+      tags: install
+
+    # the node that owns its address (the pod takes the host's network there), else the first node
+    - name: the node it runs on
+      ansible.builtin.set_fact:
+        mcx_node: >-
+          {{ ((mcx_nodes.stdout | from_json)['items'] | selectattr('status.addresses', 'defined')
+              | selectattr('status.addresses', 'contains', {'type': 'InternalIP', 'address': mcx_address})
+              | map(attribute='metadata.name') | list + ((mcx_nodes.stdout | from_json)['items']
+              | map(attribute='metadata.name') | list)) | first }}
+        mcx_config: "{{ lookup('ansible.builtin.template', 'templates/mcxcfg.yaml.j2') }}"
+      tags: install
+
+    - name: its configuration and server
+      ansible.builtin.command:
+        cmd: "{{ kubectl }} apply -f -"
+        stdin: "{{ lookup('ansible.builtin.template', 'templates/mcx.yaml.j2') }}"
+      register: mcx_applied
+      changed_when: "'configured' in mcx_applied.stdout or 'created' in mcx_applied.stdout"
+      tags: install
+
+    - name: running and ready
+      ansible.builtin.command: "{{ kubectl }} -n {{ mcx_namespace }} rollout status deploy/mcx --timeout=180s"
+      changed_when: false
+      tags: install
+
+    - name: what it says at start
+      ansible.builtin.command: "{{ kubectl }} -n {{ mcx_namespace }} logs deploy/mcx --tail=60"
+      register: mcx_log
+      changed_when: false
+      tags: install
+
+    - name: show it
+      ansible.builtin.debug:
+        msg: "{{ mcx_log.stdout_lines | select('search', 'ready|listening|N5|users yet') | list }}"
+      tags: install
+
+    - name: remove TossiCore MCX (its data stays in /var/lib/tossi/mcx)
+      ansible.builtin.command: "{{ kubectl }} -n {{ mcx_namespace }} delete deployment/mcx configmap/mcx-config --ignore-not-found"
+      changed_when: true
+      tags: uninstall

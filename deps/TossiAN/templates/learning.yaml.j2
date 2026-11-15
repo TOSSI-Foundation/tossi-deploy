@@ -1,0 +1,68 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+#
+# The agents' learning memory: TEI serves the embedding model (bge-m3, CPU) the agents embed incidents and fixes with;
+# the vectors themselves live in one SQLite file on the agents' state folder ({{ state_dir }}/vectors.db). The model is
+# downloaded once, into {{ state_dir }}/tei-cache, and reused at every restart.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tei-embed
+  namespace: {{ TossiAN.namespace }}
+  labels: {app: tei-embed}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}       # one model in memory at a time: a rolling update ran two (both OOM-killed)
+  selector:
+    matchLabels: {app: tei-embed}
+  template:
+    metadata:
+      labels: {app: tei-embed}
+    spec:
+      containers:
+        - name: tei
+          image: {{ release.images.tei }}
+          imagePullPolicy: IfNotPresent
+          # one tokenizer per CPU by default (48 on a big server), and the warm-up runs bge-m3's whole 8192-token context
+          # (attention grows with its square): OOM-killed at 6 and at 12 GiB. The batch is the smallest the model
+          # allows (one full context); incident texts are short, only the warm-up and a huge input reach the peak
+          args: ["--model-id", "{{ TossiAN.embed_model | default('BAAI/bge-m3') }}", "--port", "80", "--auto-truncate",
+                 "--tokenization-workers", "{{ TossiAN.embed_workers | default(4) }}",
+                 "--max-batch-tokens", "{{ TossiAN.embed_batch_tokens | default(8192) }}"]
+          env:
+            - {name: HUGGINGFACE_HUB_CACHE, value: /data}
+            # its CPU runtime starts a thread per core: bounded, so the agents' embeddings never take the cores the user
+            # plane and the API server need (live 2026-10-30: ~18 of 48 cores, the server's load at 75)
+            - {name: OMP_NUM_THREADS, value: "{{ TossiAN.embed_cpu | default(8) }}"}
+            - {name: MKL_NUM_THREADS, value: "{{ TossiAN.embed_cpu | default(8) }}"}
+            - {name: RAYON_NUM_THREADS, value: "{{ TossiAN.embed_cpu | default(8) }}"}
+          ports:
+            - {name: http, containerPort: 80}
+          readinessProbe:
+            httpGet: {path: /health, port: 80}
+            periodSeconds: 10
+            failureThreshold: 3
+          startupProbe:
+            httpGet: {path: /health, port: 80}
+            periodSeconds: 10
+            failureThreshold: 90          # the first start downloads the model (~2 GB): up to 15 min
+          # measured on one 2026-10-29: 11.6 GiB held after the warm-up (ONNX keeps its peak arena), so the request is
+          # what it really uses and the limit leaves a third more
+          resources:
+            requests: {cpu: 500m, memory: {{ TossiAN.embed_memory_request | default('12Gi') }}}
+            limits: {cpu: "{{ TossiAN.embed_cpu | default(8) }}", memory: {{ TossiAN.embed_memory | default('16Gi') }}}
+          volumeMounts:
+            - {name: cache, mountPath: /data}
+      volumes:
+        - name: cache
+          hostPath: {path: "{{ state_dir }}/tei-cache", type: DirectoryOrCreate}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: tei-embed
+  namespace: {{ TossiAN.namespace }}
+spec:
+  selector: {app: tei-embed}
+  ports:
+    - {name: http, port: 80, targetPort: 80}

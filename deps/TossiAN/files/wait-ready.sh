@@ -1,0 +1,64 @@
+#!/bin/bash
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+#
+# wait-ready.sh <namespace> <kind/name> <seconds>
+# Ready: exit 0. A pod that cannot start (crash loop, image not pulled, bad config) stops the wait at once; the time
+# running out stops it too. Either way the reason is printed: the pods, the failing one's last log lines and events.
+# With STOP_FILE (a loop waiting for several in turn), the first that cannot start leaves its name there and the ones
+# after it stop at once, instead of each waiting out its own time for something that is not coming.
+set -u
+ns=$1 obj=$2 limit=${3:-300}
+kc=${KUBECTL:-kubectl --kubeconfig /etc/kubernetes/admin.conf}
+stop=${STOP_FILE:-}
+if [ -n "$stop" ] && [ -s "$stop" ]; then
+	echo "${obj#*/} not waited for: $(cat "$stop") could not start first"
+	exit 1
+fi
+end=$((SECONDS + limit))
+sel=$($kc -n "$ns" get "$obj" -o go-template='{{range $k, $v := .spec.selector.matchLabels}}{{$k}}={{$v}},{{end}}' 2>/dev/null)
+sel=${sel%,}
+
+# the pods of the current revision only: during a rollout the old pods (perhaps the crashing ones being replaced) do
+# not count. "" while that revision has no ReplicaSet yet: a Recreate rollout (one copy at a time, the master agent's)
+# makes it only after every old pod is gone, and until then there is nothing new to judge (live 2026-11-13: the old
+# master, Terminating with 12 restarts from five days before, was read as the new one that "cannot start").
+current() {
+	local rev hash
+	case ${obj%%/*} in
+	deploy | deployment | deployments | deployment.apps)
+		rev=$($kc -n "$ns" get "$obj" -o jsonpath='{.metadata.annotations.deployment\.kubernetes\.io/revision}' 2>/dev/null)
+		hash=$($kc -n "$ns" get rs -l "$sel" -o jsonpath="{range .items[?(@.metadata.annotations.deployment\.kubernetes\.io/revision=='$rev')]}{.metadata.labels.pod-template-hash}{end}" 2>/dev/null)
+		[ -n "$hash" ] && echo "$sel,pod-template-hash=$hash" ;;
+	sts | statefulset | statefulsets | statefulset.apps)
+		rev=$($kc -n "$ns" get "$obj" -o jsonpath='{.status.updateRevision}' 2>/dev/null)
+		echo "$sel${rev:+,controller-revision-hash=$rev}" ;;
+	*) echo "$sel" ;;
+	esac
+}
+why=""
+while [ $SECONDS -lt $end ]; do
+	$kc -n "$ns" rollout status "$obj" --timeout=2s >/dev/null 2>&1 && exit 0
+	cur=$(current)
+	# a pod that cannot start: one that waits on a crash or an image it cannot have, or one NOT Ready that restarted 3
+	# times or more. A pod being deleted (Terminating) never counts, nor a Ready one's old restarts.
+	bad=""
+	[ -n "$cur" ] && bad=$($kc -n "$ns" get pods -l "$cur" -o go-template='{{range .items}}{{if not .metadata.deletionTimestamp}}{{range .status.containerStatuses}}{{.restartCount}} {{.ready}} {{if .state.waiting}}{{.state.waiting.reason}}{{end}}{{"\n"}}{{end}}{{end}}{{end}}' 2>/dev/null |
+		awk '$3 ~ /CrashLoopBackOff|ImagePullBackOff|ErrImagePull|CreateContainerConfigError|InvalidImageName/ || ($1 >= 3 && $2 == "false") {print; exit}')
+	if [ -n "$bad" ]; then why="it cannot start"; break; fi
+	sleep 3
+done
+[ -n "$why" ] || why="not ready after ${limit} s"
+[ -z "$stop" ] || echo "${obj#*/}" > "$stop"
+cur=$(current)
+sel=${cur:-$sel}
+echo "$obj in $ns: $why"
+$kc -n "$ns" get pods -l "$sel" --no-headers 2>&1 | sed 's/^/  /'
+pod=$($kc -n "$ns" get pods -l "$sel" --no-headers 2>/dev/null | awk '{split($2, r, "/"); if (r[1] != r[2]) {print $1; exit}}')
+if [ -n "$pod" ]; then
+	echo "  its last lines:"
+	$kc -n "$ns" logs "$pod" --all-containers --tail=4 2>&1 | sed 's/\x1b\[[0-9;]*m//g' | sed 's/^/    /'
+	$kc -n "$ns" get events --field-selector "involvedObject.name=$pod" --sort-by=.lastTimestamp --no-headers 2>/dev/null |
+		tail -2 | awk '{$1=$2=""; print "    event:" $0}'
+fi
+exit 1

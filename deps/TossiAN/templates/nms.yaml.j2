@@ -1,0 +1,116 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+#
+# The TOSSI NMS of the TossiAN platform (rendered by deps/TossiAN/TossiAN.yml, tag nms): its own MongoDB (users,
+# inventory), NodePort 5000 (the one fixed address everyone opens), linked to the deploy agent on this server and to
+# the master. Each deployed TossiCore has its own NMS as its configuration server; this one deploys and watches them.
+{% set ns = "tossi-nms" %}
+{% set mongo = "mongodb://mongodb-0.mongodb." ~ ns ~ ".svc.cluster.local:27017/?replicaSet=rs0" %}
+apiVersion: v1
+kind: Namespace
+metadata: {name: {{ ns }}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: mongodb, namespace: {{ ns }}}
+spec: {clusterIP: None, publishNotReadyAddresses: true, selector: {app: mongodb}, ports: [{port: 27017, name: mongo}]}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: {name: mongodb, namespace: {{ ns }}}
+spec:
+  serviceName: mongodb
+  replicas: 1
+  selector: {matchLabels: {app: mongodb}}
+  template:
+    metadata: {labels: {app: mongodb}}
+    spec:
+      nodeSelector: {node-role.kubernetes.io/control-plane: ""}
+      tolerations: [{key: node-role.kubernetes.io/control-plane, operator: Exists, effect: NoSchedule}]
+      containers:
+        - name: mongodb
+          image: {{ release.images.mongodb }}
+          args: ["--replSet", "rs0", "--bind_ip_all"]
+          ports: [{containerPort: 27017}]
+          readinessProbe: {exec: {command: [mongosh, --quiet, --eval, "db.adminCommand('ping').ok"]}, periodSeconds: 10}
+          volumeMounts: [{name: data, mountPath: /data/db}]
+      volumes: [{name: data, hostPath: {path: /var/lib/tossi/nms-mongodb, type: DirectoryOrCreate}}]
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: nms-config, namespace: {{ ns }}}
+data:
+  webuicfg.yaml: |
+    info: {version: 1.0.0, description: TOSSI NMS}
+    configuration:
+      mongodb:
+        name: tossi
+        url: "{{ mongo }}"
+        authKeysDbName: authentication
+        authUrl: "{{ mongo }}"
+        webuiDbName: tossi_nms
+        webuiDbUrl: "{{ mongo }}"
+      spec-compliant-sdf: false
+      enableAuthentication: true
+    logger:
+      WEBUI: {debugLevel: info, ReportCaller: false}
+      MongoDBLibrary: {debugLevel: info, ReportCaller: false}
+---
+apiVersion: v1
+kind: Secret
+metadata: {name: nms-env, namespace: {{ ns }}}
+stringData:
+  TOSSI_DEPLOY_URL: "http://{{ core.amf.ip }}:8095"
+  TOSSI_DEPLOY_TOKEN: "{{ sec.TOSSI_DEPLOY_TOKEN }}"
+  TOSSI_AGENTS_URL: "http://master-agent.{{ TossiAN.namespace }}.svc.cluster.local:8090"
+  # the TOSSI RAN deploy agent (deps/ran): the TossiRAN Deploy tab, through /api/ran/deploy
+  TOSSI_RAN_DEPLOY_URL: "http://{{ core.amf.ip }}:8096"
+  TOSSI_RAN_DEPLOY_TOKEN: "{{ sec.TOSSI_RAN_DEPLOY_TOKEN | default('') }}"
+  # the TOSSI RAN services (deps/ran ran-services): the RAN pages' live data and the RAN layer agents
+  TOSSI_RAN_URL: "http://ran-live.{{ ns }}.svc.cluster.local:8102"
+  TOSSI_RAN_LIVE_TOKEN: "{{ sec.TOSSI_RAN_LIVE_TOKEN | default('') }}"
+  TOSSI_RAN_AGENTS_URL: "http://ran-agents.{{ ns }}.svc.cluster.local:8100"
+  TOSSI_RAN_AGENTS_TOKEN: "{{ sec.TOSSI_RAN_AGENTS_TOKEN | default('') }}"
+  TOSSI_AGENTS_TOKEN: "{{ sec.TOSSIAN_OPERATOR_TOKEN }}"
+  # the service account the deploy agent makes in every TossiCore's own NMS: this NMS signs in there to show and
+  # change that core's subscribers, slices and inventory
+  TOSSI_NMS_USER: "{{ sec.TOSSI_NMS_USER }}"
+  TOSSI_NMS_PASSWORD: "{{ sec.TOSSI_NMS_PASSWORD }}"
+  # what this NMS signs its sign-ins with, kept across restarts and updates (a new key would sign everyone out)
+  TOSSI_NMS_JWT_SECRET: "{{ sec.TOSSI_NMS_JWT_SECRET }}"
+  # TossiCore log lines in colour in this pod's log (kubectl logs)
+  TOSSI_LOG_COLOR: "always"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: nms, namespace: {{ ns }}, labels: {app: nms}}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: nms}}
+  template:
+    metadata: {labels: {app: nms}}
+    spec:
+      nodeSelector: {node-role.kubernetes.io/control-plane: ""}
+      tolerations: [{key: node-role.kubernetes.io/control-plane, operator: Exists, effect: NoSchedule}]
+      containers:
+        - name: nms
+          image: {{ release.images.webui }}
+          imagePullPolicy: IfNotPresent
+          envFrom: [{secretRef: {name: nms-env}}]
+          ports: [{containerPort: 5000}]
+          readinessProbe: {tcpSocket: {port: 5000}, periodSeconds: 10}
+          volumeMounts: [{name: config, mountPath: /config}]
+      volumes: [{name: config, configMap: {name: nms-config}}]
+---
+# the one fixed address: NodePort 5000 answers on every address of this server (the deploy agent keeps the chosen one)
+apiVersion: v1
+kind: Service
+metadata: {name: nms, namespace: {{ ns }}}
+spec: {type: NodePort, selector: {app: nms}, ports: [{port: 5000, targetPort: 5000, nodePort: 5000, name: ui}]}
+---
+# the NMS is the core's NMS too: every TossiCore network function reads its configuration here (/nfconfig), inside the
+# cluster only
+apiVersion: v1
+kind: Service
+metadata: {name: nms-nfconfig, namespace: {{ ns }}}
+spec: {selector: {app: nms}, ports: [{port: 5001, targetPort: 5001, name: nfconfig}]}

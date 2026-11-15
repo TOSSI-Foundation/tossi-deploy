@@ -1,0 +1,324 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
+# The TossiAN platform on this server, run by the deploy agent's platform steps:
+#   tag install         the agents: master, infra, tool gateway, the A2A-T registry and orchestration center, and the
+#                       core's and the RAN's agents as templates (0 replicas: the master's fleet runs them for each
+#                       stack it watches, on whichever server it is deployed)
+#   tag nms             the TOSSI NMS with its own database, on port 5000 (whoever opens it first creates the admin)
+#   tag nms-uninstall   removes the NMS (its database folder stays on disk)
+#   tag uninstall       removes the agents
+# Tokens and passwords come from /etc/tossi/secrets.env (made by ./tossi install, root only); they are never shown.
+- name: TossiAN platform
+  hosts: master_nodes[0]
+  gather_facts: false
+  vars:
+    state_dir: /var/lib/tossi-an         # memory, records, audit: on the control-plane node
+    manifests: /etc/tossi/manifests
+    kubectl: kubectl --kubeconfig /etc/kubernetes/admin.conf
+  tasks:
+    - name: the TOSSI RAN deploy agent's token (made once on an install from before it; not shown)
+      ansible.builtin.shell: |
+        umask 077; f=/etc/tossi/secrets.env
+        for k in TOSSI_RAN_DEPLOY_TOKEN TOSSI_RAN_LIVE_TOKEN TOSSI_RAN_AGENTS_TOKEN; do
+          grep -q "^$k=" $f || echo "$k=$(openssl rand -hex 32)" >> $f
+        done
+      become: true
+      no_log: true
+      changed_when: false
+      tags: [install, nms]
+
+    - name: the tokens (not shown)
+      ansible.builtin.command: cat /etc/tossi/secrets.env
+      register: secrets_raw
+      changed_when: false
+      become: true
+      no_log: true
+      tags: [install, nms]
+
+    - name: keep them for the manifests (not shown)
+      ansible.builtin.set_fact:
+        sec: "{{ dict(secrets_raw.stdout_lines | select | map('split', '=', 1)) }}"
+      no_log: true
+      tags: [install, nms]
+
+    - name: manifests folder (root only)
+      ansible.builtin.file: {path: "{{ manifests }}", state: directory, mode: "0700"}
+      become: true
+      tags: [install, nms, monitoring, learning]
+
+    # ---- the agents ----
+    # the master's fleet supervisor runs the agent templates (replicas, its site settings): an apply that set them back
+    # stopped every agent at each install until the supervisor started it again (2026-10-29)
+    - name: what the fleet runs, kept through the apply
+      ansible.builtin.shell: |
+        {{ kubectl }} -n {{ TossiAN.namespace }} get deploy -l agents.tossi.org/role -o json 2>/dev/null | python3 -c '
+        import json, sys
+        try:
+            items = json.load(sys.stdin)["items"]
+        except Exception:
+            items = []
+        out = {}
+        for d in items:
+            c = d["spec"]["template"]["spec"]["containers"][0]
+            out[d["metadata"]["name"]] = {"replicas": d["spec"].get("replicas", 0), "site": [
+                x["configMapRef"]["name"] for x in c.get("envFrom") or []
+                if "-site-" in (x.get("configMapRef") or {}).get("name", "")]}
+        print(json.dumps(out))'
+      args: {executable: /bin/bash}
+      register: fleet_runs
+      changed_when: false
+      become: true
+      tags: install
+
+    - name: the agents' manifest
+      ansible.builtin.template: {src: templates/agents.yaml.j2, dest: "{{ manifests }}/agents.yaml", mode: "0600"}
+      vars:
+        fleet_live: "{{ fleet_runs.stdout | default('{}', true) | from_json }}"
+      diff: false
+      become: true
+      tags: install
+
+    - name: the agents' tokens as a Secret (from the secrets file, never on a command line)
+      ansible.builtin.shell: |
+        set -eo pipefail
+        umask 077
+        t=$(mktemp)
+        grep -E '^(TOSSIAN_(AGENT|OPERATOR)_TOKEN|TOSSI_RAN_AGENTS_TOKEN)=' /etc/tossi/secrets.env > "$t"
+        {{ kubectl }} create namespace {{ TossiAN.namespace }} --dry-run=client -o yaml | {{ kubectl }} apply -f - >/dev/null
+        {{ kubectl }} -n {{ TossiAN.namespace }} create secret generic tossi-an-tokens \
+          --from-env-file="$t" --dry-run=client -o yaml | {{ kubectl }} apply -f -
+        rm -f "$t"
+      args: {executable: /bin/bash}
+      register: tokens
+      changed_when: "' created' in tokens.stdout or ' configured' in tokens.stdout"
+      become: true
+      tags: install
+
+    # TossiKB: the install's answer (/etc/tossi/kb.json, kept by the deploy agent: deploy_agent/kb.py) becomes the
+    # Secret the agents read, once; after that the NMS TossiKB page owns it, so a reinstall keeps the operator's choice.
+    # An answer given on purpose (./tossi install --kb ...) replaces it. The key is never in a file here, nor on a
+    # command line: kubectl reads the Secret on its stdin.
+    - name: TossiKB's answer from the install (not shown)
+      ansible.builtin.slurp: {src: /etc/tossi/kb.json}
+      register: kb_raw
+      failed_when: false
+      no_log: true
+      become: true
+      tags: install
+
+    - name: the agents' TossiKB Secret, if there is one
+      ansible.builtin.command: "{{ kubectl }} -n {{ TossiAN.namespace }} get secret tossi-an-kb -o name"
+      register: kb_have
+      failed_when: false
+      changed_when: false
+      when: kb_raw.content is defined
+      become: true
+      tags: install
+
+    - name: TossiKB's setting for the agents (from the install's answer)
+      ansible.builtin.command:
+        cmd: "{{ kubectl }} apply -f -"
+        stdin: "{{ {'apiVersion': 'v1', 'kind': 'Secret', 'type': 'Opaque',
+                    'metadata': {'name': 'tossi-an-kb', 'namespace': TossiAN.namespace,
+                                 'labels': {'app.kubernetes.io/part-of': 'tossi-an'},
+                                 'annotations': {'tossi.org/set-by': 'install'}},
+                    'stringData': {'TOSSIAN_KB_MODE': kb.mode | default('off'), 'TOSSIAN_KB_URL': kb.url | default(''),
+                                   'TOSSIAN_KB_TOKEN': kb.key | default('')}} | to_json }}"
+      vars:
+        kb: "{{ kb_raw.content | b64decode | from_json }}"
+      register: kb_seed
+      changed_when: "' created' in kb_seed.stdout or ' configured' in kb_seed.stdout"
+      when: kb_raw.content is defined and (kb_have.rc | default(1) != 0 or (kb_raw.content | b64decode | from_json).get('replaces', false))
+      no_log: true
+      become: true
+      tags: install
+
+    - name: agents applied
+      ansible.builtin.command: "{{ kubectl }} apply -f {{ manifests }}/agents.yaml"
+      register: applied
+      changed_when: "' created' in applied.stdout or ' configured' in applied.stdout"
+      become: true
+      tags: install
+
+    # a pod reads its settings when it starts: changed settings with an unchanged image left the agents on the old ones
+    # (2026-10-29: semantic memory switched on in the ConfigMap, every agent still ran with it off)
+    - name: agents restarted onto changed settings (the ones this apply did not already roll)
+      ansible.builtin.shell: |
+        rolled=$(printf '%s\n' "$APPLIED" | awk '$1 ~ /^deployment.apps\// && $2 == "configured" {print $1}')
+        for d in $({{ kubectl }} -n {{ TossiAN.namespace }} get deploy -o name); do
+          case "$d" in */tei-embed) continue;; esac
+          printf '%s\n' "$rolled" | grep -qx "$d" || {{ kubectl }} -n {{ TossiAN.namespace }} rollout restart "$d"
+        done
+      environment: {APPLIED: "{{ applied.stdout }}"}
+      when: "'configmap/tossi-an-config configured' in applied.stdout or 'configmap/ocudu-agent-config configured' in applied.stdout or kb_seed is changed"
+      become: true
+      tags: install
+
+    - name: agents running
+      ansible.builtin.script: "files/wait-ready.sh {{ TossiAN.namespace }} deploy/{{ item }} 300"
+      environment: {KUBECTL: "{{ kubectl }}"}
+      loop: [toolgateway, registry-center, orchestration-center, master-agent, infra-agent]
+      changed_when: false
+      become: true
+      tags: install
+
+    # ---- the NMS ----
+    - name: the NMS's manifest
+      ansible.builtin.template: {src: templates/nms.yaml.j2, dest: "{{ manifests }}/nms.yaml", mode: "0600"}
+      diff: false
+      register: nms_manifest
+      become: true
+      tags: nms
+
+    - name: NMS and its database applied
+      ansible.builtin.command: "{{ kubectl }} apply -f {{ manifests }}/nms.yaml"
+      register: nms_applied
+      changed_when: "' created' in nms_applied.stdout or ' configured' in nms_applied.stdout"
+      become: true
+      tags: nms
+
+    - name: the NMS restarted on its new settings (a changed manifest)
+      ansible.builtin.command: "{{ kubectl }} -n tossi-nms rollout restart deploy/nms"
+      when: nms_manifest.changed
+      failed_when: false
+      become: true
+      tags: nms
+
+    - name: its database running
+      ansible.builtin.script: files/wait-ready.sh tossi-nms statefulset/mongodb 300
+      environment: {KUBECTL: "{{ kubectl }}"}
+      changed_when: false
+      become: true
+      tags: nms
+
+    - name: its replica set (made once)
+      ansible.builtin.command: >
+        {{ kubectl }} -n tossi-nms exec mongodb-0 -- mongosh --quiet --eval
+        'try { rs.status().ok; print("@@HAVE") } catch (e) { rs.initiate({_id: "rs0", members: [{_id: 0,
+        host: "mongodb-0.mongodb.tossi-nms.svc.cluster.local:27017"}]}); print("@@MADE") }'
+      register: rs
+      changed_when: "'@@MADE' in rs.stdout"
+      become: true
+      tags: nms
+
+    - name: the NMS running
+      ansible.builtin.script: files/wait-ready.sh tossi-nms deploy/nms 180
+      environment: {KUBECTL: "{{ kubectl }}"}
+      changed_when: false
+      become: true
+      tags: nms
+
+    # no account is made here: the first person who opens the NMS creates theirs (the first account is the admin)
+    - name: the NMS answers
+      ansible.builtin.uri: {url: "http://127.0.0.1:5000/status", status_code: 200}
+      register: nms_up
+      retries: 20
+      delay: 3
+      until: nms_up.status == 200
+      tags: nms
+
+    - name: remove the NMS
+      ansible.builtin.shell: |
+        [ -f {{ manifests }}/nms.yaml ] && {{ kubectl }} delete -f {{ manifests }}/nms.yaml --ignore-not-found
+        true
+      changed_when: true
+      become: true
+      tags: nms-uninstall
+
+    - name: remove the agents
+      ansible.builtin.shell: |
+        [ -f {{ manifests }}/agents.yaml ] && {{ kubectl }} delete -f {{ manifests }}/agents.yaml --ignore-not-found
+        true
+      changed_when: true
+      become: true
+      tags: uninstall
+
+    # ---- the metrics the agents' KPIs read: a Prometheus scraping every `prometheus-exporter` port ----
+    - name: the metrics manifest
+      ansible.builtin.template: {src: templates/monitoring.yaml.j2, dest: "{{ manifests }}/monitoring.yaml", mode: "0600"}
+      diff: false
+      register: mon_manifest
+      become: true
+      tags: monitoring
+
+    - name: metrics applied
+      ansible.builtin.command: "{{ kubectl }} apply -f {{ manifests }}/monitoring.yaml"
+      register: mon_applied
+      changed_when: "' created' in mon_applied.stdout or ' configured' in mon_applied.stdout"
+      become: true
+      tags: monitoring
+
+    - name: metrics restarted on a changed manifest
+      ansible.builtin.command: "{{ kubectl }} -n monitoring rollout restart deploy/prometheus"
+      when: mon_manifest.changed
+      failed_when: false
+      become: true
+      tags: monitoring
+
+    - name: metrics running
+      ansible.builtin.script: files/wait-ready.sh monitoring deploy/prometheus 180
+      become: true
+      changed_when: false
+      tags: monitoring
+
+    - name: metrics removed
+      ansible.builtin.shell: |
+        [ -f {{ manifests }}/monitoring.yaml ] && {{ kubectl }} delete -f {{ manifests }}/monitoring.yaml --ignore-not-found
+        true
+      changed_when: true
+      become: true
+      tags: monitoring-uninstall
+
+    # ---- the agents' learning memory: TEI (the embedding model); the vectors are SQLite on the state folder ----
+    - name: the agents' vector store (SQLite, on their state folder; the same schema as TossiAN_core/vecstore.py)
+      ansible.builtin.shell: |
+        mkdir -p {{ state_dir }} && python3 - <<'PY'
+        import sqlite3
+        c = sqlite3.connect("{{ state_dir }}/vectors.db")
+        c.execute("PRAGMA journal_mode=WAL")
+        c.execute("CREATE TABLE IF NOT EXISTS rows (coll TEXT NOT NULL, id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                  "vec BLOB, data TEXT NOT NULL, ts REAL NOT NULL)")
+        c.execute("CREATE INDEX IF NOT EXISTS rows_coll ON rows (coll)")
+        c.execute("CREATE TABLE IF NOT EXISTS colls (name TEXT PRIMARY KEY, dim INTEGER)")
+        c.commit()
+        print("vector store ready:", c.execute("SELECT COUNT(*) FROM rows").fetchone()[0], "rows")
+        PY
+        chmod 600 {{ state_dir }}/vectors.db
+      register: vec_store
+      changed_when: false
+      become: true
+      tags: learning
+
+    - name: the learning manifest
+      ansible.builtin.template: {src: templates/learning.yaml.j2, dest: "{{ manifests }}/learning.yaml", mode: "0600"}
+      diff: false
+      become: true
+      tags: learning
+
+    - name: the agents' namespace (the embedding service runs beside them)
+      ansible.builtin.shell: "{{ kubectl }} create namespace {{ TossiAN.namespace }} --dry-run=client -o yaml | {{ kubectl }} apply -f - >/dev/null"
+      changed_when: false
+      become: true
+      tags: learning
+
+    - name: learning applied
+      ansible.builtin.command: "{{ kubectl }} apply -f {{ manifests }}/learning.yaml"
+      register: learn_applied
+      changed_when: "' created' in learn_applied.stdout or ' configured' in learn_applied.stdout"
+      become: true
+      tags: learning
+
+    - name: the embedding model served (the first install downloads it)
+      ansible.builtin.script: "files/wait-ready.sh {{ TossiAN.namespace }} deploy/tei-embed 960"
+      become: true
+      changed_when: false
+      tags: learning
+
+    - name: learning removed (the downloaded model stays in the state folder)
+      ansible.builtin.shell: |
+        [ -f {{ manifests }}/learning.yaml ] && {{ kubectl }} delete -f {{ manifests }}/learning.yaml --ignore-not-found
+        true
+      changed_when: true
+      become: true
+      tags: learning-uninstall

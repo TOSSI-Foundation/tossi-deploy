@@ -1,0 +1,79 @@
+# TossiCore MCX (deps/mcx): its configuration and its server, on the host's network of the server the phones reach.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mcx-config
+  namespace: {{ mcx_namespace }}
+  labels: {app: mcx}
+data:
+  mcxcfg.yaml: |
+{{ mcx_config | indent(4, true) }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mcx
+  namespace: {{ mcx_namespace }}
+  labels: {app: mcx}
+  annotations:
+    tossi.org/blueprint: "{{ mcx_blueprint | default('') }}"   # what the deploy agent's mcx step checks
+spec:
+  replicas: 1
+  # host ports: the old pod frees them before the new one binds them
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: mcx}
+  template:
+    metadata:
+      labels: {app: mcx}
+      annotations:
+        checksum/config: "{{ mcx_config | hash('sha256') }}"   # a new configuration rolls the pod
+    spec:
+      # SIP, sign-in and media on the server's own address (phones reach it over N6); the core's Services by name
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      nodeSelector: {kubernetes.io/hostname: "{{ mcx_node }}"}
+      securityContext: {runAsUser: 65532, runAsGroup: 65532, runAsNonRoot: true}
+      initContainers:
+        # its TLS material once: an existing CA is never replaced (every installed app pins it)
+        - name: certs
+          image: {{ release.images.mcx }}
+          imagePullPolicy: IfNotPresent
+          command: ["/usr/local/bin/mcx-certs", "-out", "/var/lib/tossi-mcx/certs", "-keep", "-host", "{{ mcx_address }},127.0.0.1"]
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/tossi-mcx}
+      containers:
+        - name: mcx
+          image: {{ release.images.mcx }}
+          imagePullPolicy: IfNotPresent
+          args: ["-cfg", "/etc/mcx/mcxcfg.yaml"]
+          ports:
+            - {name: sip-ims, containerPort: 5070, protocol: UDP}
+            - {name: sip-tls, containerPort: 5071, protocol: TCP}
+            - {name: idms, containerPort: 8443, protocol: TCP}
+            - {name: n5-notify, containerPort: 7778, protocol: TCP}
+          readinessProbe:
+            tcpSocket: {port: 8443}
+            periodSeconds: 5
+          livenessProbe:
+            tcpSocket: {port: 5071}
+            initialDelaySeconds: 20
+            periodSeconds: 20
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          resources:
+            requests: {cpu: 100m, memory: 64Mi}
+          volumeMounts:
+            - {name: config, mountPath: /etc/mcx, readOnly: true}
+            # its own path: a mount point cannot be made inside the read-only /etc/mcx
+            - {name: core-ca, mountPath: /etc/mcx-core-ca, readOnly: true}
+            - {name: data, mountPath: /var/lib/tossi-mcx}
+      volumes:
+        - name: config
+          configMap: {name: mcx-config}
+        - name: core-ca
+          secret:
+            secretName: 5g-control-plane-ca
+            items: [{key: ca.crt, path: ca.crt}]
+        - name: data
+          hostPath: {path: /var/lib/tossi/mcx, type: Directory}

@@ -1,0 +1,79 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
+# The TOSSI RAN services beside the platform (templates/ran-services.yaml.j2): the RAN pages' live backend and the RAN
+# layer agents, after the TOSSI RAN deploy agent (ran-agent.yml), whose kubeconfig and selected cluster they read.
+# Their tokens come from /etc/tossi/secrets.env (made here when missing; never shown).
+#   tag install     applies them            tag uninstall   removes them (the layer agents' state stays on disk)
+- name: TOSSI RAN services
+  hosts: master_nodes[0]
+  gather_facts: false
+  become: true
+  vars:
+    kubectl: kubectl --kubeconfig /etc/kubernetes/admin.conf
+    ns: "{{ TossiAN.nms_namespace | default('tossi-nms') }}"
+  tasks:
+    - name: their tokens (made once, kept; not shown)
+      ansible.builtin.shell: |
+        umask 077; f=/etc/tossi/secrets.env
+        for k in TOSSI_RAN_LIVE_TOKEN TOSSI_RAN_AGENTS_TOKEN; do
+          grep -q "^$k=" $f || echo "$k=$(openssl rand -hex 32)" >> $f
+        done
+      no_log: true
+      changed_when: false
+      tags: install
+
+    - name: the tokens (not shown)
+      ansible.builtin.command: cat /etc/tossi/secrets.env
+      register: secrets_raw
+      changed_when: false
+      no_log: true
+      tags: install
+
+    - name: keep them for the manifest (not shown)
+      ansible.builtin.set_fact:
+        sec: "{{ dict(secrets_raw.stdout_lines | select | map('split', '=', 1)) }}"
+      no_log: true
+      tags: install
+
+    # this server's node (the RAN deploy agent's files are here): by one of its addresses, else its name; a node name
+    # need not be the hostname (one's node is "node1"), and the first node of a bigger cluster may be another server
+    - name: this server's node (the RAN deploy agent's files are here)
+      ansible.builtin.shell: >-
+        {{ kubectl }} get nodes -o json | python3 -c 'import json,socket,subprocess,sys;
+        n=json.load(sys.stdin)["items"]; me=socket.gethostname().lower();
+        ips=set(subprocess.run(["hostname","-I"],capture_output=True,text=True).stdout.split());
+        by_ip=[x["metadata"]["name"] for x in n if ips & {a["address"] for a in x["status"].get("addresses",[])}];
+        by_name=[x["metadata"]["name"] for x in n if x["metadata"]["name"].lower() in (me, me.split(".")[0])];
+        print((by_ip or by_name or [n[0]["metadata"]["name"]])[0])'
+      register: ran_node_out
+      changed_when: false
+      tags: install
+
+    - name: their manifest
+      ansible.builtin.template: {src: templates/ran-services.yaml.j2, dest: /etc/tossi/manifests/ran-services.yaml, mode: "0600"}
+      vars: {ran_node: "{{ ran_node_out.stdout | trim }}"}
+      diff: false
+      tags: install
+
+    - name: applied
+      ansible.builtin.command: "{{ kubectl }} apply -f /etc/tossi/manifests/ran-services.yaml"
+      register: ran_applied
+      changed_when: "' created' in ran_applied.stdout or ' configured' in ran_applied.stdout"
+      tags: install
+
+    - name: running and ready
+      # the platform's wait: an image it cannot have or a crash stops it at once, with the reason (pods, last lines,
+      # events), never a bare "timed out" after minutes (live 2026-11-13: 7 min, then "timed out waiting")
+      ansible.builtin.script: "{{ ROOT_DIR }}/deps/TossiAN/files/wait-ready.sh {{ ns }} deploy/{{ item }} 180"
+      environment: {KUBECTL: "{{ kubectl }}"}
+      loop: [ran-live, ran-agents]
+      changed_when: false
+      tags: install
+
+    - name: removed (the layer agents' state in /var/lib/tossi/ran-agents stays)
+      ansible.builtin.command: >-
+        {{ kubectl }} -n {{ ns }} delete deploy/ran-live deploy/ran-agents svc/ran-live svc/ran-agents
+        secret/ran-services-env --ignore-not-found
+      changed_when: true
+      tags: uninstall

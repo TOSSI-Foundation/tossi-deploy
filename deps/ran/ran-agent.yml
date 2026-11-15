@@ -1,0 +1,104 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
+# The TOSSI RAN deploy agent (ran/tossi-ran-helm/agent, the RAN team's), on this server with the platform: the NMS's
+# TossiRAN Deploy tab talks to it through the NMS (/api/ran/deploy). It deploys TOSSI RAN stacks from the release's
+# charts with kubectl and helm, on the clusters in its kubeconfig (one context per server: this one first, the others
+# as the deploy agent reaches them). Its token comes from /etc/tossi/secrets.env (made here when missing; never shown).
+#   tag install     installs or updates it      tag uninstall   stops and removes it (its state stays)
+- name: TOSSI RAN deploy agent
+  hosts: master_nodes[0]
+  gather_facts: false
+  become: true
+  vars:
+    home: /opt/tossi/ran-agent
+    var: /var/lib/tossi/ran-agent
+    kubeconfig: /var/lib/tossi/ran-agent/kubeconfig
+    addr: "{{ core.amf.ip }}:8096"           # the server's address: the NMS pod reaches it there, as the deploy agent's
+  tasks:
+    - name: its token (made once, kept; not shown)
+      ansible.builtin.shell: |
+        umask 077; f=/etc/tossi/secrets.env
+        grep -q '^TOSSI_RAN_DEPLOY_TOKEN=' $f || echo "TOSSI_RAN_DEPLOY_TOKEN=$(openssl rand -hex 32)" >> $f
+        { grep '^TOSSI_RAN_DEPLOY_TOKEN=' $f; echo 'TOSSI_RAN_AGENT_ADDR={{ addr }}'; } > /etc/tossi/ran-deploy.env
+        chmod 600 /etc/tossi/ran-deploy.env   # the deploy agent reads both: it connects RAN stacks to TossiCore
+      no_log: true
+      changed_when: false
+      tags: install
+
+    - name: its folders (root only)
+      ansible.builtin.file: {path: "{{ item }}", state: directory, mode: "0700"}
+      loop: ["{{ home }}", "{{ var }}"]
+      tags: install
+
+    - name: the release's TOSSI RAN package (charts, stacks, the agent)
+      ansible.builtin.command: rsync -ai --delete {{ ROOT_DIR }}/ran/tossi-ran-helm/ {{ home }}/tossi-ran-helm/
+      register: ran_pkg
+      changed_when: ran_pkg.stdout | length > 0
+      tags: install
+
+    - name: its Python environment
+      ansible.builtin.pip:
+        requirements: "{{ home }}/tossi-ran-helm/agent/requirements.txt"
+        virtualenv: "{{ home }}/venv"
+        virtualenv_command: python3 -m venv
+      register: ran_venv
+      tags: install
+
+    # this server's cluster as the first context (named "host", as the deploy agent names this server); the deploy
+    # agent adds every other server it reaches with Kubernetes as a context of its own
+    - name: this server's cluster as its first context
+      ansible.builtin.shell: |
+        set -e
+        k="kubectl --kubeconfig {{ kubeconfig }}"
+        if ! $k config get-contexts host >/dev/null 2>&1; then
+          tmp=$(mktemp); kubectl --kubeconfig /etc/kubernetes/admin.conf config view --raw --minify --flatten > "$tmp"
+          ctx=$(kubectl --kubeconfig "$tmp" config current-context)
+          kubectl --kubeconfig "$tmp" config rename-context "$ctx" host >/dev/null
+          if [ -s {{ kubeconfig }} ]; then
+            KUBECONFIG={{ kubeconfig }}:"$tmp" kubectl config view --raw --flatten > "$tmp.all" && mv "$tmp.all" {{ kubeconfig }}
+          else mv "$tmp" {{ kubeconfig }}; fi
+          rm -f "$tmp"; chmod 600 {{ kubeconfig }}; echo added
+        fi
+      register: ran_ctx
+      changed_when: "'added' in ran_ctx.stdout"
+      tags: install
+
+    - name: its service
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/tossi-ran-deploy.service
+        mode: "0644"
+        content: |
+          [Unit]
+          Description=TOSSI RAN deploy agent (the NMS TossiRAN Deploy tab's API, token required)
+          After=network-online.target kubelet.service
+          [Service]
+          EnvironmentFile=/etc/tossi/ran-deploy.env
+          Environment=TOSSI_RAN_AGENT_ADDR={{ addr }} TOSSI_RAN_HELM={{ home }}/tossi-ran-helm TOSSI_RAN_VAR={{ var }} KUBECONFIG={{ kubeconfig }} HOME=/root
+          ExecStart={{ home }}/venv/bin/python {{ home }}/tossi-ran-helm/agent/ran_agent.py
+          Restart=on-failure
+          RestartSec=5
+          [Install]
+          WantedBy=multi-user.target
+      register: ran_unit
+      tags: install
+
+    - name: running on the release's package
+      ansible.builtin.systemd:
+        name: tossi-ran-deploy
+        enabled: true
+        daemon_reload: true
+        state: "{{ 'restarted' if (ran_pkg.changed or ran_venv.changed or ran_unit.changed) else 'started' }}"
+      tags: install
+
+    - name: answering
+      ansible.builtin.wait_for: {host: "{{ core.amf.ip }}", port: 8096, timeout: 60}
+      tags: install
+
+    - name: stopped and removed (its state in {{ var }} stays)
+      ansible.builtin.shell: |
+        systemctl disable --now tossi-ran-deploy 2>/dev/null || true
+        rm -f /etc/systemd/system/tossi-ran-deploy.service; systemctl daemon-reload
+        rm -rf {{ home }}
+      changed_when: true
+      tags: uninstall

@@ -1,0 +1,400 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+#
+# The TossiAN agents for TossiCore, rendered by deps/TossiAN/TossiAN.yml (settings: vars/main.yml `TossiAN:`). Tokens come from the Secret
+# tossi-an-tokens; nothing secret is in this file except the orchestration center's password hash (file mode 0600).
+{% set ns = TossiAN.namespace %}
+{% set img = release.images.TossiAN_agents %}
+{% macro placement() %}
+      nodeSelector: {node-role.kubernetes.io/control-plane: ""}     # the shared state directory lives there
+      tolerations: [{key: node-role.kubernetes.io/control-plane, operator: Exists, effect: NoSchedule}]
+{% endmacro %}
+{# an update runs the new copy next to the old one until the new one has perceived once (TossiAN_core.handover):
+   the old copy keeps acting meanwhile, then finishes its repairs and hands over — never a window with nobody watching #}
+{% set grace = TossiAN.stop_grace_s | default(150) | int %}
+{% macro overlap() %}
+  strategy: {type: RollingUpdate, rollingUpdate: {maxSurge: 1, maxUnavailable: 0}}
+{% endmacro %}
+{% macro stops() %}
+      terminationGracePeriodSeconds: {{ grace }}
+{% endmacro %}
+{% macro ready() %}
+          readinessProbe: {httpGet: {path: /ready, port: 8000}, periodSeconds: 5, failureThreshold: 1}
+{% endmacro %}
+{# what the master's fleet supervisor runs keeps running through an apply: its replicas and its site settings #}
+{% set live = fleet_live | default({}) %}
+{% macro site(name) %}{% for c in (live[name] | default({})).site | default([]) %}, {configMapRef: {name: {{ c }}, optional: true}}{% endfor %}{% endmacro %}
+{% macro token(name, key) %}{name: {{ name }}, valueFrom: {secretKeyRef: {name: tossi-an-tokens, key: {{ key }}}}}{% endmacro %}
+apiVersion: v1
+kind: Namespace
+metadata: {name: {{ ns }}}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: tossicore-agent, namespace: {{ ns }}}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: master-agent, namespace: {{ ns }}}
+---
+# the fleet supervisor (in the master) binds the agents to the stacks they watch: their Deployments, Services and the
+# access kubeconfigs (Secrets) the infra agent sets up on each server
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: tossi-an-fleet, namespace: {{ ns }}}
+rules:
+  - {apiGroups: [apps], resources: [deployments], verbs: [get, list, watch, create, update, patch, delete]}
+  - {apiGroups: [""], resources: [services, secrets], verbs: [get, list, watch, create, update, patch, delete]}
+  - {apiGroups: [""], resources: [configmaps, pods], verbs: [get, list, watch]}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: tossi-an-fleet, namespace: {{ ns }}}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: tossi-an-fleet}
+subjects: [{kind: ServiceAccount, name: master-agent, namespace: {{ ns }}}]
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: infra-agent, namespace: {{ ns }}}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: {name: infra-agent}
+rules:
+  - {apiGroups: [""], resources: [nodes, nodes/status], verbs: [get, list, watch]}
+  - {apiGroups: [""], resources: [pods, pods/log], verbs: [get, list, watch]}
+  - {apiGroups: [""], resources: [pods], verbs: [delete]}
+  - {apiGroups: [""], resources: [events], verbs: [get, list, watch]}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: {name: infra-agent}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: infra-agent}
+subjects: [{kind: ServiceAccount, name: infra-agent, namespace: {{ ns }}}]
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: tossi-an-config, namespace: {{ ns }}}
+data:
+  TOSSICORE_NS: "{{ TossiAN.core.namespace }}"
+  TOSSIAN_INTENT_SMF_UPF_ADAPTER: "false"      # the SMF talks to the UPF directly: a reinstall that brings the
+                                               # upf-adapter back is reported as config drift
+  TOSSICORE_MONGO_DB: "{{ TossiAN.core.db }}"              # in the core chart's MongoDB (mongodb-headless, rs0)
+  PYTHONUNBUFFERED: "1"
+  LOGURU_LEVEL: "WARNING"
+  # the AI models: set on the NMS's AI model page (Secret tossi-an-models, read after this); these are the install's
+  A2AT_LLM_BASE_URL: "{{ TossiAN.llm.url }}"
+  A2AT_LLM_MODEL: "{{ TossiAN.llm.model }}"
+  A2AT_LLM_API_KEY: "{{ TossiAN.llm.api_key }}"
+  REGISTRY_CENTER_HOST: "registry-center.{{ ns }}"
+  REGISTRY_CENTER_PORT: "5000"
+  ORCH_URL: "http://orchestration-center.{{ ns }}:5001"
+  AGENT_AUTONOMY: "L4"
+  AGENT_MIN_CONFIDENCE: "0.7"
+  AGENT_MEMORY_BACKEND: "sqlite"
+  AGENT_MEMORY_PATH: "{{ state_dir }}/skillhub.db"
+  TOSSIAN_VECTOR_DB: "{{ state_dir }}/vectors.db"     # the learned incidents' embeddings (SQLite, shared)
+  AGENT_AUDIT_LOG: "{{ state_dir }}/audit.jsonl"
+  AGENT_SEMANTIC_MEMORY: "on"                       # every incident and fix embedded and recalled (learning step)
+  # concurrent calls one model server is given: measured 2026-10-29, 2 diagnosis-sized calls ran as fast as one (~20 s),
+  # 3-4 at once made each several times slower and the diagnoses timed out (45 s) — the agents then repaired nothing
+  TOSSIAN_MODEL_SLOTS: "{{ TossiAN.model_slots | default(2) }}"
+  TOSSIAN_BUILD: "{{ img.split(':')[-1] }}"         # the agents' build: older builds' tool results are not evidence
+  EMBED_URL: "http://tei-embed.{{ ns }}:80"          # the learning step's TEI, beside the agents
+  TOSSIAN_TOOLGATEWAY_URL: "http://toolgateway.{{ ns }}:8181"
+  TOSSIAN_TOOLGATEWAY_MANDATORY: "1"
+  TOSSIAN_LLM_TYPED_ONLY: "on"
+{% if (TossiAN.sandbox | default("off")) == "on" %}
+  TOSSIAN_SANDBOX_URL: "http://tossi-an-sandbox.{{ ns }}:8099"   # the check 'analyze' (TossiAN_core/sandbox.py)
+{% endif %}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: toolgateway, namespace: {{ ns }}, labels: {app: toolgateway}}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: toolgateway}}
+  template:
+    metadata: {labels: {app: toolgateway}}
+    spec:
+{{ placement() }}
+      containers:
+        - name: gateway
+          image: {{ img }}
+          imagePullPolicy: IfNotPresent
+          command: ["python3", "/opt/app/src/TossiAN_core/toolgateway_service.py"]
+          env: [{name: TOSSIAN_TOOLGATEWAY_PORT, value: "8181"}, {name: PYTHONUNBUFFERED, value: "1"},
+                {name: TOSSIAN_GATEWAY_AUDIT_PATH, value: "{{ state_dir }}/gateway-audit.jsonl"},
+                {{ token("TOSSIAN_AGENT_TOKEN", "TOSSIAN_AGENT_TOKEN") }}, {{ token("TOSSIAN_OPERATOR_TOKEN", "TOSSIAN_OPERATOR_TOKEN") }}]
+          ports: [{containerPort: 8181}]
+          volumeMounts: [{name: state, mountPath: "{{ state_dir }}"}]
+      volumes: [{name: state, hostPath: {path: "{{ state_dir }}", type: DirectoryOrCreate}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: toolgateway, namespace: {{ ns }}}
+spec: {selector: {app: toolgateway}, ports: [{port: 8181, targetPort: 8181}]}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: master-agent, namespace: {{ ns }}, labels: {app: master-agent}}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}       # one master at a time: its leases and act tokens are one file, never two writers
+  selector: {matchLabels: {app: master-agent}}
+  template:
+    metadata: {labels: {app: master-agent}}
+    spec:
+      serviceAccountName: master-agent
+      enableServiceLinks: false
+{{ placement() }}
+      containers:
+        - name: agent
+          image: {{ img }}
+          imagePullPolicy: IfNotPresent
+          env: [{name: AGENT_MODULE, value: master_agent}, {name: AGENT_NAME, value: master-agent},
+                {name: MASTER_MODE, value: judge}, {name: MASTER_INTERVAL_S, value: "30"},
+                {name: MASTER_STATUS_PORT, value: "8090"}, {name: AGENT_MAX_STATE_CHANGES, value: "0"},
+                {name: TOSSIAN_GOVERNANCE_MODE, value: "off"}, {name: TOSSIAN_FREEZE_ACTIONS, value: "on"},
+                {name: AGENT_ADVERTISE_URL, value: "http://master-a2a.{{ ns }}:8000"},
+                # the TOSSI RAN layer agents (deps/ran: ran-services): their state as facts, their cards in the registry
+                {name: TOSSI_RAN_AGENTS_URL, value: "http://ran-agents.{{ TossiAN.nms_namespace | default('tossi-nms') }}.svc.cluster.local:8100"},
+                {name: TOSSI_RAN_AGENTS_TOKEN, valueFrom: {secretKeyRef: {name: tossi-an-tokens, key: TOSSI_RAN_AGENTS_TOKEN, optional: true}}},
+                {{ token("TOSSIAN_AGENT_TOKEN", "TOSSIAN_AGENT_TOKEN") }}, {{ token("TOSSIAN_OPERATOR_TOKEN", "TOSSIAN_OPERATOR_TOKEN") }}]
+          envFrom: [{configMapRef: {name: tossi-an-config}}, {secretRef: {name: tossi-an-models, optional: true}}, {secretRef: {name: tossi-an-kb, optional: true}}]
+          ports: [{containerPort: 8090, name: status}, {containerPort: 8000, name: a2a}]
+          volumeMounts: [{name: state, mountPath: "{{ state_dir }}"}]
+      volumes: [{name: state, hostPath: {path: "{{ state_dir }}", type: DirectoryOrCreate}}]
+---
+# the status API the NMS reads (host network) at 127.0.0.1:30890
+apiVersion: v1
+kind: Service
+metadata: {name: master-agent, namespace: {{ ns }}}
+spec: {type: NodePort, selector: {app: master-agent}, ports: [{port: 8090, targetPort: 8090, nodePort: 30890, name: status}]}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: master-a2a, namespace: {{ ns }}}
+spec: {selector: {app: master-agent}, ports: [{port: 8000, targetPort: 8000, name: a2a}]}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: infra-agent, namespace: {{ ns }}, labels: {app: infra-agent}}
+spec:
+  replicas: 1
+{{ overlap() }}  selector: {matchLabels: {app: infra-agent}}
+  template:
+    metadata: {labels: {app: infra-agent}}
+    spec:
+      serviceAccountName: infra-agent
+{{ stops() }}      hostPID: true                                   # nsenter into the host for crictl / systemctl
+{{ placement() }}
+      containers:
+        - name: agent
+          image: {{ img }}
+          imagePullPolicy: IfNotPresent
+          securityContext: {privileged: true}
+          env: [{name: AGENT_MODULE, value: infra_agent}, {name: AGENT_NAME, value: infra-agent},
+                {name: INFRA_AGENT_NAME, value: infra-agent},
+                {name: AGENT_ADVERTISE_URL, value: "http://infra-agent.{{ ns }}:8000"},
+                {name: AGENT_MIN_CONFIDENCE, value: "0.8"}, {name: AGENT_MAX_STATE_CHANGES, value: "0"},
+                {name: AGENT_BLAST_WINDOW_S, value: "600"}, {name: TOSSIAN_GOVERNANCE_MODE, value: "off"},
+                {name: TOSSIAN_FREEZE_ACTIONS, value: "{{ TossiAN.freeze }}"},
+                {name: TOSSIAN_EXECUTORS, value: infra-agent},
+                {name: AGENT_SELF_MONITOR, value: "on"}, {name: SELF_MONITOR_INTERVAL_S, value: "45"},
+                {name: SELF_MONITOR_COOLDOWN_S, value: "240"},
+                {name: AGENT_PROTECTED, value: "mongodb,mongo,nrf,etcd,registry-center,orchestration-center"},
+                {name: TOSSIAN_NAMESPACES, value: "{{ TossiAN.core.namespace }},{{ ns }}"},
+                {name: NODE_KUBELET_UNITS, value: "kubelet"},
+                {name: NODE_CRICTL, value: "crictl --runtime-endpoint unix:///run/containerd/containerd.sock"},
+                {name: ACTION_REPORT_URL, value: "http://master-agent.{{ ns }}:8090/api/v1/agents/activity"},
+                {name: TOSSIAN_STOP_WAIT_S, value: "{{ grace - 40 }}"},
+                {{ token("TOSSIAN_AGENT_TOKEN", "TOSSIAN_AGENT_TOKEN") }}]
+          envFrom: [{configMapRef: {name: tossi-an-config}}, {secretRef: {name: tossi-an-models, optional: true}}, {secretRef: {name: tossi-an-kb, optional: true}}{{ site("infra-agent") }}]
+          ports: [{containerPort: 8000}]
+{{ ready() }}          volumeMounts: [{name: state, mountPath: "{{ state_dir }}"}]
+      volumes: [{name: state, hostPath: {path: "{{ state_dir }}", type: DirectoryOrCreate}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: infra-agent, namespace: {{ ns }}}
+spec: {selector: {app: infra-agent}, ports: [{port: 8000, targetPort: 8000}]}
+{% for a in [{"name": "tossicore-cp-agent", "module": "tossicore_cp_agent"}, {"name": "tossicore-upf-agent", "module": "tossicore_upf_agent"},
+              {"name": "cu-agent", "module": "cu_agent"}, {"name": "du-agent", "module": "du_agent"}] %}
+---
+# {{ a.name }}: a template at 0 replicas; the fleet supervisor runs it when the operator watches (or the deploy agent
+# deploys) its stack on a server, with that stack's target and access
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: {{ a.name }}, namespace: {{ ns }}, labels: {app: {{ a.name }}}}
+spec:
+  replicas: {{ (live[a.name] | default({})).replicas | default(0) }}     # 0 = a template; the fleet's count is kept
+{{ overlap() }}  selector: {matchLabels: {app: {{ a.name }}}}
+  template:
+    metadata: {labels: {app: {{ a.name }}}}
+    spec:
+      serviceAccountName: tossicore-agent
+{{ stops() }}{{ placement() }}
+      containers:
+        - name: agent
+          image: {{ img }}
+          imagePullPolicy: IfNotPresent
+          env: [{name: AGENT_MODULE, value: {{ a.module }}}, {name: AGENT_NAME, value: {{ a.name }}},
+                {name: AGENT_ADVERTISE_URL, value: "http://{{ a.name }}.{{ ns }}:8000"},
+                {name: TOSSIAN_FREEZE_ACTIONS, value: "on"}, {name: TOSSIAN_GOVERNANCE_MODE, value: "off"},
+                {name: AGENT_MAX_STATE_CHANGES, value: "0"},
+                {name: AGENT_SELF_MONITOR, value: "on"}, {name: SELF_MONITOR_INTERVAL_S, value: "60"},
+                {name: TOSSIAN_STOP_WAIT_S, value: "{{ grace - 40 }}"},
+                {{ token("TOSSIAN_AGENT_TOKEN", "TOSSIAN_AGENT_TOKEN") }}]
+          envFrom: [{configMapRef: {name: tossi-an-config}}{% if a.module in ("cu_agent", "du_agent") %}, {configMapRef: {name: ocudu-agent-config}}{% endif %}, {secretRef: {name: tossi-an-models, optional: true}}, {secretRef: {name: tossi-an-kb, optional: true}}{{ site(a.name) }}]
+          ports: [{containerPort: 8000}]
+{{ ready() }}          volumeMounts: [{name: state, mountPath: "{{ state_dir }}"}]
+      volumes: [{name: state, hostPath: {path: "{{ state_dir }}", type: DirectoryOrCreate}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: {{ a.name }}, namespace: {{ ns }}}
+spec: {selector: {app: {{ a.name }}}, ports: [{port: 8000, targetPort: 8000}]}
+{% endfor %}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: ocudu-agent-config, namespace: {{ ns }}}
+data:
+  TOSSICORE_NS: "{{ TossiAN.ran.namespace }}"             # the RAN's namespace (named so for the shared code)
+  TOSSIAN_NAMESPACES: "{{ TossiAN.ran.namespace }}"
+  TOSSIAN_EXECUTORS: "infra-agent,cu-agent,du-agent"
+  TOSSIAN_FREEZE_ACTIONS: "{{ TossiAN.freeze }}"
+  AGENT_MIN_CONFIDENCE: "0.8"
+  AGENT_MAX_STATE_CHANGES: "0"
+  AGENT_SELF_MONITOR: "on"
+  SELF_MONITOR_INTERVAL_S: "20"
+  SELF_MONITOR_COOLDOWN_S: "240"
+  ACTION_REPORT_URL: "http://master-agent.{{ ns }}:8090/api/v1/agents/activity"
+  TOSSIAN_SKILLS_RAG: "off"
+  TOSSIAN_OCUDU_CU_PODS: "{{ TossiAN.ran.cu }}"
+  TOSSIAN_OCUDU_CU_CONFIGMAPS: "{{ TossiAN.ran.cu }}-config"
+  TOSSIAN_OCUDU_CU_DEPLOY: "{{ TossiAN.ran.cu }}"
+  TOSSIAN_OCUDU_DU_SELECTOR: "app.kubernetes.io/component=du"
+  TOSSIAN_CORE_AMF_AGENT: "tossicore-cp-agent"
+  TOSSIAN_CORE_AMF_FACT: "nf-ready:amf"
+  TOSSIAN_OCUDU_DU_PODS: "{{ TossiAN.ran.du }}"
+  TOSSIAN_OCUDU_DU_CONFIGMAPS: "{{ TossiAN.ran.du }}-config"
+  TOSSIAN_OCUDU_DU_DEPLOY: "{{ TossiAN.ran.du }}"
+  TOSSIAN_OCUDU_CU_COMMANDS: "log"
+  TOSSIAN_OCUDU_DU_COMMANDS: "log,tx_gain,rx_gain"
+---
+# the A2A-T spine (upstream components: their settings keep their upstream names, OPENAN_*)
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: registry-center, namespace: {{ ns }}, labels: {app: registry-center}}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: registry-center}}
+  template:
+    metadata: {labels: {app: registry-center}}
+    spec:
+      containers:
+        - name: registry-center
+          image: {{ release.images.registry_center }}
+          imagePullPolicy: IfNotPresent
+          args: ["serve"]
+          ports: [{containerPort: 5000}]
+          env: [{name: REGISTRY_IP, value: "0.0.0.0"}, {name: REGISTRY_PORT, value: "5000"},
+                {name: REGISTRY_ENABLE_HTTPS, value: "false"}, {name: REGISTRY_VERIFY_CLIENT, value: "false"},
+                {name: REGISTRY_OWNER_ISOLATION_ENABLED, value: "false"}, {name: REGISTRY_AGENT_APPROVAL_ENABLED, value: "false"},
+                {name: REGISTRY_SIGNATURE_VALIDATION_ENABLED, value: "false"}, {name: REGISTRY_FORWARDED_ALLOW_IPS, value: "*"},
+                {name: PYTHONUNBUFFERED, value: "1"}, {{ token("OPENAN_REGISTRY_TOKEN", "TOSSIAN_AGENT_TOKEN") }}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: registry-center, namespace: {{ ns }}}
+spec: {selector: {app: registry-center}, ports: [{port: 5000, targetPort: 5000}]}
+---
+apiVersion: v1
+kind: Secret
+metadata: {name: orchestration-center-conf, namespace: {{ ns }}}
+stringData:
+  server.properties: |
+    access_password={{ sec.ORCH_ACCESS_PASSWORD | hash('sha256') }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: orchestration-center, namespace: {{ ns }}, labels: {app: orchestration-center}}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: orchestration-center}}
+  template:
+    metadata: {labels: {app: orchestration-center}}
+    spec:
+      containers:
+        - name: orchestration-center
+          image: {{ release.images.orchestration_center }}
+          imagePullPolicy: IfNotPresent
+          args: ["serve"]
+          ports: [{containerPort: 5001}]
+          env: [{name: ORCH_IP, value: "0.0.0.0"}, {name: ORCH_PORT, value: "5001"},
+                {name: ORCH_ENABLE_HTTPS, value: "false"}, {name: ORCH_FORWARDED_ALLOW_IPS, value: "*"},
+                {name: PERSISTENCE_MODE, value: "file"},
+                {name: AGENT_REGISTRY_URL, value: "http://registry-center.{{ ns }}:5000"},
+                {name: PYTHONUNBUFFERED, value: "1"},
+{% if TossiAN.llm.url %}
+                {name: LLM_CHAT_URL, value: "{{ TossiAN.llm.url ~ '/chat/completions' }}"},
+                {name: LLM_CHAT_MODEL, value: "{{ TossiAN.llm.model }}"}, {name: LLM_CHAT_API_KEY, value: "{{ TossiAN.llm.api_key }}"},
+{% endif %}
+                {{ token("OPENAN_AGENT_TOKEN", "TOSSIAN_AGENT_TOKEN") }}, {{ token("OPENAN_OPERATOR_TOKEN", "TOSSIAN_OPERATOR_TOKEN") }}]
+          # the model chosen on the AI model page (the master keeps LLM_CHAT_* there); set at install, the values above win
+          envFrom: [{secretRef: {name: tossi-an-models, optional: true}}]
+          volumeMounts:
+            - {name: auth-conf, mountPath: /opt/orchestration-center/etc/conf/server.properties, subPath: server.properties, readOnly: true}
+      volumes: [{name: auth-conf, secret: {secretName: orchestration-center-conf}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: orchestration-center, namespace: {{ ns }}}
+spec: {selector: {app: orchestration-center}, ports: [{port: 5001, targetPort: 5001}]}
+---
+# #6 the read-only analysis sandbox (TossiAN_core/sandbox.py): runs the small programs an investigation asks for over
+# evidence it already read. No network (the NetworkPolicy below: in only from this namespace, nothing out — not even
+# DNS), no cluster token, non-root, read-only root filesystem, no capabilities, only an empty in-memory /tmp.
+# TossiAN.sandbox off: 0 replicas and no URL for the agents (a later `off` stops it: apply never deletes).
+{% set sandbox_on = (TossiAN.sandbox | default("off")) == "on" %}
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: tossi-an-sandbox, namespace: {{ ns }}, labels: {app: tossi-an-sandbox}}
+spec:
+  replicas: {{ 1 if sandbox_on else 0 }}
+  selector: {matchLabels: {app: tossi-an-sandbox}}
+  template:
+    metadata: {labels: {app: tossi-an-sandbox}}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext: {runAsNonRoot: true, runAsUser: 65534, runAsGroup: 65534, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: sandbox
+          image: {{ img }}
+          imagePullPolicy: IfNotPresent
+          command: ["python3", "-m", "TossiAN_core.sandbox", "serve"]
+          workingDir: /opt/app/src
+          env: [{name: PYTHONUNBUFFERED, value: "1"}, {name: PYTHONDONTWRITEBYTECODE, value: "1"}, {name: TMPDIR, value: /tmp}]
+          ports: [{containerPort: 8099}]
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          resources: {requests: {cpu: 100m, memory: 128Mi}, limits: {cpu: "1", memory: 1Gi}}
+          readinessProbe: {httpGet: {path: /health, port: 8099}, periodSeconds: 10}
+          volumeMounts: [{name: tmp, mountPath: /tmp}]
+      volumes: [{name: tmp, emptyDir: {medium: Memory, sizeLimit: 64Mi}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: tossi-an-sandbox, namespace: {{ ns }}}
+spec: {selector: {app: tossi-an-sandbox}, ports: [{port: 8099, targetPort: 8099}]}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: tossi-an-sandbox, namespace: {{ ns }}}
+spec:
+  podSelector: {matchLabels: {app: tossi-an-sandbox}}
+  policyTypes: [Ingress, Egress]
+  ingress: [{from: [{podSelector: {}}], ports: [{port: 8099, protocol: TCP}]}]
+  egress: []
