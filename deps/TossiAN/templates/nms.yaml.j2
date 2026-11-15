@@ -71,6 +71,10 @@ stringData:
   TOSSI_RAN_LIVE_TOKEN: "{{ sec.TOSSI_RAN_LIVE_TOKEN | default('') }}"
   TOSSI_RAN_AGENTS_URL: "http://ran-agents.{{ ns }}.svc.cluster.local:8100"
   TOSSI_RAN_AGENTS_TOKEN: "{{ sec.TOSSI_RAN_AGENTS_TOKEN | default('') }}"
+  # the TOSSI ISAC simulation service (nms185/isac-sim, on a GPU host; set in /etc/tossi/secrets.env): TossiRAN Scenes,
+  # Scenario builder and ISAC simulations, through /api/ran/isac-sim. Unset: those pages say it is not connected
+  TOSSI_ISAC_SIM_URL: "{{ sec.TOSSI_ISAC_SIM_URL | default('') }}"
+  TOSSI_ISAC_SIM_TOKEN: "{{ sec.TOSSI_ISAC_SIM_TOKEN | default('') }}"
   TOSSI_AGENTS_TOKEN: "{{ sec.TOSSIAN_OPERATOR_TOKEN }}"
   # the service account the deploy agent makes in every TossiCore's own NMS: this NMS signs in there to show and
   # change that core's subscribers, slices and inventory

@@ -75,6 +75,8 @@
           [Service]
           EnvironmentFile=/etc/tossi/ran-deploy.env
           Environment=TOSSI_RAN_AGENT_ADDR={{ addr }} TOSSI_RAN_HELM={{ home }}/tossi-ran-helm TOSSI_RAN_VAR={{ var }} KUBECONFIG={{ kubeconfig }} HOME=/root
+          # its chat thinks with the NMS AI model page's main model, like every TOSSI agent (the Secret that page saves)
+          Environment=TOSSI_AI_MODELS=host/{{ TossiAN.namespace }}/tossi-an-models
           ExecStart={{ home }}/venv/bin/python {{ home }}/tossi-ran-helm/agent/ran_agent.py
           Restart=on-failure
           RestartSec=5
