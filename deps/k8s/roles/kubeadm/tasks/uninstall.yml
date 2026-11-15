@@ -1,0 +1,124 @@
+---
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
+# Puts the server back the way it was before the install: the cluster, its network (interfaces, CNI files, the KUBE-*
+# and cali-* rules), the Kubernetes packages and their repository, the kernel settings files, and what the install
+# marked as its own (containerd it installed or the config it wrote, the swap lines it commented out). Everything else
+# on the server (Docker, a VPN, other services) is left as it is.
+
+- name: kubeadm reset
+  shell: command -v kubeadm >/dev/null && kubeadm reset -f || true
+  changed_when: true
+  become: true
+
+- name: kubelet stopped
+  shell: systemctl disable --now kubelet 2>/dev/null || true
+  changed_when: true
+  become: true
+
+# containers whose kubelet is gone keep running (a removed snap or a reset cluster): stopped, by their cgroup
+- name: containers no kubelet looks after any more
+  shell:
+    executable: /bin/bash
+    cmd: |
+      n=0
+      for c in /proc/[0-9]*/cgroup; do
+        if grep -qE '^0::/kubepods(\.slice)?/' "$c" 2>/dev/null; then
+          p=${c#/proc/}; p=${p%/cgroup}; kill -9 "$p" 2>/dev/null && n=$((n+1))
+        fi
+      done
+      echo "stopped $n"
+  register: orphans
+  changed_when: "'stopped 0' not in orphans.stdout"
+  become: true
+
+- name: the cluster's network (interfaces, CNI files, state)
+  shell:
+    executable: /bin/bash
+    cmd: |
+      for i in $(ip -o link show | awk -F': ' '{print $2}' | cut -d@ -f1 | grep -E '^(cali|vxlan\.calico|tunl0|vxlan-v6\.calico)'); do
+        ip link del "$i" 2>/dev/null || true
+      done
+      # what the cluster mounted (pod volumes, Calico's cgroup and BPF mounts): unmounted before its folders go
+      grep -oE ' (/var/lib/kubelet|/var/run/calico|/run/calico)[^ ]*' /proc/mounts | sort -r | while read -r m; do
+        umount -l "$m" 2>/dev/null || true
+      done
+      ip netns list 2>/dev/null | awk '/^cni-/ {print $1}' | while read -r n; do ip netns delete "$n" 2>/dev/null || true; done
+      rm -rf /etc/cni/net.d/* /var/lib/calico /var/run/calico /var/lib/cni /var/log/calico \
+             /etc/kubernetes /var/lib/etcd /var/lib/kubelet /etc/crictl.yaml
+  changed_when: true
+  become: true
+
+- name: the cluster's KUBE-* and cali-* rules (every iptables backend; other rules stay)
+  shell:
+    executable: /bin/bash
+    cmd: |
+      for t in iptables-legacy ip6tables-legacy iptables-nft ip6tables-nft; do
+        command -v $t-save >/dev/null || continue
+        rules=$($t-save 2>/dev/null) || continue
+        grep -qE '^:(KUBE-|cali-)' <<<"$rules" || continue
+        grep -vE '^:(KUBE-|cali-)|^-A (KUBE-|cali-)|-[jg] (KUBE-|cali-)|--comment "?cali:' <<<"$rules" | $t-restore
+        echo "removed from $t"
+      done
+      nft list tables 2>/dev/null | awk '/calico/ {print $2, $3}' | while read -r fam tab; do nft delete table "$fam" "$tab"; done
+  register: rules
+  changed_when: "'removed' in rules.stdout"
+  become: true
+
+- name: Kubernetes packages and their repository
+  shell:
+    executable: /bin/bash
+    cmd: |
+      set -e
+      # the installed ones only (a package apt cannot find would stop the purge); held ones are unheld first
+      pkgs=$(dpkg-query -W -f='${Package} ${Status}\n' kubelet kubeadm kubectl cri-tools kubernetes-cni 2>/dev/null |
+             awk '/ installed$/ {print $1}' | tr '\n' ' ')
+      if [ -n "$pkgs" ]; then
+        apt-mark unhold $pkgs >/dev/null
+        DEBIAN_FRONTEND=noninteractive apt-get purge -y -qq --allow-change-held-packages $pkgs >/dev/null
+      fi
+      rm -f /etc/apt/sources.list.d/kubernetes.list /etc/apt/keyrings/kubernetes-*.gpg
+      rm -rf /opt/cni/bin
+  changed_when: true
+  become: true
+
+- name: the kernel settings and modules the install added
+  shell: |
+    rm -f /etc/sysctl.d/90-tossi-k8s.conf /etc/modules-load.d/tossi-k8s.conf
+    sysctl --system >/dev/null 2>&1 || true
+  changed_when: true
+  become: true
+
+# containerd: removed only if the install put it there; its config only if the install wrote it (Docker's, kept aside
+# as config.toml.before-tossi, comes back)
+- name: containerd as it was
+  shell:
+    executable: /bin/bash
+    cmd: |
+      d=/etc/containerd
+      if [ -f $d/.installed-by-tossi ]; then
+        DEBIAN_FRONTEND=noninteractive apt-get purge -y -qq containerd >/dev/null 2>&1 || true
+        rm -rf $d/config.toml $d/.installed-by-tossi $d/.config-by-tossi
+      elif [ -f $d/.config-by-tossi ]; then
+        rm -f $d/config.toml $d/.config-by-tossi
+        [ -f $d/config.toml.before-tossi ] && mv $d/config.toml.before-tossi $d/config.toml
+        systemctl restart containerd 2>/dev/null || true
+      fi
+      rm -f /etc/systemd/system/containerd.service.d/http-proxy.conf
+      rmdir $d 2>/dev/null || true                     # the folder too, when nothing else is in it
+  changed_when: true
+  become: true
+
+- name: swap as it was (the lines the install commented out)
+  shell: |
+    if grep -q '^#tossi# ' /etc/fstab; then sed -i 's/^#tossi# //' /etc/fstab && swapon -a && echo restored; fi
+  register: swap_back
+  changed_when: "'restored' in swap_back.stdout"
+  become: true
+
+- name: kubeconfig of {{ ansible_user }} and root
+  shell: |
+    rm -rf "{{ ansible_env.HOME }}/.kube" /root/.kube "$(getent passwd {{ ansible_user | quote }} | cut -d: -f6)/.kube"
+  changed_when: true
+  become: true

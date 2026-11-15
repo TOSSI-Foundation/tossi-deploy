@@ -1,0 +1,9 @@
+---
+
+- name: install k8s/kubeadm
+  import_tasks: roles/kubeadm/tasks/install.yml
+  tags: install
+
+- name: uninstall k8s/kubeadm
+  import_tasks: roles/kubeadm/tasks/uninstall.yml
+  tags: uninstall

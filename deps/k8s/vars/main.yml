@@ -4,14 +4,14 @@ airgapped:
   enabled: false                 # set true to skip `apt update_cache` (offline / mirror-only sites)
 
 k8s:
-  rke2:
-    version: v1.36.4+rke2r1
-    config:
-      token: tossi-rke2
-      port: 9345
-      params_file:
-        master: ""
-        worker: ""
+  kubeadm:
+    version: "1.36"            # Kubernetes minor release (pkgs.k8s.io); the packages are held at it
+    pod_cidr: 10.42.0.0/16
+    service_cidr: 10.43.0.0/16
+    node_port_range: 2000-36767
+    calico_version: v3.32.2    # CNI: network policy, VXLAN, SCTP (the AMF's N2), Goldmane/Whisker flow logs
+    multus_version: v4.3.1     # the UPF's extra interfaces (N3/N6 macvlans)
+    ready_timeout: 600s
 
   helm:
     version: v3.20.0

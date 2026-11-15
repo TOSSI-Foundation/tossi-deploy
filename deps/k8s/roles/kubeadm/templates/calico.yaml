@@ -1,0 +1,33 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+# Calico (operator-managed): VXLAN across subnets, network policy, and Goldmane + Whisker flow logs (what talked to
+# what, allowed or denied) that the TossiAN agents read when they diagnose traffic.
+apiVersion: operator.tigera.io/v1
+kind: Installation
+metadata: {name: default}
+spec:
+  calicoNetwork:
+    # the node's address is the one Kubernetes registered (kubeadm's node IP), never the first interface found: a VPN
+    # (tailscale0, wg0) or a second NIC would otherwise carry the pod network
+    nodeAddressAutodetectionV4:
+      kubernetes: NodeInternalIP
+    ipPools:
+      - name: default-ipv4-ippool
+        blockSize: 26
+        cidr: {{ k8s.kubeadm.pod_cidr }}
+        encapsulation: VXLANCrossSubnet
+        natOutgoing: Enabled
+        nodeSelector: all()
+---
+apiVersion: operator.tigera.io/v1
+kind: APIServer
+metadata: {name: default}
+spec: {}
+---
+apiVersion: operator.tigera.io/v1
+kind: Goldmane
+metadata: {name: default}
+---
+apiVersion: operator.tigera.io/v1
+kind: Whisker
+metadata: {name: default}

@@ -1,0 +1,33 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+# kubeadm for TossiCore: the same cluster settings the core was built against (pod and service networks, node ports
+# down to 2000, net.* sysctls for the UPF pods, kube-proxy metrics, the 5gc / upf node roles).
+apiVersion: kubeadm.k8s.io/v1beta4
+kind: InitConfiguration
+nodeRegistration:
+  name: {{ inventory_hostname }}
+  kubeletExtraArgs:
+    - {name: node-ip, value: "{{ kubeadm_node_ip }}"}
+    - {name: node-labels, value: "node-role.tossi.org/5gc=true,node-role.tossi.org/upf=true"}
+localAPIEndpoint:
+  advertiseAddress: "{{ kubeadm_node_ip }}"
+---
+apiVersion: kubeadm.k8s.io/v1beta4
+kind: ClusterConfiguration
+kubernetesVersion: "{{ kubeadm_version }}"
+controlPlaneEndpoint: "{{ kubeadm_node_ip }}:6443"
+networking:
+  podSubnet: {{ k8s.kubeadm.pod_cidr }}
+  serviceSubnet: {{ k8s.kubeadm.service_cidr }}
+apiServer:
+  extraArgs:
+    - {name: service-node-port-range, value: "{{ k8s.kubeadm.node_port_range }}"}
+---
+apiVersion: kubelet.config.k8s.io/v1beta1
+kind: KubeletConfiguration
+cgroupDriver: systemd
+allowedUnsafeSysctls: ["net.*"]
+---
+apiVersion: kubeproxy.config.k8s.io/v1alpha1
+kind: KubeProxyConfiguration
+metricsBindAddress: 0.0.0.0:10249

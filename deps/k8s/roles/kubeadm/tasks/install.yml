@@ -1,0 +1,350 @@
+---
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
+# Kubernetes for TossiCore with kubeadm: containerd, kubeadm/kubelet/kubectl (held), Calico, Multus.
+# A cluster that is already there is kept: kubeadm init and join run only once.
+
+- name: node address
+  set_fact:
+    kubeadm_node_ip: >-
+      {{ (ansible_default_ipv4.address | mandatory('no default route: set ansible_host'))
+         if (ansible_host | default('', true)) in ['', 'localhost', '127.0.0.1', '::1'] else ansible_host }}
+
+- name: kernel modules at boot (sctp is the AMF's N2)
+  copy:
+    dest: /etc/modules-load.d/tossi-k8s.conf
+    content: "overlay\nbr_netfilter\nsctp\n"
+    mode: "0644"
+  become: true
+
+- name: kernel modules now
+  community.general.modprobe:
+    name: "{{ item }}"
+    state: present
+  loop: [overlay, br_netfilter, sctp]
+  become: true
+
+- name: kernel settings for the core (file handles, inotify, forwarding, bridged traffic)
+  ansible.posix.sysctl:
+    name: "{{ item.key }}"
+    value: "{{ item.value }}"
+    sysctl_file: /etc/sysctl.d/90-tossi-k8s.conf
+    sysctl_set: true
+    reload: true
+  loop: "{{ {'fs.file-max': '2097152', 'fs.inotify.max_user_watches': '524288', 'fs.inotify.max_user_instances': '512',
+             'net.ipv4.ip_forward': '1', 'net.bridge.bridge-nf-call-iptables': '1',
+             'net.bridge.bridge-nf-call-ip6tables': '1'} | dict2items }}"
+  become: true
+
+- name: swap off now
+  command: swapoff -a
+  when: ansible_swaptotal_mb | int > 0
+  become: true
+
+- name: swap off at boot
+  replace:
+    path: /etc/fstab
+    regexp: '^([^#\n]*\sswap\s.*)$'
+    replace: '#tossi# \1'
+  become: true
+
+# a containerd already on the server (Docker's, a GPU vendor's) is used as it is: installing Ubuntu's would conflict
+- name: container runtime on this server
+  shell: command -v containerd >/dev/null && echo present || echo missing
+  register: containerd_bin
+  changed_when: false
+
+- name: containerd
+  apt:
+    name: containerd
+    update_cache: true
+    cache_valid_time: 3600
+  when: "'missing' in containerd_bin.stdout"
+  become: true
+
+- name: containerd marked as the install's (the uninstall removes only what it put there)
+  shell: mkdir -p /etc/containerd && touch /etc/containerd/.installed-by-tossi
+  when: "'missing' in containerd_bin.stdout"
+  become: true
+
+- name: tools Kubernetes needs
+  apt:
+    name: [apt-transport-https, ca-certificates, curl, gpg, conntrack, socat]
+    update_cache: true
+    cache_valid_time: 3600
+  become: true
+
+# a config someone already made (a GPU runtime, a mirror) is kept: only the cgroup driver is set to systemd. Docker's
+# own config turns the Kubernetes interface (CRI) off: that one is kept aside (.before-tossi) and the default written.
+- name: containerd uses the systemd cgroup driver
+  shell: |
+    set -e
+    f=/etc/containerd/config.toml
+    mkdir -p /etc/containerd
+    if [ -s "$f" ] && grep -Eq '^[[:space:]]*disabled_plugins[[:space:]]*=.*"cri"' "$f"; then
+      mv "$f" "$f.before-tossi"
+    fi
+    if [ ! -s "$f" ]; then containerd config default > "$f"; touch /etc/containerd/.config-by-tossi; echo written; fi
+    if grep -q 'SystemdCgroup = false' "$f"; then sed -i 's/SystemdCgroup = false/SystemdCgroup = true/' "$f"; echo written; fi
+    if ! grep -q 'SystemdCgroup' "$f"; then
+      sed -i '/runtimes\.runc\.options\]/a\            SystemdCgroup = true' "$f"; echo written
+    fi
+    grep -q 'SystemdCgroup = true' "$f"
+  register: containerd_cfg
+  changed_when: "'written' in containerd_cfg.stdout"
+  become: true
+
+- name: containerd proxy
+  copy:
+    dest: /etc/systemd/system/containerd.service.d/http-proxy.conf
+    content: |
+      [Service]
+      Environment="HTTP_PROXY={{ proxy.http_proxy }}" "HTTPS_PROXY={{ proxy.https_proxy }}" "NO_PROXY={{ proxy.no_proxy }}"
+    mode: "0644"
+  register: containerd_proxy
+  when: proxy.enabled | default(false)
+  become: true
+
+- name: containerd running with its config
+  systemd:
+    name: containerd
+    state: "{{ 'restarted' if (containerd_cfg.changed or containerd_proxy.changed | default(false)) else 'started' }}"
+    enabled: true
+    daemon_reload: true
+  become: true
+
+- name: Kubernetes apt key
+  shell: |
+    set -o pipefail
+    mkdir -p /etc/apt/keyrings
+    curl -fsSL https://pkgs.k8s.io/core:/stable:/v{{ k8s.kubeadm.version }}/deb/Release.key | gpg --dearmor -o /etc/apt/keyrings/kubernetes-{{ k8s.kubeadm.version }}.gpg
+  args:
+    creates: /etc/apt/keyrings/kubernetes-{{ k8s.kubeadm.version }}.gpg
+    executable: /bin/bash
+  become: true
+
+- name: Kubernetes apt repository
+  copy:
+    dest: /etc/apt/sources.list.d/kubernetes.list
+    content: "deb [signed-by=/etc/apt/keyrings/kubernetes-{{ k8s.kubeadm.version }}.gpg] https://pkgs.k8s.io/core:/stable:/v{{ k8s.kubeadm.version }}/deb/ /\n"
+    mode: "0644"
+  register: k8s_repo
+  become: true
+
+- name: kubeadm, kubelet, kubectl, crictl
+  apt:
+    name: [kubelet, kubeadm, kubectl, cri-tools]
+    update_cache: "{{ k8s_repo.changed }}"
+  become: true
+
+- name: Kubernetes packages held (an apt upgrade never moves the cluster)
+  dpkg_selections:
+    name: "{{ item }}"
+    selection: hold
+  loop: [kubelet, kubeadm, kubectl, cri-tools]
+  become: true
+
+- name: crictl uses containerd
+  copy:
+    dest: /etc/crictl.yaml
+    content: "runtime-endpoint: unix:///run/containerd/containerd.sock\nimage-endpoint: unix:///run/containerd/containerd.sock\n"
+    mode: "0644"
+  become: true
+
+- name: kubelet enabled
+  systemd:
+    name: kubelet
+    enabled: true
+  become: true
+
+# ---- control plane (the first master) ----
+- name: kubeadm version
+  command: kubeadm version -o short
+  register: kubeadm_v
+  changed_when: false
+  when: inventory_hostname == groups['master_nodes'][0]
+
+- name: Kubernetes folder
+  file: {path: /etc/kubernetes, state: directory, mode: "0755"}
+  when: inventory_hostname == groups['master_nodes'][0]
+  become: true
+
+- name: kubeadm config
+  template:
+    src: roles/kubeadm/templates/kubeadm-config.yaml
+    dest: /etc/kubernetes/tossi-kubeadm.yaml
+    mode: "0600"
+  vars:
+    kubeadm_version: "{{ kubeadm_v.stdout }}"
+  when: inventory_hostname == groups['master_nodes'][0]
+  become: true
+
+# an earlier Kubernetes (microk8s, RKE2, k3s) leaves its KUBE-* and cali-* rules behind: they send traffic to services
+# that are gone, drop traffic to pods they do not know (an old Calico drops every new cali* interface), and decide which
+# iptables Calico and kube-proxy pick. A backend whose rules do not serve this cluster (no rule for its API service
+# address) has them removed, before the first init and on every later run; every other rule (Docker's, a VPN's, the
+# host's own) stays. The whole listing is read first: `save | grep -q` under pipefail misreads a long one.
+- name: rules an earlier Kubernetes left behind
+  shell:
+    executable: /bin/bash
+    cmd: |
+      set -e
+      api=$(python3 -c 'import ipaddress, sys; print(next(ipaddress.ip_network(sys.argv[1]).hosts()))' {{ k8s.kubeadm.service_cidr | quote }})
+      for b in legacy nft; do
+        command -v iptables-$b-save >/dev/null || continue
+        v4=$(iptables-$b-save 2>/dev/null) || continue
+        if grep -qF -- " -d $api/32 " <<<"$v4"; then continue; fi        # this cluster's rules: kept (v4 and v6)
+        for t in iptables-$b ip6tables-$b; do
+          command -v $t-save >/dev/null || continue
+          rules=$($t-save 2>/dev/null) || continue
+          grep -qE '^:(KUBE-|cali-)' <<<"$rules" || continue
+          grep -vE '^:(KUBE-|cali-)|^-A (KUBE-|cali-)|-[jg] (KUBE-|cali-)|--comment "?cali:' <<<"$rules" | $t-restore
+          echo "removed from $t"
+        done
+      done
+  register: old_rules
+  changed_when: "'removed' in old_rules.stdout"
+  become: true
+
+- name: kubeadm init (only when there is no cluster yet)
+  command: kubeadm init --config /etc/kubernetes/tossi-kubeadm.yaml
+  args:
+    creates: /etc/kubernetes/admin.conf
+  when: inventory_hostname == groups['master_nodes'][0]
+  become: true
+
+- name: kubeconfig for {{ ansible_user }}
+  block:
+    - name: kubeconfig folder
+      file:
+        path: "{{ ansible_env.HOME }}/.kube"
+        state: directory
+        owner: "{{ ansible_user }}"
+        mode: "0700"
+    - name: kubeconfig
+      copy:
+        src: /etc/kubernetes/admin.conf
+        dest: "{{ ansible_env.HOME }}/.kube/config"
+        remote_src: true
+        owner: "{{ ansible_user }}"
+        mode: "0600"
+  when: inventory_hostname == groups['master_nodes'][0]
+  become: true
+
+- name: the control plane runs workloads too (no workers)
+  shell: kubectl taint nodes --all node-role.kubernetes.io/control-plane- 2>&1 | grep -q untainted && echo changed || true
+  register: untaint
+  changed_when: "'changed' in untaint.stdout"
+  when:
+    - inventory_hostname == groups['master_nodes'][0]
+    - groups['worker_nodes'] | default([]) | length == 0
+
+- name: Calico re-reads the host's rules (only when old ones were removed from a running cluster)
+  shell: kubectl -n calico-system rollout restart daemonset/calico-node 2>/dev/null || true
+  when:
+    - inventory_hostname == groups['master_nodes'][0]
+    - old_rules.changed
+  changed_when: true
+
+- name: Calico operator
+  shell: >
+    kubectl apply --server-side --force-conflicts -f
+    https://raw.githubusercontent.com/projectcalico/calico/{{ k8s.kubeadm.calico_version }}/manifests/tigera-operator.yaml
+  changed_when: false             # server-side apply reports every object, changed or not
+  when: inventory_hostname == groups['master_nodes'][0]
+
+- name: Calico settings
+  template:
+    src: roles/kubeadm/templates/calico.yaml
+    dest: /etc/kubernetes/tossi-calico.yaml
+    mode: "0644"
+  when: inventory_hostname == groups['master_nodes'][0]
+  become: true
+
+- name: Calico installation (waits for the operator's resource types)
+  command: kubectl apply -f /etc/kubernetes/tossi-calico.yaml
+  register: calico_cr
+  retries: 30
+  delay: 5
+  until: calico_cr.rc == 0
+  changed_when: "' created' in calico_cr.stdout or ' configured' in calico_cr.stdout"
+  when: inventory_hostname == groups['master_nodes'][0]
+
+- name: Multus (the UPF's N3/N6 interfaces)
+  command: >
+    kubectl apply -f
+    https://raw.githubusercontent.com/k8snetworkplumbingwg/multus-cni/{{ k8s.kubeadm.multus_version }}/deployments/multus-daemonset-thick.yml
+  register: multus
+  changed_when: "' created' in multus.stdout or ' configured' in multus.stdout"
+  when: inventory_hostname == groups['master_nodes'][0]
+
+# upstream caps the Multus daemon at 50Mi: it is OOM-killed when many pods start at once (a core deploy), and every
+# pod's network waits for it
+- name: Multus memory for many pods at once
+  command: >
+    kubectl -n kube-system set resources daemonset kube-multus-ds -c kube-multus
+    --limits=cpu=2,memory=1Gi --requests=cpu=100m,memory=64Mi
+  register: multus_mem
+  changed_when: "'resource requirements updated' in multus_mem.stdout"
+  when: inventory_hostname == groups['master_nodes'][0]
+
+# Tailscale (and other VPNs that route by packet mark) use marks in 0x00ff0000; Calico's default marks (0xffff0000)
+# overlap them, so a pod's traffic to the tailnet (an AI model server reached over Tailscale) took the LAN route and
+# never arrived. Calico keeps to the top byte instead (2130706432 = 0x7f000000, a 32-bit signed value as the resource stores it).
+- name: Calico's packet marks clear of Tailscale's
+  shell: |
+    m=$(kubectl get felixconfigurations.crd.projectcalico.org default -o jsonpath='{.spec.iptablesMarkMask}')
+    [ "$m" = 2130706432 ] && exit 0
+    kubectl patch felixconfigurations.crd.projectcalico.org default --type merge -p '{"spec":{"iptablesMarkMask":2130706432}}' && echo patched
+  register: felix_marks
+  retries: 20
+  delay: 6
+  until: felix_marks.rc == 0
+  changed_when: "'patched' in felix_marks.stdout"
+  when: inventory_hostname == groups['master_nodes'][0]
+
+- name: join command for the workers
+  command: kubeadm token create --print-join-command
+  register: kubeadm_join
+  changed_when: false
+  no_log: true
+  when:
+    - inventory_hostname == groups['master_nodes'][0]
+    - groups['worker_nodes'] | default([]) | length > 0
+  become: true
+
+# ---- workers ----
+- name: join the cluster (only when not joined yet)
+  command: "{{ hostvars[groups['master_nodes'][0]].kubeadm_join.stdout }} --node-name {{ inventory_hostname }}"
+  args:
+    creates: /etc/kubernetes/kubelet.conf
+  no_log: true
+  when: inventory_hostname in groups['worker_nodes'] | default([])
+  become: true
+
+# ---- ready ----
+# one wait (no silent retries); when it runs out, the reason is shown: the pods that are not running, their last error
+- name: wait for every node, Calico and Multus to be ready
+  block:
+    - name: wait for every node, Calico and Multus to be ready
+      shell: |
+        kubectl wait --for=condition=Ready node --all --timeout={{ k8s.kubeadm.ready_timeout }} &&
+        kubectl wait --for=condition=Available tigerastatus/calico --timeout={{ k8s.kubeadm.ready_timeout }} &&
+        kubectl -n kube-system rollout status ds/kube-multus-ds --timeout={{ k8s.kubeadm.ready_timeout }}
+      changed_when: false
+  rescue:
+    - name: what is not ready
+      shell: |
+        kubectl get pods -A --no-headers | grep -Ev ' (Running|Completed) ' | head -12
+        for p in $(kubectl get pods -A --no-headers | grep -Ev ' (Running|Completed) ' | awk '{print $1"/"$2}' | head -4); do
+          echo "--- ${p}:"; kubectl -n ${p%/*} logs ${p#*/} --all-containers --tail=3 2>&1 | tail -3
+        done
+        kubectl get tigerastatus --no-headers 2>/dev/null | awk '$2 != "True" {print "tigerastatus", $0}'
+      register: not_ready
+      changed_when: false
+      failed_when: false
+    - name: Kubernetes is not ready
+      fail:
+        msg: "Kubernetes did not become ready in {{ k8s.kubeadm.ready_timeout }}:\n{{ not_ready.stdout }}"
+  when: inventory_hostname == groups['master_nodes'][0]
