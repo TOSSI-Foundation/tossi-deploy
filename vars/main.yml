@@ -9,15 +9,14 @@ airgapped:
   allow_purge: false
 
 k8s:
-  rke2:
-    version: v1.36.4+rke2r1
-    ready_timeout: 900s     # node-Ready wait; raise on slow registry links
-    config:
-      token: tossi-rke2
-      port: 9345
-      params_file:
-        master: "deps/k8s/roles/rke2/templates/master-config.yaml"
-        worker: "deps/k8s/roles/rke2/templates/worker-config.yaml"
+  kubeadm:
+    version: "1.36"            # Kubernetes minor release (pkgs.k8s.io); the packages are held at it
+    pod_cidr: 10.42.0.0/16
+    service_cidr: 10.43.0.0/16
+    node_port_range: 2000-36767
+    calico_version: v3.32.2    # CNI: network policy, VXLAN, SCTP (the AMF's N2), Goldmane/Whisker flow logs
+    multus_version: v4.3.1     # the UPF's extra interfaces (N3/N6 macvlans)
+    ready_timeout: 600s
 
   helm:
     version: v3.20.0
@@ -30,8 +29,28 @@ core:
     local_charts: false      # set chart_ref to local path name if true
     chart_ref: oci://ghcr.io/omec-project/sd-core
     chart_version: 5.0.0
-    wait_timeout: 20m0s      # helm --wait; upstream 5m is too short on slow registry links
-    pod_ready_timeout: 1200  # seconds, rescue-path pod Ready wait
+    ready_timeout: 300       # seconds each workload has to become ready (the images are already on the server)
+  nwdaf:                     # TossiCore's NWDAF (Tossi_core/nfs/nwdaf): NF_LOAD + SLICE_LOAD_LEVEL analytics
+    enabled: true            # also needs release.images.nwdaf; off = the chart exactly as published
+    # the published chart its patches were written for (deploy/helm/patches/v5.0.0): another package is refused
+    chart_sha256: 92212f853f147e29feb6d6b8125a1cac608d98e3bb7a924c467023c8b998f596
+    nf_load_cpus: 2          # an NF's load = its CPU use as a share of this many CPUs (the NFs run without limits)
+    # slices: set by the deploy agent (the deployed slice and the PDU sessions it is sized for)
+  lmf:                       # TossiCore's LMF (TossiCore nfs/lmf): UE positioning for the AMF (Cell ID, NR E-CID)
+    enabled: true            # also needs release.images.lmf; off = no LMF in the chart (files/lmf-v5.0.0)
+    # its NF instance ID: the AMF gives the gNB this ID as the NGAP Routing ID of the LMF's NRPPa messages and finds
+    # the LMF by it, so it must stay the same across redeploys. Empty: made from this server's machine ID (the same on
+    # every deploy here, different on every other server); set it only to keep an ID from elsewhere
+    nf_instance_id: ""
+    lmf_id: tossi-lmf-1
+    plmns: [{mcc: "001", mnc: "01"}]   # the PLMNs in its NRF profile; the deploy agent sets the deployed PLMN
+    # NRPPa E-CID measurements asked of the gNB (TS 38.455 9.2.6). cell-ID and rSRP are safe with every OCUDU build;
+    # sS-RSRP gives RSRP ranging on OCUDU from ba333fef16 on, but older builds stop on it (lab notes, 2026-11-12)
+    ecid_quantities: [cell-ID, rSRP]
+    # the site's NR cells, in the LMF's own keys: {nrCellId: 9 hex digits (the 36-bit NCI), latitude, longitude,
+    # radius (m), pci, arfcn; optional plmn (default: the first of plmns), ssbPowerDbm, altitude}. Without a cell the
+    # LMF still runs and registers; it answers a position for the cells listed here only.
+    cells: []
   upf:
     type: bess           # User plane: bess (BESS, af_packet or dpdk) or eupf (eBPF/XDP)
     eupf:                # used when type is eupf
@@ -59,7 +78,15 @@ core:
     # external_traffic_policy: Local  # Options: Cluster or Local
 
 nef:
-  enabled: true        # TOSSI Core NEF (deps/nef)
+  enabled: true        # TossiCore NEF (deps/nef)
+
+mcx:                   # TossiCore MCX (deps/mcx): push-to-talk, messages, files and video for mission-critical users
+  enabled: true        # also needs release.images.mcx
+  plmn: {mcc: "001", mnc: "01"}   # its SIP domain is this PLMN's IMS domain; the deploy agent sets the deployed PLMN
+  address: ""          # where phones reach it; empty: this server's own address (its default route's)
+  namespace: tossi-core   # the core's: its PCF and CA are there (the deploy agent sets the deployed one)
+  # a TossiCore MCX started by hand on this server is found by itself: its data is taken over once, then it is stopped
+  sip_trusted: []      # the S-CSCFs whose requests it takes on 5070 (the IMS path); empty: this server's address
 
 gnbsim:
   docker:
@@ -79,3 +106,21 @@ gnbsim:
   servers:
     0:
       - "deps/gnbsim/config/gnbsim-default.yaml"
+
+# TossiAN: the agents that watch, diagnose and repair TossiCore (installed by the deploy agent's `agents` step)
+TossiAN:
+  namespace: tossi-an
+  freeze: "off"           # on: the agents watch and diagnose but change nothing; off: the infra agent repairs
+  sandbox: "off"          # on: investigations may run small stdlib-only programs over evidence they already read, in
+                          # a pod with no network and no cluster token (tossi-an-sandbox); off: no pod, no such check
+  llm:                    # an OpenAI-compatible model for open diagnoses; empty: measured causes and learned fixes only
+    url: ""
+    model: ""
+    api_key: "none"
+  core:                   # the TossiCore the agents watch (what deps/5gc installs)
+    namespace: tossi-core
+    db: tossi             # its MongoDB database (the chart's mongodb.name)
+  ran:                    # the CU / DU the RAN agents watch, on whichever server runs them
+    namespace: ocudu
+    cu: ocudu-cu          # the CU's Deployment and ConfigMap names (the OCUDU chart's defaults)
+    du: ocudu-du

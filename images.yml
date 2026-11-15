@@ -1,17 +1,28 @@
 # SPDX-FileCopyrightText: 2026 TOSSI Foundation
 # SPDX-License-Identifier: Apache-2.0
 
-# Make every image in release.yaml available to the cluster runtime:
-# already present -> keep; in bundle/*.tar -> import; otherwise pull.
-- name: load TOSSI Core images
+# Make the release's images available to the cluster runtime (operator 2026-11-14: "always pull from Docker Hub, the
+# release's exact version; a local image of another release is never used"):
+#   the exact image (name:tag) already present -> keep (tags are never reused: same tag = this release's image)
+#   otherwise pull that exact version from its registry
+#   only what could not be pulled (an offline site) -> import from bundle/*.tar (the bundles that hold it)
+# image_set=platform: only what the NMS and the agents run (a core's images go to the server that runs it).
+- name: load TossiCore images
   hosts: master_nodes
   gather_facts: false
   become: true
   vars:
-    ctr: "/var/lib/rancher/rke2/bin/ctr --address /run/k3s/containerd/containerd.sock -n k8s.io"
-    crictl: "/var/lib/rancher/rke2/bin/crictl --runtime-endpoint unix:///run/k3s/containerd/containerd.sock"
+    ctr: "ctr --address /run/containerd/containerd.sock -n k8s.io"
+    crictl: "crictl --runtime-endpoint unix:///run/containerd/containerd.sock"
     bundle_dir: "{{ ROOT_DIR }}/bundle"
-    wanted: "{{ release.images.values() | list }}"
+    copy_dir: /var/tmp/tossi-bundle              # on another server, the bundles are copied here for the import
+    on_this_server: "{{ ansible_connection | default('ssh') == 'local' }}"
+    # every image the platform's steps run (the RAN services too: live 2026-11-13 their image was never loaded, so
+    # their pods could not start); a release that has no such image simply has nothing to load for it
+    platform: [webui, mongodb, TossiAN_agents, registry_center, orchestration_center, prometheus, tei, ran_services, tossikb]
+    wanted: >-
+      {{ (platform | select('in', release.images) | map('extract', release.images) | list)
+         if (image_set | default('all')) == 'platform' else (release.images.values() | list) }}
   tasks:
     - name: list images already in the runtime
       ansible.builtin.shell: "{{ ctr }} images ls -q"
@@ -22,46 +33,137 @@
       ansible.builtin.set_fact:
         missing: "{{ wanted | reject('in', present.stdout_lines) | list }}"
 
-    - name: find image bundles
+    # crictl when it is there (the Kubernetes runtime's own way), else containerd's ctr: every server with containerd
+    # has it. A registry that does not answer gets one short try (a mirror or proxy may still serve it); when that try
+    # fails too, its other images are left to the bundle instead of hanging on each one.
+    - name: pull the missing images from their registries (the release's exact versions)
+      ansible.builtin.shell: |
+        if command -v crictl >/dev/null; then pull="{{ crictl }} pull"; else pull="{{ ctr }} images pull"; fi
+        declare -A state
+        for img in {{ missing | map('quote') | join(' ') }}; do
+          case "$img" in */*) first=${img%%/*} ;; *) first= ;; esac   # mongo:7 has no registry part
+          case "$first" in *.*|*:*|localhost) host=$first ;; *) host=docker.io ;; esac
+          [ "$host" = docker.io ] && api=registry-1.docker.io || api=$host
+          if [ -z "${state[$host]}" ]; then
+            code=$(curl -s -o /dev/null -m 10 -w '%{http_code}' "https://$api/v2/" 2>/dev/null || true)
+            if ! command -v curl >/dev/null || [ "$code" != "000" ]; then state[$host]=up; else state[$host]=try; fi
+          fi
+          case "${state[$host]}" in
+            down) echo "SKIPPED $img: $host did not answer"; continue ;;
+            try) limit=90 ;;
+            *) limit=1800 ;;
+          esac
+          if out=$(timeout "$limit" $pull "$img" 2>&1); then
+            echo "pulled $img"; state[$host]=up
+          else
+            echo "FAILED $img: $(echo "$out" | tail -1)"
+            [ "${state[$host]}" = try ] && state[$host]=down
+          fi
+        done
+        true
+      args:
+        executable: /bin/bash                          # declare -A (a map per registry) is bash, not sh
+      register: pulled
+      changed_when: "'pulled ' in pulled.stdout"
+      when: missing | length > 0
+
+    - name: list images after the pulls
+      ansible.builtin.shell: "{{ ctr }} images ls -q"
+      register: present2
+      changed_when: false
+      when: missing | length > 0
+
+    - name: find what the registries could not give
+      ansible.builtin.set_fact:
+        unpulled: "{{ missing | reject('in', present2.stdout_lines | default([])) | list }}"
+
+    - name: find image bundles (for what could not be pulled)
       ansible.builtin.find:
         paths: "{{ bundle_dir }}"
         patterns: "*.tar"
       register: bundles
       delegate_to: localhost
       become: false
-      when: missing | length > 0
+      when: unpulled | length > 0
 
-    - name: import image bundles
-      ansible.builtin.shell: "{{ ctr }} images import {{ item.path | quote }}"
-      loop: "{{ bundles.files | default([]) }}"
-      loop_control:
-        label: "{{ item.path | basename }}"
-      when: missing | length > 0
-
-    - name: list images after import
-      ansible.builtin.shell: "{{ ctr }} images ls -q"
-      register: present2
-      changed_when: false
-      when: missing | length > 0
-
-    - name: pull the rest from their registries
+    # a bundle names its images inside (index.json / manifest.json): only those holding an image still missing are
+    # imported (or copied to another server); one that cannot be read is imported anyway
+    - name: the bundles that hold an image still missing
       ansible.builtin.shell: |
-        for img in {{ (wanted | reject('in', present2.stdout_lines | default(present.stdout_lines)) | list) | map('quote') | join(' ') }}; do
-          {{ crictl }} pull "$img" >/dev/null && echo "pulled $img" || echo "FAILED $img"
-        done
-      register: pulled
-      changed_when: "'pulled ' in pulled.stdout"
-      when: missing | length > 0
+        python3 - {{ unpulled | to_json | quote }} {{ bundles.files | map(attribute='path') | map('quote') | join(' ') }} <<'EOF'
+        import json, sys, tarfile
+        def full(ref):                                   # tossi/nms:1 -> docker.io/tossi/nms:1, mongo:7 -> docker.io/library/mongo:7
+            first = ref.split("/")[0]
+            if "/" in ref and ("." in first or ":" in first or first == "localhost"):
+                return ref
+            return "docker.io/" + (ref if "/" in ref else "library/" + ref)
+        missing = {full(r) for r in json.loads(sys.argv[1])}
+        for path in sys.argv[2:]:
+            refs = set()
+            try:
+                with tarfile.open(path) as t:
+                    names = t.getnames()
+                    if "index.json" in names:
+                        for m in json.load(t.extractfile("index.json")).get("manifests", []):
+                            a = m.get("annotations") or {}
+                            for r in (a.get("io.containerd.image.name"), a.get("org.opencontainers.image.ref.name")):
+                                if r and (":" in r or "/" in r):
+                                    refs.add(full(r))
+                    if "manifest.json" in names:
+                        for m in json.load(t.extractfile("manifest.json")):
+                            refs.update(full(r) for r in m.get("RepoTags") or [])
+            except Exception:
+                print(path)
+                continue
+            if not refs or refs & missing:
+                print(path)
+        EOF
+      register: needed_bundles
+      changed_when: false
+      delegate_to: localhost
+      become: false
+      when: unpulled | length > 0 and bundles.files | default([]) | length > 0
+
+    - name: copy those bundles to the server (when it is another server than this one)
+      ansible.builtin.copy:
+        src: "{{ item }}"
+        dest: "{{ copy_dir }}/{{ item | basename }}"
+        mode: "0600"
+      loop: "{{ needed_bundles.stdout_lines | default([]) }}"
+      loop_control:
+        label: "{{ item | basename }}"
+      when: unpulled | length > 0 and not on_this_server
+
+    - name: import those bundles
+      ansible.builtin.shell: "{{ ctr }} images import {{ (item if on_this_server else copy_dir ~ '/' ~ (item | basename)) | quote }}"
+      loop: "{{ needed_bundles.stdout_lines | default([]) }}"
+      loop_control:
+        label: "{{ item | basename }}"
+      when: unpulled | length > 0
+
+    - name: remove the copies
+      ansible.builtin.file: {path: "{{ copy_dir }}", state: absent}
+      when: unpulled | length > 0 and not on_this_server
+
+    - name: list images after the import
+      ansible.builtin.shell: "{{ ctr }} images ls -q"
+      register: present3
+      changed_when: false
+      when: unpulled | length > 0
 
     - name: fail if any image is still missing
       ansible.builtin.fail:
         msg: >-
-          These images are not available: {{ pulled.stdout_lines | select('match', '^FAILED') | list }}.
-          Put them in {{ bundle_dir }} (./tossi bundle on a machine that has them) or make the registry reachable.
+          These images are not available: {{ unpulled | reject('in', present3.stdout_lines) | list }}
+          (registry: {{ pulled.stdout_lines | default([]) | select('match', '^(FAILED|SKIPPED)') | list }}).
+          Make the registry reachable from this server, or put the images in {{ bundle_dir }}
+          (./tossi bundle on a machine that has them).
       when:
-        - pulled is defined and pulled.stdout_lines is defined
-        - pulled.stdout_lines | select('match', '^FAILED') | list | length > 0
+        - unpulled | length > 0
+        - unpulled | reject('in', present3.stdout_lines) | list | length > 0
 
     - name: images ready
       ansible.builtin.debug:
-        msg: "{{ wanted | length }} images ready ({{ missing | length }} were missing)"
+        msg: >-
+          {{ wanted | length }} images ready: {{ wanted | length - missing | length }} already here,
+          {{ missing | length - unpulled | length }} pulled, {{ unpulled | length }} from the bundle

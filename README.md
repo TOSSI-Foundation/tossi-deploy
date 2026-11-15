@@ -1,9 +1,9 @@
 # tossi-deploy
 
-One-command installer for TOSSI Core, an open 5G standalone core.
+One-command installer for TossiCore, an open 5G standalone core.
 
 `./tossi install` takes a plain Ubuntu machine to a running, tested 5G core:
-it installs Kubernetes (RKE2), loads the TOSSI Core images, deploys the core,
+it installs Kubernetes (kubeadm, Calico, Multus), loads the TossiCore images, deploys the core,
 checks every network function and runs an end-to-end test with simulated UEs.
 On a 16 GB VM this takes about 12 minutes.
 
@@ -54,7 +54,7 @@ A successful run ends with:
 TOSSI CORE VERIFY: PASS
 Ue's Passed: 5, Ue's Failed: 0
 TEST PASS
-TOSSI Core 0.1.0-dev installed in 12 min 23 s (AMF N2 at <node IP>:38412)
+TossiCore 0.1.0-dev installed in 12 min 23 s (AMF N2 at <node IP>:38412)
 ```
 
 Point a gNB at the AMF address printed on the last line.
@@ -78,6 +78,28 @@ them with environment variables:
 
 ```bash
 IFACE=ens18 NODE_IP=10.0.0.5 ./tossi install
+```
+
+### TossiKB (optional)
+
+TossiKB is the agents' knowledge base for the 5G core and RAN: the 3GPP
+specifications, how the core and RAN software implement them, and their code and
+logs. On a terminal, the first install asks once:
+
+```
+TossiKB [off/local/online] (off):
+```
+
+`off` installs nothing and the agents work as they do without it. `local` (a
+TossiKB on your own network) and `online` (one run for you, over the internet) ask
+for its address and key, and test them before keeping them; a wrong address or key
+keeps TossiKB off and the install goes on. Change it later on the NMS Knowledge
+base page; the agents pick it up by themselves. Without a terminal nothing is
+asked. To answer on the command line (the key from the environment, never on the
+command line):
+
+```bash
+TOSSI_KB_KEY=<key> ./tossi install --kb local --kb-url 100.64.0.5:16080
 ```
 
 Running `./tossi install` again is safe. Healthy parts are left alone, and a core
@@ -163,7 +185,7 @@ proxy:
   no_proxy: "localhost,127.0.0.1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,10.42.0.0/16,10.43.0.0/16,.svc,.svc.cluster.local,.cluster.local"
 ```
 
-The proxy is applied to Ansible downloads, Docker on the gnbsim host and the RKE2
+The proxy is applied to Ansible downloads, Docker on the gnbsim host and the containerd
 container runtime.
 
 ### Without upstream apt mirrors
@@ -184,7 +206,7 @@ This skips every `apt update`. The required packages must already be installed.
 | `images.yml` | Loads the release images into the cluster |
 | `verify-core.yml` | Health checks run after install |
 | `vars/` | Settings and deployment layouts |
-| `deps/k8s` | RKE2 and Helm |
+| `deps/k8s` | kubeadm (Calico, Multus) and Helm |
 | `deps/5gc` | Core chart values, host networking (router role), BESS UPF and eUPF |
 | `deps/nef` | NEF deployment |
 | `deps/gnbsim` | gnbsim, used by `./tossi test` |
@@ -192,7 +214,7 @@ This skips every `apt update`. The required packages must already be installed.
 
 ## Notes
 
-- The installer replaces `~/.kube/config` with the RKE2 kubeconfig. Save your
+- The installer replaces `~/.kube/config` with the cluster's kubeconfig. Save your
   own first if you have one.
 - Hosts that were set up with Aether OnRamp before have `aether-*` network units;
   the installer removes them and creates the `tossi-*` ones.

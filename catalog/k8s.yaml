@@ -1,7 +1,7 @@
 apiVersion: deploy.tossi.org/v1
 kind: Component
 name: k8s
-description: Kubernetes (RKE2) cluster lifecycle
+description: Kubernetes (kubeadm, Calico, Multus) cluster lifecycle
 repo_url: https://github.com/TOSSI-Foundation/tossi-deploy
 docs_url: https://github.com/TOSSI-Foundation/tossi-deploy#readme
 status: active
@@ -11,11 +11,11 @@ vars_key: k8s
 install_tier: 0
 actions:
   - name: install
-    description: Deploy Kubernetes (RKE2)
+    description: Deploy Kubernetes (kubeadm, Calico, Multus)
     target: tossi-k8s-install
     lifecycle: install
   - name: uninstall
-    description: Remove Kubernetes (RKE2)
+    description: Remove Kubernetes (kubeadm reset)
     target: tossi-k8s-uninstall
     lifecycle: uninstall
 dependencies:
@@ -26,33 +26,17 @@ probe:
 schema:
   type: object
   properties:
-    rke2:
+    kubeadm:
       type: object
-      description: RKE2 Kubernetes distribution settings
+      description: kubeadm cluster settings
       properties:
-        version:
-          type: string
-          description: RKE2 release version to install
-        config:
-          type: object
-          description: Cluster join and bootstrap settings
-          properties:
-            token:
-              type: string
-              description: Shared secret used when nodes join the cluster
-            port:
-              type: integer
-              description: RKE2 supervisor API port
-            params_file:
-              type: object
-              description: Per-role RKE2 config template paths
-              properties:
-                master:
-                  type: string
-                  description: Path to the server/master config template
-                worker:
-                  type: string
-                  description: Path to the agent/worker config template
+        version: {type: string, description: Kubernetes minor release from pkgs.k8s.io (packages held)}
+        pod_cidr: {type: string, description: Pod network (Calico IP pool)}
+        service_cidr: {type: string, description: Service network}
+        node_port_range: {type: string, description: NodePort range of the API server}
+        calico_version: {type: string, description: Calico release (CNI, network policy, flow logs)}
+        multus_version: {type: string, description: Multus release (the UPF's extra interfaces)}
+        ready_timeout: {type: string, description: How long to wait for nodes and the CNI to be ready}
     helm:
       type: object
       description: Helm package manager configuration
@@ -62,13 +46,13 @@ schema:
           description: Helm binary version to install
 
 defaults:
-  rke2:
-    version: v1.36.4+rke2r1
-    config:
-      token: tossi-rke2
-      port: 9345
-      params_file:
-        master: "deps/k8s/roles/rke2/templates/master-config.yaml"
-        worker: "deps/k8s/roles/rke2/templates/worker-config.yaml"
+  kubeadm:
+    version: "1.36"
+    pod_cidr: 10.42.0.0/16
+    service_cidr: 10.43.0.0/16
+    node_port_range: 2000-36767
+    calico_version: v3.32.2
+    multus_version: v4.3.1
+    ready_timeout: 900s
   helm:
     version: v3.20.0

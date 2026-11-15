@@ -17,3 +17,13 @@ group_vars/all/vault.yml
 hosts.local.ini
 vars/local.yml
 bundle/
+targets/
+logs/
+
+# Python
+__pycache__/
+
+# backup copies made before an edit (name.before-<what>-<date>)
+*.before-*
+# the RAN team's tossi-ran-helm (their deploy agent and charts), copied in for a release from their repo: kept there
+/ran/

@@ -1,7 +1,7 @@
 apiVersion: deploy.tossi.org/v1
 kind: Component
 name: 5gc
-description: 5G core network (TOSSI Core)
+description: 5G core network (TossiCore)
 repo_url: https://github.com/TOSSI-Foundation/tossi-deploy
 docs_url: https://github.com/TOSSI-Foundation/tossi-deploy#readme
 status: active
@@ -33,7 +33,7 @@ schema:
   properties:
     closed_loop:
       type: boolean
-      description: Enable TOSSI Core closed-loop control plane behavior
+      description: Enable TossiCore closed-loop control plane behavior
     data_iface:
       type: string
       description: Data-plane network interface used for UPF traffic
@@ -45,7 +45,7 @@ schema:
       description: RAN-side subnet in CIDR notation
     helm:
       type: object
-      description: Helm chart reference for TOSSI Core
+      description: Helm chart reference for TossiCore
       properties:
         local_charts:
           type: boolean
