@@ -65,13 +65,46 @@ omec-control-plane:
     enabled: false
 
   config:
-    # logger:
-    #   Util:
-    #     debugLevel: warn
-    #   AMF:
-    #     debugLevel: debug
-    #   SMF:
-    #     debugLevel: debug
+    # every NF logs in detail by default (operator 11-11: "keep detailed logs by default"). Checked first: no DEBUG
+    # line prints keys (K, OPc, KAUSF, KSEAF...), SBI bodies or database documents. A component back to info:
+    # set its debugLevel here and redeploy.
+    logger:
+      AMF:
+        debugLevel: debug
+      AUSF:
+        debugLevel: debug
+      N3IWF:
+        debugLevel: debug
+      NAS:
+        debugLevel: debug
+      NGAP:
+        debugLevel: debug
+      NRF:
+        debugLevel: debug
+      NSSF:
+        debugLevel: debug
+      NamfCommunication:
+        debugLevel: debug
+      NamfEventExposure:
+        debugLevel: debug
+      NsmfPDUSession:
+        debugLevel: debug
+      NudrDataRepository:
+        debugLevel: debug
+      OpenApi:
+        debugLevel: debug
+      PCF:
+        debugLevel: debug
+      SMF:
+        debugLevel: debug
+      UDM:
+        debugLevel: debug
+      UDR:
+        debugLevel: debug
+      Util:
+        debugLevel: debug
+      WEBUI:
+        debugLevel: debug
 
     mongodb:
       name: tossi

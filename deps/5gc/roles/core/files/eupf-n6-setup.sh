@@ -11,8 +11,8 @@ UE_POOL=${UE_POOL:-192.168.100.0/24}
 RAN_SUBNET=${RAN_SUBNET:-172.20.0.0/16}
 POD_CIDR=${POD_CIDR:-10.42.0.0/16}
 MSS=${MSS:-1360}
-export KUBECONFIG=${KUBECONFIG:-/etc/rancher/rke2/rke2.yaml}
-K="/var/lib/rancher/rke2/bin/kubectl -n $NS"
+export KUBECONFIG=${KUBECONFIG:-/etc/kubernetes/admin.conf}
+K="kubectl -n $NS"
 
 EIP=$($K get pod -l app.kubernetes.io/name=eupf --field-selector status.phase=Running -o jsonpath='{.items[0].status.podIP}')
 [ -n "$EIP" ] || { echo "[-] no running eUPF pod"; exit 1; }
@@ -20,7 +20,7 @@ VETH=$(ip route get "$EIP" | grep -oE 'cali[a-z0-9]+' | head -1)
 [ -n "$VETH" ] || { echo "[-] no host interface for $EIP"; exit 1; }
 
 # Calico drops pod traffic with a source outside the pod IP unless allowed.
-/var/lib/rancher/rke2/bin/kubectl patch felixconfiguration default --type merge \
+kubectl patch felixconfiguration default --type merge \
 	-p '{"spec":{"workloadSourceSpoofing":"Any"}}' >/dev/null
 
 sysctl -qw net.ipv4.ip_forward=1

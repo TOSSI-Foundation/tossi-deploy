@@ -7,13 +7,22 @@
   hosts: master_nodes[0]
   gather_facts: false
   tasks:
+    - name: the NEF's script and manifest on the server
+      ansible.builtin.copy: {src: "{{ ROOT_DIR }}/deps/nef/files/", dest: /var/tmp/tossi-nef/, mode: preserve}
+      when: nef.enabled | default(true) | bool
+      tags: install
+
     - name: deploy NEF
-      ansible.builtin.command: "{{ ROOT_DIR }}/deps/nef/files/deploy-nef.sh"
+      ansible.builtin.command: /var/tmp/tossi-nef/deploy-nef.sh
       environment:
         IMAGE: "{{ release.images.nef }}"
       register: nef_out
       changed_when: true
       when: nef.enabled | default(true) | bool
+      tags: install
+
+    - name: remove the script copy
+      ansible.builtin.file: {path: /var/tmp/tossi-nef, state: absent}
       tags: install
 
     - name: show NEF registration

@@ -1,9 +1,9 @@
 # SPDX-FileCopyrightText: 2026 TOSSI Foundation
 # SPDX-License-Identifier: Apache-2.0
 
-# NEF deployed alongside TOSSI Core.
-# - speaks HTTPS to TOSSI Core's SBI (scheme https, NRF on 29510)
-# - trusts TOSSI Core's CA via SSL_CERT_FILE (Go honours it) -> no code change, no insecure-skip
+# NEF deployed alongside TossiCore.
+# - speaks HTTPS to TossiCore's SBI (scheme https, NRF on 29510)
+# - trusts TossiCore's CA via SSL_CERT_FILE (Go honours it) -> no code change, no insecure-skip
 # - presents its own cert issued by that same CA (SANs: nef, nef.tossi-core, ...)
 apiVersion: v1
 kind: ConfigMap
@@ -12,7 +12,7 @@ data:
   nefcfg.yaml: |
     info:
       version: 1.0.1
-      description: NEF configuration for TOSSI Core
+      description: NEF configuration for TossiCore
     configuration:
       sbi:
         scheme: https
@@ -25,7 +25,7 @@ data:
       nrfUri: https://nrf:29510
       nrfCertPem: ./cert/ca.crt
       serviceList:
-        # TOSSI Core's NRF validates service names against the 3GPP enum and rejects
+        # TossiCore's NRF validates service names against the 3GPP enum and rejects
         # anything else with "<name> is not a valid ServiceName". The NEF's own
         # nnef-oam and nnef-callback are NOT 3GPP names, so they must be omitted
         # here or registration fails with 400.
@@ -61,7 +61,9 @@ spec:
         env:
           - name: GIN_MODE
             value: release
-          - name: SSL_CERT_FILE      # Go trusts TOSSI Core's CA for outbound SBI calls
+          - name: TOSSI_LOG_COLOR    # TossiCore log lines in colour in this pod's log
+            value: always
+          - name: SSL_CERT_FILE      # Go trusts TossiCore's CA for outbound SBI calls
             value: /tossi/cert/ca.crt
         ports:
           - containerPort: 29505

@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 TOSSI Foundation
 # SPDX-License-Identifier: Apache-2.0
 
-# eUPF for TOSSI Core on RKE2. Based on the TOSSI-Foundation eUPF RKE2 values.
+# eUPF for TossiCore (kubeadm, Calico). Based on the TOSSI-Foundation eUPF values.
 image:
   registry: "{{ release.images.eupf.split('/')[0] }}"
   repository: "{{ release.images.eupf.split('/')[1:-1] | join('/') }}"
@@ -17,27 +17,40 @@ deploymentType: deployment
 # Mount bpffs/debugfs, then run eUPF on the pod interface in generic XDP mode.
 # --ftup: the SMF asks the UPF to choose F-TEIDs.
 # --hbretries/--hbinterval: keep the PFCP association up without heartbeat replies.
+podAnnotations:
+  # N3 / N6 the way BESS has them (templates/eupf-nads.yaml): the RAN reaches the eUPF on the access address
+  # generic XDP: fixed MACs (the deploy agent's host plan pins them); native: the NICs keep their own
+  {% set m = core.upf.eupf.macs | default({}) %}
+  k8s.v1.cni.cncf.io/networks: '[{"name": "eupf-access-net", "interface": "access", "ips": ["{{ access_ip }}"]{% if m.access is defined %}, "mac": "{{ m.access }}"{% endif %}}, {"name": "eupf-core-net", "interface": "core", "ips": ["{{ core_ip }}"]{% if m.core is defined %}, "mac": "{{ m.core }}"{% endif %}}]'
 command:
   - /bin/sh
   - -c
   - |
     /bin/mount | /bin/grep -q /sys/fs/bpf      || /bin/mount bpffs /sys/fs/bpf -t bpf
     /bin/mount | /bin/grep -q /sys/kernel/debug || /bin/mount debugfs /sys/kernel/debug -t debugfs
-    IP=$(hostname -i 2>/dev/null | awk '{print $1}')
-    [ -z "$IP" ] && IP=$(ip -4 addr show eth0 | awk '/inet /{print $2}' | cut -d/ -f1)
-    echo "[eupf] pod IP $IP"
-    exec /app/bin/eupf --iface eth0 --attach {{ core.upf.eupf.attach | default('generic') }} --paddr :8805 \
-         --nodeid "$IP" --n3addr "$IP" --loglvl info \
+    IP=$(ip -4 -o addr show eth0 | awk '{print $4}' | cut -d/ -f1 | head -1)
+    # packets XDP passes up (no gateway MAC yet) are forwarded by this pod's kernel, which then resolves it; set here,
+    # not as pod sysctls, which a kubelet without net.* allowed refuses the whole pod for
+    echo 1 > /proc/sys/net/ipv4/ip_forward
+    for i in all access core; do echo 2 > /proc/sys/net/ipv4/conf/$i/rp_filter; done
+    export TOSSI_LOG_COLOR=always     # TossiCore log lines in colour in this pod's log, like every TossiCore NF
+    # the eUPF writes this as a TossiCore line, right after its start line
+    export TOSSI_START_NOTE="PFCP on $IP, N3 {{ access_ip | split('/') | first }} (access), N6 via {{ core_gw }} (core)"
+    # the RAN through the access gateway; the phones' traffic (source in the UE pool) out through the core gateway in
+    # its own table, so the pod's own traffic (PFCP with the SMF) stays on eth0
+    ip route replace {{ ran_subnet }} via {{ access_gw }} dev access
+    ip route replace default via {{ core_gw }} dev core table 100
+{% for pool in core.upf.ue_pools | default([core.upf.default_upf.ue_ip_pool]) %}
+    ip rule list | grep -q "from {{ pool }} lookup 100" || ip rule add from {{ pool }} lookup 100 priority 100
+{% endfor %}
+    exec /app/bin/eupf --iface access --iface core --attach {{ core.upf.eupf.attach | default('generic') }} \
+         --paddr :8805 --nodeid "$IP" --n3addr {{ access_ip | split('/') | first }} --loglvl info \
          --hbretries 4294967295 --hbinterval 60 \
          --ftup --teidpool 65535
 args: []
 
 securityContext:
   privileged: true
-podSecurityContext:
-  sysctls:
-    - name: net.ipv4.ip_forward
-      value: "1"
 volumes:
   - name: sys
     hostPath:

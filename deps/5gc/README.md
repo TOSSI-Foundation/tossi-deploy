@@ -1,6 +1,6 @@
 # 5gc
 
-Installs TOSSI Core on a Kubernetes cluster (see `deps/k8s`): the router role
+Installs TossiCore on a Kubernetes cluster (see `deps/k8s`): the router role
 sets up host networking for the user plane, the core role deploys the core
 chart, the BESS UPF or the eUPF, and the multi-UPF role adds extra UPFs.
 

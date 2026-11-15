@@ -1,9 +1,9 @@
 ---
-# make tossi-verify : post-install health gate for the TOSSI Core 5G core.
+# make tossi-verify : post-install health gate for the TossiCore 5G core.
 # Checks node, all pods Ready, UPF<->SMF PFCP association (auto-heals the
 # pfcp-agent "datapath down" startup race), no restarting pods, AMF N2
 # exposure on core.amf.ip, and the webui subscriber provisioning API.
-- name: verify TOSSI Core
+- name: verify TossiCore
   hosts: master_nodes[0]
   gather_facts: false
   become: true
@@ -11,7 +11,7 @@
     - "vars/main.yml"
   vars:
     ns: tossi-core
-    kc: "/var/lib/rancher/rke2/bin/kubectl --kubeconfig /etc/rancher/rke2/rke2.yaml"
+    kc: "kubectl --kubeconfig /etc/kubernetes/admin.conf"
   tasks:
     - name: k8s node Ready
       shell: "{{ kc }} wait --for=condition=Ready node --all --timeout=300s"
@@ -85,7 +85,7 @@
     - name: NEF registered with NRF
       shell: |
         {{ kc }} -n {{ ns }} wait --for=condition=Ready pod -l app=nef --timeout=180s >/dev/null &&
-        {{ kc }} -n {{ ns }} logs deploy/nef -c nef | grep -q "register to NRF successfully" && echo registered
+        {{ kc }} -n {{ ns }} logs deploy/nef -c nef | grep -qE "Registered with the NRF|register to NRF successfully" && echo registered
       register: nef_check
       changed_when: false
       when: nef.enabled | default(true) | bool

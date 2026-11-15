@@ -1,7 +1,16 @@
+{# the one NMS: where the network functions read their configuration, and where the subscribers are kept #}
+{% set nms_cfg = core.get('nms', {}).get('config_url', 'http://nms-nfconfig.tossi-nms.svc.cluster.local:5001') %}
+{% set nms_db = core.get('nms', {}).get('db_url', 'mongodb://mongodb-0.mongodb.tossi-nms.svc.cluster.local:27017/?replicaSet=rs0') %}
 # SPDX-FileCopyrightText: 2022-present Intel Corporation
 # Copyright 2019-present Open Networking Foundation
 #
 # SPDX-License-Identifier: Apache-2.0
+
+{% macro img(ref) %}{registry: "{{ ref.split('/')[0] }}", repository: "{{ ref.split('/', 1)[1].rsplit(':', 1)[0] }}", tag: "{{ ref.rsplit(':', 1)[1] }}"}{% endmacro %}
+# The Bitnami charts (kafka, mongodb) only take images from bitnami/ unless allowed: theirs moved to bitnamilegacy/.
+global:
+  security:
+    allowInsecureImages: true
 
 # Disable 4G Control Plane
 omec-control-plane:
@@ -35,16 +44,20 @@ omec-control-plane:
       webui: "{{ release.images.webui }}"
       metricfunc: "{{ release.images.metricfunc }}"
       sctplb: "{{ release.images.sctplb }}"
-      upfadapter: "{{ release.images.upfadapter }}"
+{% if core_nwdaf_on | default(false) | bool %}
+      nwdaf: "{{ release.images.nwdaf }}"
+{% endif %}
 
   kafka:
     deploy: true
+    image: {{ img(release.images.kafka) }}
     # Enable nodeSelector if needed to control where to deploy the kafka instance(s)
     # controller:
     #   nodeSelector:
     #     node-role.tossi.org/5gc: "true"
 
   mongodb:
+    image: {{ img(release.images.core_mongodb) }}
     usePassword: false
     persistence:
       enabled: false
@@ -104,19 +117,60 @@ omec-control-plane:
     enabled: false
 
   config:
-    # logger:
-    #   Util:
-    #     debugLevel: warn
-    #   AMF:
-    #     debugLevel: debug
-    #   SMF:
-    #     debugLevel: debug
+    # every NF logs in detail by default (operator 11-11: "keep detailed logs by default"). Checked first: no DEBUG
+    # line prints keys (K, OPc, KAUSF, KSEAF...), SBI bodies or database documents. A component back to info:
+    # set its debugLevel here and redeploy.
+    logger:
+      AMF:
+        debugLevel: debug
+      AUSF:
+        debugLevel: debug
+      N3IWF:
+        debugLevel: debug
+      NAS:
+        debugLevel: debug
+      NGAP:
+        debugLevel: debug
+      NRF:
+        debugLevel: debug
+      NSSF:
+        debugLevel: debug
+      NamfCommunication:
+        debugLevel: debug
+      NamfEventExposure:
+        debugLevel: debug
+      NsmfPDUSession:
+        debugLevel: debug
+      NudrDataRepository:
+        debugLevel: debug
+      OpenApi:
+        debugLevel: debug
+      PCF:
+        debugLevel: debug
+      SMF:
+        debugLevel: debug
+      UDM:
+        debugLevel: debug
+      UDR:
+        debugLevel: debug
+      Util:
+        debugLevel: debug
+      WEBUI:
+        debugLevel: debug
 
     mongodb:
       name: tossi
       url: mongodb://mongodb-headless:27017/?replicaSet=rs0 # note that architecture: replicaset
       authKeysDbName: authentication
       authUrl: mongodb://mongodb-headless:27017/?replicaSet=rs0 # note that architecture: replicaset
+      # TOSSI NMS users and inventory
+      webuiDbName: tossi_nms
+      webuiDbUrl: mongodb://mongodb-headless:27017/?replicaSet=rs0
+
+    # One NMS: the TOSSI NMS (the platform's, namespace tossi-nms) is this core's NMS. No webui here: every network
+    # function reads its configuration from that NMS (/nfconfig), and the UDR reads the subscribers from its database.
+    webui:
+      deploy: false
 
     managedByConfigPod:
       enabled: true
@@ -128,7 +182,7 @@ omec-control-plane:
         port: 38412
 
     upfadapter:
-      deploy: false # If enabled then deploy upf adapter pod
+      deploy: false  # no upf-adapter: the SMF and the UPF talk PFCP directly
 
     metricfunc:
       deploy: false # stock metricfunc only accepts sdcore-* topic names; not part of TOSSI
@@ -162,6 +216,16 @@ omec-control-plane:
       cfgFiles:
         amfcfg.yaml:
           configuration:
+            webuiUri: {{ nms_cfg }}
+{% if core.pcscf | default('') %}
+            # SMS over NAS (TS 23.502 4.13.3): setu's SMSF runs with the IMS, on the P-CSCF's server. The NRF is asked
+            # first; this is the fallback. No SMSF there = the phone is told "SMS not allowed" and uses SMS over IMS.
+            smsfUri: http://{{ ansible_default_ipv4.address if core.pcscf == 'host' else core.pcscf }}:29540
+{% endif %}
+{% if core_nwdaf_on | default(false) | bool %}
+            enableNfLoadReport: true          # its load in each NRF heart-beat: the NWDAF's NF_LOAD
+            nfLoadCpus: {{ core.nwdaf.nf_load_cpus | default(2) }}
+{% endif %}
             enableDBStore: true # Store AMF subscribers in the datastore
             amfDBName: tossi_amf
             kafkaInfo:
@@ -186,12 +250,22 @@ omec-control-plane:
       cfgFiles:
         smfcfg.yaml:
           configuration:
+            webuiUri: {{ nms_cfg }}
+{% if core_nwdaf_on | default(false) | bool %}
+            enableNfLoadReport: true          # its load in each NRF heart-beat: the NWDAF's NF_LOAD
+            nfLoadCpus: {{ core.nwdaf.nf_load_cpus | default(2) }}
+{% endif %}
+            enableUPFAdapter: false  # the SMF talks PFCP to the UPF directly (no upf-adapter)
             enableDBStore: true  # Store SMF subscribers in the datastore
 {% if (core.upf.type | default('bess')) == 'eupf' %}
             urr:                 # usage reporting towards the eUPF
               enable: {{ core.upf.eupf.urr.enable | default(true) | lower }}
               volumeThresholdBytes: {{ core.upf.eupf.urr.volume_threshold_bytes | default(943718400) }}
               volumeQuotaBytes: {{ core.upf.eupf.urr.volume_quota_bytes | default(1073741824) }}
+{% endif %}
+{% if core.pcscf | default('') %}
+            pcscfInfos:          # ims: the P-CSCF phones are told about ("host": this server)
+              ipv4: {{ ansible_default_ipv4.address if core.pcscf == 'host' else core.pcscf }}
 {% endif %}
             smfDBName: tossi_smf
             kafkaInfo:
@@ -205,23 +279,157 @@ omec-control-plane:
             #       imsi-001010100007513: "192.168.100.103"
             #       imsi-001010100007514: "192.168.100.104"
 
-    #pcf:
-    #  cfgFiles:
-    #    pcfcfg.yaml:
-    #      configuration:
+    pcf:
+      cfgFiles:
+        pcfcfg.yaml:
+          configuration:
+            webuiUri: {{ nms_cfg }}
+{% if core_nwdaf_on | default(false) | bool %}
+            enableNfLoadReport: true          # its load in each NRF heart-beat: the NWDAF's NF_LOAD
+            nfLoadCpus: {{ core.nwdaf.nf_load_cpus | default(2) }}
+{% endif %}
+
+    udm:
+      cfgFiles:
+        udmcfg.yaml:
+          configuration:
+            webuiUri: {{ nms_cfg }}
+{% if core_nwdaf_on | default(false) | bool %}
+            enableNfLoadReport: true          # its load in each NRF heart-beat: the NWDAF's NF_LOAD
+            nfLoadCpus: {{ core.nwdaf.nf_load_cpus | default(2) }}
+{% endif %}
+
+    # the subscribers are the NMS's: it writes them into its database, the UDR reads them from there
+    udr:
+      cfgFiles:
+        udrcfg.yaml:
+          configuration:
+            webuiUri: {{ nms_cfg }}
+{% if core_nwdaf_on | default(false) | bool %}
+            enableNfLoadReport: true          # its load in each NRF heart-beat: the NWDAF's NF_LOAD
+            nfLoadCpus: {{ core.nwdaf.nf_load_cpus | default(2) }}
+{% endif %}
+            mongodb:
+              name: tossi
+              url: {{ nms_db }}
+              authKeysDbName: authentication
+              authUrl: {{ nms_db }}
+
+    nssf:
+      cfgFiles:
+        nssfcfg.yaml:
+          configuration:
+            webuiUri: {{ nms_cfg }}
+{% if core_nwdaf_on | default(false) | bool %}
+            enableNfLoadReport: true          # its load in each NRF heart-beat: the NWDAF's NF_LOAD
+            nfLoadCpus: {{ core.nwdaf.nf_load_cpus | default(2) }}
+{% endif %}
+
+    ausf:
+      cfgFiles:
+        ausfcfg.yaml:
+          configuration:
+            webuiUri: {{ nms_cfg }}
+{% if core_nwdaf_on | default(false) | bool %}
+            enableNfLoadReport: true          # its load in each NRF heart-beat: the NWDAF's NF_LOAD
+            nfLoadCpus: {{ core.nwdaf.nf_load_cpus | default(2) }}
+{% endif %}
 
     nrf:
       cfgFiles:
         nrfcfg.yaml:
           configuration:
+            webuiUri: {{ nms_cfg }}
             mongoDBStreamEnable: false    # enable/disable MongoDB stream in NRF
             nfProfileExpiryEnable: true   # If enabled, remove NF profile if no keepalive received
             nfKeepAliveTime: 60           # default timeout for NF profiles
+{% if core_nwdaf_on | default(false) | bool %}
+
+    # TossiCore's NWDAF (Tossi_core/nfs/nwdaf; its chart objects come from its own patches, applied by the core role).
+    # Its database is its own ("nwdaf") on the core's MongoDB. NF_LOAD: every control-plane NF's load from its NRF
+    # heart-beat; SLICE_LOAD_LEVEL / NSI_LOAD_LEVEL: the deployed slice's PDU sessions against the sessions it is sized
+    # for; UES_IN_AREA_REPORT: the UEs registered on each slice (from the AMF).
+    nwdaf:
+      deploy: true
+      image: "{{ release.images.nwdaf }}"
+      imagePullPolicy: IfNotPresent     # imported into the node's runtime by the images step
+      # The chart (NWDAF patch 0001 of 2026-11-01) wants the NWDAF's store on its own MongoDB with its own credentials.
+      # TossiCore's core MongoDB runs without a password, so a second credential would protect nothing yet: the NWDAF
+      # keeps its own "nwdaf" database there. Follow-up: its own MongoDB with credentials (nwdaf deploy/mongodb-nwdaf).
+      allowSharedMongodb: true
+      cfgFiles:
+        nwdafcfg.yaml:
+          configuration:
+            analytics:
+{% if core.nwdaf.slices | default([]) %}
+              engines: [NF_LOAD, SLICE_LOAD_LEVEL, NSI_LOAD_LEVEL]
+              sliceLoad:
+                slices:
+{% for sl in core.nwdaf.slices %}
+                  - {sst: {{ sl.sst }}, sd: "{{ sl.sd }}", capacity: {{ sl.capacity }}}
+{% endfor %}
+{% else %}
+              engines: [NF_LOAD]                 # no slice given (a step run by hand): no SLICE_LOAD_LEVEL
+{% endif %}
+            dataCollection:
+              amf:
+                events:                  # listing them replaces the defaults: the two defaults, then one per slice
+                  - {type: REGISTRATION_STATE_REPORT, immediateFlag: true}
+                  - {type: CONNECTIVITY_STATE_REPORT, immediateFlag: true}
+{% for sl in core.nwdaf.slices | default([]) %}
+                  - {type: UES_IN_AREA_REPORT, immediateFlag: true, snssai: {sst: {{ sl.sst }}, sd: "{{ sl.sd }}"}}
+{% endfor %}
+              nrfLoad:
+                nfTypes: [AUSF, UDM, UDR, PCF, NSSF]   # beside the AMF, SMF and UPF it follows (nrf below)
+              # the user plane's usage per slice (Nupf_EventExposure: bytes, packets, throughput, sessions): on by
+              # default (operator 2026-11-04). The NWDAF follows every UPF the NRF knows and subscribes to those that
+              # serve it: the BESS UPF's pfcp agent with nrf.enable and nupf_ee.enable (the eUPF has no Nupf)
+              upf:
+                enabled: {{ core.nwdaf.upf | default(true) | bool | lower }}
+{% if core.nwdaf.upf | default(true) | bool %}
+            nrf:
+              statusSubscriptionNfTypes: [AMF, SMF, UPF]   # the producers it follows; the UPF for its Nupf
+{% endif %}
+{% endif %}
+{% if core_lmf_on | default(false) | bool %}
+{% set lmf_plmns = core.lmf.plmns | default([{'mcc': '001', 'mnc': '01'}]) %}
+
+    # TossiCore's LMF (TossiCore nfs/lmf; its chart objects come from files/lmf-v5.0.0, applied by the core role).
+    # It positions a UE for the AMF: Cell ID, or NR E-CID with the gNB's measurements over NRPPa (LPP to the UE through
+    # the AMF). The AMF finds it in the NRF by its instance ID. HTTPS like every NF: its own certificate from the CA.
+    lmf:
+      deploy: true
+      image: "{{ release.images.lmf }}"
+      imagePullPolicy: IfNotPresent     # imported into the node's runtime by the images step
+      cfgFiles:
+        lmfcfg.yaml:
+          nfInstanceId: "{{ core.lmf.nf_instance_id | default('', true) or ((ansible_machine_id ~ ':tossi-lmf') | to_uuid) }}"
+          lmfId: "{{ core.lmf.lmf_id | default('tossi-lmf-1') }}"
+          plmnList: {{ lmf_plmns | to_json }}
+          positioning:
+            ecid:
+              enabled: true
+              quantities: {{ core.lmf.ecid_quantities | default(['cell-ID', 'rSRP']) | to_json }}
+            uplink: {enabled: false}    # UL-TDOA: needs three or more time-synchronised TRPs at surveyed positions
+            ntn: {enabled: false}       # NR Multi-RTT over a satellite: needs its ephemeris (ConfigMap lmf-ntn)
+{% if core.lmf.cells | default([]) %}
+          cells:
+{% for c in core.lmf.cells %}
+            - {{ {'plmn': lmf_plmns[0]} | combine(c) | to_json }}
+{% endfor %}
+{% else %}
+          cells: []                     # none given (core.lmf.cells): it runs and registers, and positions no UE yet
+{% endif %}
+          logging:
+            level: debug                # detailed by default like every NF; no line carries an LPP/NRPPa payload
+{% endif %}
 
 # Override values for omec-sub-provision (subscriber) Helm Chart
 # https://github.com/omec-project/sdcore-helm-charts/blob/main/omec-sub-provision/values.yaml
 omec-sub-provision:
-  enable: true
+  # off: the TOSSI NMS needs a sign-in, which the upstream simapp never does (401 until Helm's wait runs out);
+  # the deploy agent writes the PLMN, slice, device group and subscribers through the NMS API instead
+  enable: false
   nodeSelectors:
     enabled: false
     label: node-role.tossi.org/5gc
@@ -522,51 +730,84 @@ omec-user-plane:
   nodeSelectors:
     enabled: true
     label: node-role.tossi.org/upf
+{% set upf_mode = core.upf.mode | default('af_packet') %}
+{% set upf_whole_nics = upf_mode in ['af_xdp', 'cndp'] %}
+{# NRF registration + Nupf_EventExposure (the NWDAF's per-slice user-plane usage): on by default (operator 2026-11-04),
+   as soon as the PLMN, slice and DNN it registers with are given (the deploy agent always gives them: core.upf.nrf) #}
+{% set upf_nrf = core.upf.nrf | default({}) %}
+{% set upf_nrf_on = (upf_nrf.enable | default(true) | bool) and (upf_nrf.plmns | default([]) | length > 0)
+   and (upf_nrf.slices | default([]) | length > 0) and ((upf_nrf.slices | first).dnns | default([]) | length > 0) %}
   resources:
-    enabled: {{ (core.upf.mode == 'dpdk') | ternary('true', 'false') }}
+    enabled: {{ (upf_mode in ['dpdk', 'cndp']) | ternary('true', 'false') }}
+{% if upf_mode in ['dpdk', 'cndp'] %}
+    # DPDK's packet pool is in hugepages, but the rings of the kernel-side AF_PACKET ports (access-vdev, core-vdev) are
+    # ordinary memory: at the chart's 2Gi bessd was OOM-killed building its pipeline (live 2026-10-29, 1.96 GB held)
+    bess:
+      requests: {cpu: {{ core.upf.bess_cpus | default(2) }}, memory: {{ core.upf.bess_memory | default('4Gi') }}}
+      limits: {cpu: {{ core.upf.bess_cpus | default(2) }}, memory: {{ core.upf.bess_memory | default('4Gi') }}}
+{% endif %}
   # TOSSI: image refs come from release.yaml
   images:
     repository: ""
     tags:
-      bess: "{{ release.images.upf_bess }}"
+      bess: "{{ release.images.upf_bess }}"     # one image runs every mode (release.upf_modes)
       pfcp: "{{ release.images.upf_pfcp }}"
       tools: "{{ release.images.pod_init }}"
       sriov: "{{ release.images.cni }}"
   config:
     upf:
       name: "tossi-upf"
-      privileged: {{ (core.upf.mode == 'dpdk') | ternary('true', 'false') }}
+      privileged: {{ (upf_mode in ['dpdk', 'af_xdp', 'cndp']) | ternary('true', 'false') }}
       sriov:
         enabled: {{ (core.upf.mode == 'dpdk') | ternary('true', 'false') }}
       hugepage:
-        enabled: {{ (core.upf.mode == 'dpdk') | ternary('true', 'false') }}
+        enabled: {{ (upf_mode in ['dpdk', 'cndp']) | ternary('true', 'false') }}
       routes:
         - to: {{ ansible_default_ipv4.address }}
           via: 169.254.1.1
+        # this server on the access network: a gNB on it (host network) has its N3 there, which ran.subnet does not
+        # cover (live 2026-11-06: every downlink packet went to accessbad_route)
+        - to: {{ access_gw }}/32
+          via: {{ access_gw }}
+{% for gnb in (core.upf.ran_routes | default([])) %}
+        # a gNB on another server linked to this core (TossiCore and TossiRAN connected): its N3 through the access
+        # gateway (live 2026-11-14: without it every downlink packet to the gNB on another server was dropped)
+        - to: {{ gnb }}/32
+          via: {{ access_gw }}
+{% endfor %}
       ran:
         subnet: {{ ran_subnet }} # Subnet for the gNB network
       access:
         ipam: static
-        cniPlugin: {{ 'vfioveth' if core.upf.mode == 'dpdk' else 'macvlan' }}
-        iface: {{ core.data_iface }}
-{% if core.upf.mode == 'dpdk' %}
+        cniPlugin: {{ 'vfioveth' if upf_mode == 'dpdk' else ('host-device' if upf_whole_nics else 'macvlan') }}
+        iface: {{ core.upf.access_iface if upf_whole_nics else core.data_iface }}
+{% if upf_mode == 'dpdk' %}
         resourceName: {{ core.upf.access_resource_name | default('intel.com/intel_sriov_vfio_access') | to_json }}
 {% endif %}
         gateway: {{ access_gw }}
         ip: {{ access_ip }}
+{% if upf_whole_nics and (core.upf.gateway_mac | default('')) %}
+        gatewayMac: "{{ core.upf.gateway_mac }}"   # whole ports: BESS reads the ARP replies, so the pod pins its gateway (chart patch upf-gateway-pin)
+{% endif %}
       core:
         ipam: static
-        cniPlugin: {{ 'vfioveth' if core.upf.mode == 'dpdk' else 'macvlan' }}
-        iface: {{ core.data_iface }}
-{% if core.upf.mode == 'dpdk' %}
+        cniPlugin: {{ 'vfioveth' if upf_mode == 'dpdk' else ('host-device' if upf_whole_nics else 'macvlan') }}
+        iface: {{ core.upf.core_iface if upf_whole_nics else core.data_iface }}
+{% if upf_mode == 'dpdk' %}
         resourceName: {{ core.upf.core_resource_name | default('intel.com/intel_sriov_vfio_core') | to_json }}
 {% endif %}
         gateway: {{ core_gw }}
         ip: {{ core_ip }}
+{% if upf_whole_nics and (core.upf.gateway_mac | default('')) %}
+        gatewayMac: "{{ core.upf.gateway_mac }}"   # whole ports: BESS reads the ARP replies, so the pod pins its gateway (chart patch upf-gateway-pin)
+{% endif %}
       closedLoop: {{ core.closed_loop | default('false') | lower }}
+{% if upf_nrf_on %}
+      nrfCaSecret: 5g-control-plane-ca   # the CA of the core's NFs, at /etc/upf/nrf-ca (chart patch 0003): NRF + NWDAF
+{% endif %}
       cfgFiles:
         upf.jsonc:
-          mode: {{ core.upf.mode }}
+          mode: {{ upf_mode }}
           hwcksum: true
           log_level: "info"
           measure_upf: true
@@ -589,3 +830,17 @@ omec-user-plane:
             # Downlink
             n3_bps: 10000000000          # 10Gbps
             n3_burst_bytes: 12500000     # 10ms * 10Gbps
+{% if upf_nrf_on %}
+          # the UPF in the NRF (TS 29.510 UpfInfo): the NWDAF finds it there and subscribes to its usage reports
+          nrf:
+            enable: true
+            uri: "{{ core.nrf_uri | default('https://nrf:29510') }}"
+            ca_cert: /etc/upf/nrf-ca/ca.crt
+            plmns: {{ upf_nrf.plmns | to_json }}
+            slices: {{ upf_nrf.slices | to_json }}
+          # Nupf_EventExposure: per-session volumes from the flow measures (measure_flow above), reported to the NWDAF
+          nupf_ee:
+            enable: {{ core.upf.nupf.enable | default(true) | bool | lower }}
+            api_root: "http://upf-http:8080"   # the pfcp agent's HTTP server (http_port 8080) behind the upf-http Service
+            ca_cert: /etc/upf/nrf-ca/ca.crt    # verifies the NWDAF's https notification URI
+{% endif %}

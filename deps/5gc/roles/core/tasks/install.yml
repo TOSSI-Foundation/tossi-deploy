@@ -39,7 +39,7 @@
 
 # Ensure ~/.kube/config exists for the ansible user so kubernetes.core
 # tasks below find a valid config. The k8s role populates this on its
-# own install path (see deps/k8s/roles/rke2/tasks/install.yml) — and
+# own install path (see deps/k8s/roles/kubeadm/tasks/install.yml) — and
 # also rewrites the server URL from 127.0.0.1 to the master's
 # ansible_host, which matters on multi-node. We must not clobber that
 # post-processing.
@@ -48,7 +48,7 @@
 # role has already run (full install flow) the file exists and the
 # whole block is a no-op. When operators bring a pre-existing
 # cluster and skip the k8s role, the file is absent and we probe
-# /etc/rancher/{rke2,k3s}/*.yaml for a source to copy from.
+# /etc/kubernetes/admin.conf (or an RKE2 / k3s kubeconfig) for a source to copy from.
 #
 # Operators can set `kubeconfig_source` in inventory vars to skip the
 # probe; to force-reinstall, delete ~/.kube/config first.
@@ -145,6 +145,16 @@
   file:
     path: "/tmp/tossi-5g-values.yaml"
     state: absent
+  when: inventory_hostname in groups['master_nodes']
+
+# TossiCore's NWDAF runs when it is on and the release pins its image (the values template reads this too)
+- set_fact:
+    core_nwdaf_on: "{{ (core.nwdaf.enabled | default(false) | bool) and (release.images.nwdaf | default('')) != '' }}"
+  when: inventory_hostname in groups['master_nodes']
+
+# TossiCore's LMF the same way: on, and its image pinned by the release
+- set_fact:
+    core_lmf_on: "{{ (core.lmf.enabled | default(false) | bool) and (release.images.lmf | default('')) != '' }}"
   when: inventory_hostname in groups['master_nodes']
 
 - name: copy {{ core.values_file }} to /tmp/tossi-5g-values.yaml
@@ -275,7 +285,7 @@
       Missing 5g-control-plane chart dependencies under
       /tmp/tossi-charts/5g-control-plane/charts. Run
       'helm dep up {{ local_core_chart_root }}/5g-control-plane' before
-      deploying with local TOSSI Core charts.
+      deploying with local TossiCore charts.
       Missing: {{ core_cp_chart_dependencies.results | default([]) | selectattr('matched', 'equalto', 0) | map(attribute='item') | join(', ') }}.
   when:
     - inventory_hostname in groups['master_nodes']
@@ -295,184 +305,135 @@
   ansible.builtin.include_tasks: eupf-remove.yml
   when: (core.upf.type | default('bess')) == 'bess'
 
-# TODO: add systems check to avoid issues (e.g., mongodb needing avx support)
-- name: deploy tossi 5gc
+# The chart goes in without Helm's --wait: Helm would sit silent until its timeout for a pod that can never start.
+# Each workload is waited for after it, in the order they depend on each other, and is shown as it becomes ready.
+# TossiCore's patches to the published chart, each to exactly the package it was written for:
+# - the NWDAF's objects (Tossi_core/nfs/nwdaf deploy/helm/patches/v5.0.0, copied to files/nwdaf-v5.0.0), NWDAF on;
+# - the LMF's objects (files/lmf-v5.0.0: new templates only, so it goes with or without the others), LMF on;
+# - the UPF pod's gateway pin (files/upf-v5.0.0), when BESS takes whole ports (AF_XDP, CNDP): BESS reads every frame
+#   on them, the gateways' ARP replies too, so the pod's kernel cannot learn their MAC; the host plan measured it
+#   (core.upf.gateway_mac) and the pod's arping sidecar pins it. Every other user plane leaves the chart as published.
+- set_fact:
+    core_upf_gateway_pin: "{{ (core.upf.type | default('bess')) == 'bess' and (core.upf.gateway_mac | default('')) | length > 0 }}"
+
+- name: the core chart with TossiCore's patches
+  when: inventory_hostname in groups['master_nodes'] and (core_nwdaf_on | bool or core_lmf_on | bool or
+    core_upf_gateway_pin | bool)
   block:
-    # Render helm-diff server-side so `lookup` works on upgrade (Helm 3.13+).
-    - name: deploy tossi 5gc
-      environment:
-        HELM_DIFF_USE_UPGRADE_DRY_RUN: "true"
-      kubernetes.core.helm:
-        update_repo_cache: "{{ core_helm_requires_repo_update }}"
-        name: tossi-core
-        release_namespace: tossi-core
-        create_namespace: true
-        chart_ref: "{{ core.helm.chart_ref if core.helm.local_charts == false else local_core_chart_path }}"
-        chart_version: "{{ core.helm.chart_version if core.helm.local_charts == false else omit }}"
-        values_files:
-          - /tmp/tossi-5g-values.yaml
-        wait: true
-        wait_timeout: "{{ core.helm.wait_timeout | default('20m0s') }}" # Increase wait timeout to allow for longer deployment times in systems with limited compute resources
-        force: true
-      when: inventory_hostname in groups['master_nodes']
+    - name: TossiCore's chart patches are for sd-core 5.0.0 only
+      ansible.builtin.assert:
+        that: not core.helm.local_charts and core.helm.chart_version | string == '5.0.0'
+        fail_msg: "TossiCore's chart patches (NWDAF, LMF, UPF gateway pin) are for the published sd-core 5.0.0 (this
+          release asks for {{ core.helm.chart_version }}{{ ', local charts' if core.helm.local_charts else '' }}): set
+          core.nwdaf.enabled and core.lmf.enabled false and run the user plane as AF_PACKET or DPDK"
 
-  rescue:
-    # Intentionally non-fatal: when helm failed because the cluster is
-    # unreachable or kubeconfig is missing, k8s_info will hit the same
-    # error. Letting it abort the rescue would mean the loud-fail task
-    # below never runs and operators see the k8s_info error instead of
-    # the underlying helm failure. failed_when: false registers
-    # pod_status in both the "empty namespace" and "API unreachable"
-    # cases; `pod_status.resources | default([])` below normalises
-    # both to an empty list so the loud-fail fires.
-    # label_selectors excludes app=ue: the gnbsim/UE-simulator pods that
-    # can share this namespace are not part of the core release and
-    # must not be restarted or block this rescue's readiness checks
-    # (see the same exclusion in roles/core/tasks/uninstall.yml).
-    - name: Get Pods Status
-      kubernetes.core.k8s_info:
-        api_version: v1
-        kind: Pod
-        namespace: tossi-core
-        label_selectors:
-          - app!=ue
-      register: pod_status
+    - name: the NWDAF patches on the server
+      when: core_nwdaf_on | bool
+      ansible.builtin.copy:
+        src: nwdaf-v5.0.0/
+        dest: /tmp/tossi-charts/nwdaf-patches/
+
+    - name: the LMF patches on the server
+      when: core_lmf_on | bool
+      ansible.builtin.copy:
+        src: lmf-v5.0.0/
+        dest: /tmp/tossi-charts/lmf-patches/
+
+    - name: the UPF patches on the server
+      when: core_upf_gateway_pin | bool
+      ansible.builtin.copy:
+        src: upf-v5.0.0/
+        dest: /tmp/tossi-charts/upf-patches/
+
+    - name: the chart pulled, checked and patched
+      ansible.builtin.shell: |
+        set -e
+        d=/tmp/tossi-charts/nwdaf; rm -rf $d; mkdir -p $d; cd $d
+        helm pull {{ core.helm.chart_ref }} --version {{ core.helm.chart_version }}
+        echo "{{ core.nwdaf.chart_sha256 }}  sd-core-{{ core.helm.chart_version }}.tgz" | sha256sum -c --quiet
+        tar xzf sd-core-{{ core.helm.chart_version }}.tgz
+        cd sd-core/charts
+        {% if core_nwdaf_on | bool %}for p in /tmp/tossi-charts/nwdaf-patches/*.patch; do patch -p1 -s --forward < $p; done{% endif %}
+
+        {% if core_lmf_on | bool %}for p in /tmp/tossi-charts/lmf-patches/*.patch; do patch -p1 -s --forward < $p; done{% endif %}
+
+        {% if core_upf_gateway_pin | bool %}for p in /tmp/tossi-charts/upf-patches/*.patch; do patch -p1 -s --forward < $p; done{% endif %}
+
+      args: {executable: /bin/bash}
       changed_when: false
-      failed_when: false
-      when: inventory_hostname in groups['master_nodes']
 
-    # The restart loop below can only recover from "pods were created but
-    # some are not Ready". When pod_status.resources is empty the helm
-    # deploy never produced any pods (typical when chart_ref is
-    # unreachable, the cluster API is down, or kubeconfig is missing),
-    # so there is nothing for the rescue to fix. Re-raise with the
-    # original failure details so operators see the helm error directly
-    # instead of hunting through earlier task output.
-    # `pod_status.resources | length == 0` is true in two cases now
-    # that k8s_info is non-fatal: the namespace genuinely has no
-    # pods, OR k8s_info itself failed (cluster unreachable,
-    # kubeconfig missing, RBAC denial). Both indicate "nothing to
-    # recover" from this rescue's perspective; the surfaced
-    # ansible_failed_result tells the operator which one.
-    - name: fail loudly when helm deploy produced no pods to recover
-      ansible.builtin.fail:
-        msg: |-
-          core helm deploy failed and no pods were found in
-          tossi-core (the namespace is empty, or k8s_info could not
-          query the cluster API) — nothing for the rescue to recover.
+    - set_fact:
+        core_chart_patched: /tmp/tossi-charts/nwdaf/sd-core
 
-          Original failure in task '{{ ansible_failed_task.name | default('unknown', true) }}':
-          {{ ansible_failed_result.msg | default('', true)
-             | default(ansible_failed_result | default({}, true) | to_nice_yaml, true) }}
-      when:
-        - inventory_hostname in groups['master_nodes']
-        - (pod_status.resources | default([])) | length == 0
+# Render helm-diff server-side so `lookup` works on upgrade (Helm 3.13+).
+- name: deploy tossi 5gc
+  environment:
+    HELM_DIFF_USE_UPGRADE_DRY_RUN: "true"
+  kubernetes.core.helm:
+    update_repo_cache: "{{ core_helm_requires_repo_update }}"
+    name: tossi-core
+    release_namespace: tossi-core
+    create_namespace: true
+    chart_ref: "{{ core_chart_patched | default(core.helm.chart_ref if core.helm.local_charts == false else local_core_chart_path) }}"
+    chart_version: "{{ omit if core_chart_patched is defined or core.helm.local_charts else core.helm.chart_version }}"
+    values_files:
+      - /tmp/tossi-5g-values.yaml
+    force: true
+  when: inventory_hostname in groups['master_nodes']
 
-    # A pod is only Ready when it reports phase Running, has a Ready
-    # condition with status True, and is not being terminated — phase
-    # alone can stay Running with an unready/terminating container.
-    - name: restart Pods if not Ready
-      kubernetes.core.k8s:
-        api_version: v1
-        kind: Pod
-        namespace: tossi-core
-        name: "{{ item.metadata.name }}"
-        state: absent
-      loop: "{{ pod_status.resources | default([]) }}"
-      loop_control:
-        label: "{{ item.metadata.name }}"
-      register: pod_restart
-      when:
-        - inventory_hostname in groups['master_nodes']
-        - (item.metadata.deletionTimestamp is not defined)
-        - ((item.status.phase | default('')) != 'Running') or
-          ((item.status.conditions | default([]) | selectattr('type', 'equalto', 'Ready') | selectattr('status', 'equalto', 'True') | list | length) == 0)
-      ignore_errors: yes
+# Helm rewrites only the ConfigMaps whose settings changed, and nothing restarts the pods that read them: a network
+# function whose configuration was written after it started runs the old settings until it is rolled out again
+- name: restart what runs on old settings
+  ansible.builtin.script:
+    cmd: restart-on-config.py tossi-core
+    executable: python3
+  environment:
+    KUBECTL: kubectl --kubeconfig {{ ansible_env.HOME }}/.kube/config
+  register: core_restarted
+  changed_when: "'restarted:' in core_restarted.stdout"
+  when: inventory_hostname in groups['master_nodes']
 
-    # Nothing recovered when no pod was restarted: re-raise the helm failure.
-    - name: fail loudly when helm deploy failed and the rescue restarted no pods
-      ansible.builtin.fail:
-        msg: |-
-          core helm deploy failed and the rescue restarted no pods in
-          tossi-core (every pod was Ready, or the unready ones were already
-          terminating or could not be deleted), so it recovered nothing.
+# a StatefulSet's rollout never replaces a pod that is not Ready: one stuck on its old spec is made again from the new
+- name: replace the pods a rollout cannot reach
+  ansible.builtin.script:
+    cmd: replace-stuck-pods.py tossi-core
+    executable: python3
+  environment:
+    KUBECTL: kubectl --kubeconfig {{ ansible_env.HOME }}/.kube/config
+  register: core_replaced
+  changed_when: "'replaced:' in core_replaced.stdout"
+  when: inventory_hostname in groups['master_nodes']
 
-          Original failure in task '{{ ansible_failed_task.name | default('unknown', true) }}':
-          {{ ansible_failed_result.msg | default('', true)
-             | default(ansible_failed_result | default({}, true) | to_nice_yaml, true) }}
-      when:
-        - inventory_hostname in groups['master_nodes']
-        - (pod_restart.results | default([]) | selectattr('changed', 'defined') | selectattr('changed') | list | length) == 0
+# app!=ue: the gnbsim/UE-simulator pods that can share this namespace are not part of the core
+- name: the core's workloads
+  ansible.builtin.command: >-
+    kubectl --kubeconfig {{ ansible_env.HOME }}/.kube/config -n tossi-core get deploy,sts -l app!=ue -o name
+  register: core_workloads
+  changed_when: false
+  when: inventory_hostname in groups['master_nodes']
 
-    # kubernetes.core.k8s_info's own wait/wait_condition retries the list
-    # query (until it is non-empty) and then waits per-pod for the Ready
-    # condition, up to wait_timeout — no need for a manual until/retries
-    # loop or an extra collection dependency to express the Ready check.
-    - name: wait for tossi-core pods to be Ready after restart
-      kubernetes.core.k8s_info:
-        api_version: v1
-        kind: Pod
-        namespace: tossi-core
-        label_selectors:
-          - app!=ue
-        wait: true
-        wait_condition:
-          type: Ready
-          status: "True"
-        wait_timeout: "{{ core.helm.pod_ready_timeout | default(1200) | int }}"
-        wait_sleep: 10
-      register: pod_ready_status
-      ignore_errors: yes
-      when: inventory_hostname in groups['master_nodes']
+- name: no stop left from an earlier wait
+  ansible.builtin.file:
+    path: /tmp/tossi-core-wait.stop
+    state: absent
+  when: inventory_hostname in groups['master_nodes']
 
-    # The wait task above raises (and, via ignore_errors, only warns) as
-    # soon as any single pod times out, without populating pod_ready_status
-    # for the rest — re-query (no wait) so the checks below reflect the
-    # actual current state of every pod for accurate diagnostics.
-    - name: re-check tossi-core pod status after wait
-      kubernetes.core.k8s_info:
-        api_version: v1
-        kind: Pod
-        namespace: tossi-core
-        label_selectors:
-          - app!=ue
-      register: pod_final_status
-      changed_when: false
-      failed_when: false
-      when: inventory_hostname in groups['master_nodes']
-
-    - name: fail loudly when no tossi-core pods were found after restart
-      ansible.builtin.fail:
-        msg: |-
-          No pods were found in tossi-core after the rescue block
-          restarted them — the namespace is empty, or k8s_info could
-          not query the cluster API.
-      when:
-        - inventory_hostname in groups['master_nodes']
-        - (pod_final_status.resources | default([])) | length == 0
-
-    - name: identify tossi-core pods that are still not Ready
-      ansible.builtin.set_fact:
-        pod_still_not_ready_names: >-
-          {{ (pod_still_not_ready_names | default([])) + ([item.metadata.name]
-             if ((item.metadata.deletionTimestamp is defined) or
-                 ((item.status.phase | default('')) != 'Running') or
-                 ((item.status.conditions | default([]) | selectattr('type', 'equalto', 'Ready') | selectattr('status', 'equalto', 'True') | list | length) == 0))
-             else []) }}
-      loop: "{{ pod_final_status.resources | default([]) }}"
-      loop_control:
-        label: "{{ item.metadata.name }}"
-      when: inventory_hostname in groups['master_nodes']
-
-    - name: fail loudly when pods are still not Ready after restart
-      ansible.builtin.fail:
-        msg: >-
-          The following tossi-core pods did not become Ready after being
-          restarted by the rescue block:
-          {{ pod_still_not_ready_names | default([]) | join(', ') }}.
-      when:
-        - inventory_hostname in groups['master_nodes']
-        - (pod_still_not_ready_names | default([]) | length) > 0
+# the databases and the NRF first: the network functions wait for them. One that cannot start (crash loop, image not
+# pulled, bad config) stops the wait at once with its pods, last log lines and events; the ones after it stop too.
+- name: running and ready
+  ansible.builtin.script: >-
+    {{ playbook_dir }}/../TossiAN/files/wait-ready.sh tossi-core {{ item }} {{ core.helm.ready_timeout | default(300) }}
+  environment:
+    KUBECTL: kubectl --kubeconfig {{ ansible_env.HOME }}/.kube/config
+    STOP_FILE: /tmp/tossi-core-wait.stop
+  loop: >-
+    {{ (core_workloads.stdout_lines | select('search', '/(mongodb|kafka)') | list)
+       + (core_workloads.stdout_lines | select('search', '/nrf$') | list)
+       + (core_workloads.stdout_lines | reject('search', '/(mongodb|kafka|nrf$)') | list) }}
+  loop_control:
+    label: "{{ item | regex_replace('^.*/', '') }}"
+  changed_when: false
+  when: inventory_hostname in groups['master_nodes']
 
 - name: deploy eUPF when it is the user plane
   ansible.builtin.include_tasks: eupf.yml

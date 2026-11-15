@@ -2,15 +2,15 @@
 # SPDX-FileCopyrightText: 2026 TOSSI Foundation
 # SPDX-License-Identifier: Apache-2.0
 
-# Deploy the NEF into a running TOSSI Core.
+# Deploy the NEF into a running TossiCore.
 #
 #   IMAGE=docker.io/tossi/nef:<tag> deploy/deploy-nef.sh
 #
-# IMPORTANT: TOSSI Core mints a NEW private CA on every fresh `helm install`. Any
+# IMPORTANT: TossiCore mints a NEW private CA on every fresh `helm install`. Any
 # NEF cert issued from a previous install is therefore invalid, and so is the
-# ca.crt the NEF mounts to trust TOSSI Core. This script re-issues the NEF cert
+# ca.crt the NEF mounts to trust TossiCore. This script re-issues the NEF cert
 # from whatever CA is live right now, so it is safe (and required) to re-run
-# after any TOSSI Core reinstall.
+# after any TossiCore reinstall.
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 NS=${NS:-tossi-core}
@@ -19,10 +19,10 @@ K="kubectl"
 WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT
 cd "$WORK"
 
-echo "[1/4] extract TOSSI Core's live private CA"
+echo "[1/4] extract TossiCore's live private CA"
 $K get secret 5g-control-plane-ca-private -n "$NS" -o jsonpath='{.data.ca\.crt}' | base64 -d > ca.crt
 $K get secret 5g-control-plane-ca-private -n "$NS" -o jsonpath='{.data.ca\.key}' | base64 -d > ca.key
-[ -s ca.crt ] && [ -s ca.key ] || { echo "[-] could not read the CA - is TOSSI Core installed?"; exit 1; }
+[ -s ca.crt ] && [ -s ca.key ] || { echo "[-] could not read the CA - is TossiCore installed?"; exit 1; }
 echo "    CA: $(openssl x509 -in ca.crt -noout -subject | sed 's/^subject=//')"
 
 echo "[2/4] issue a NEF cert from that CA"
@@ -57,5 +57,20 @@ $K rollout status deployment/nef -n "$NS" --timeout=180s | sed 's/^/    /'
 
 echo
 echo "registration:"
-$K logs -n "$NS" deploy/nef -c nef 2>/dev/null \
-  | grep -iE 'register to NRF|x509|nfInstID' | tail -3 | sed 's/^/    /'
+# shown, never a failure: a NEF that has just started registers with the NRF a few seconds later (live 2026-11-14: grep
+# found nothing yet, `set -o pipefail` made that the script's exit 1, and the whole core deploy was rolled back)
+# done at its "Registered with the NRF" line (the TossiCore log; colours taken out first). Live 2026-11-14 the old
+# words never matched the TossiCore log, so every deploy waited the full 60 s.
+REG="" LOG=""
+for _ in $(seq 1 12); do
+  LOG=$($K logs -n "$NS" deploy/nef -c nef 2>/dev/null | sed 's/\x1b\[[0-9;]*m//g' || true)
+  REG=$(echo "$LOG" | grep -iE 'Registered with the NRF|register to NRF' | tail -1 || true)
+  [ -n "$REG" ] && break
+  sleep 5
+done
+if [ -n "$REG" ]; then
+  echo "    $REG"
+else
+  LAST=$(echo "$LOG" | grep -iE 'NRF registration failed|x509' | tail -1 || true)
+  echo "    not registered with the NRF after 60 s (it keeps trying by itself)${LAST:+; its last try: $LAST}"
+fi

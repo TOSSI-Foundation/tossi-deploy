@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+# The eUPF's N3 (access) and N6 (core) interfaces, the same ones BESS has: generic XDP on macvlans of the server's NIC
+# (like BESS AF_PACKET), native XDP on two whole NICs moved into the pod (like BESS AF_XDP / CNDP). The RAN, the host
+# gateways, the UE-pool route and the NAT are then the same for every user plane.
+{% set whole = (core.upf.eupf.attach | default('generic')) == 'native' %}
+{% for side, dev in (('access', core.upf.access_iface | default('')), ('core', core.upf.core_iface | default(''))) %}
+---
+apiVersion: k8s.cni.cncf.io/v1
+kind: NetworkAttachmentDefinition
+metadata:
+  name: eupf-{{ side }}-net
+  namespace: tossi-core
+spec:
+{% if whole %}
+  config: '{"cniVersion": "0.3.1", "type": "host-device", "device": "{{ dev }}", "ipam": {"type": "static"}, "capabilities": {"mac": true}}'
+{% else %}
+  config: '{"cniVersion": "0.3.1", "type": "macvlan", "master": "{{ core.data_iface }}", "mode": "bridge", "ipam": {"type": "static"}, "capabilities": {"mac": true}}'
+{% endif %}
+{% endfor %}
