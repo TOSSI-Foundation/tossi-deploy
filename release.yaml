@@ -59,7 +59,7 @@ release:
     # (before: r23 1.8.5-20261113-r23, r22 1.8.5-20261106-r22)
     # r25 (11-13): r24 + the RAN proxy's layer-agents route (/api/ran/agents* -> TOSSI_RAN_AGENTS_URL, its token) and the
     # live backend's token (TOSSI_RAN_LIVE_TOKEN): bundle/nms-1.8.5-20261113-r25.tar (before: r24)
-    webui: docker.io/adityagairola23/nms:0.1.6   # TOSSI theme: tossi.org palette (no blue), solid #112e48 sidebar with bolder text, bigger brand box, one account label (was 0.1.0)
+    webui: docker.io/adityagairola23/nms:0.1.7   # TOSSI theme: tossi.org palette (no blue), petrol sidebar with bolder text, bigger brand box, one account label (was 0.1.0)
     # the TOSSI RAN services beside the platform (deps/ran ran-services): the RAN pages' live data (frontend/live) and the
     # RAN layer agents (ran-agents), reaching each gNB through its cluster's API: bundle/ran-services-11130634.tar
     ran_services: docker.io/adityagairola23/ran-services:0.1.0-11150155   # + the Logs page: live layer telemetry, log files, every run's files kept (was 0.1.0-11140326)
