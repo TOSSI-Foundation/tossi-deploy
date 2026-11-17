@@ -77,6 +77,11 @@
           Environment=TOSSI_RAN_AGENT_ADDR={{ addr }} TOSSI_RAN_HELM={{ home }}/tossi-ran-helm TOSSI_RAN_VAR={{ var }} KUBECONFIG={{ kubeconfig }} HOME=/root
           # its chat thinks with the NMS AI model page's main model, like every TOSSI agent (the Secret that page saves)
           Environment=TOSSI_AI_MODELS=host/{{ TossiAN.namespace }}/tossi-an-models
+          # AI studio: the data lake it trains from (the runs the RAN live backend keeps, deps/ran ran-services) and the
+          # training image (release.yaml release.ran)
+          Environment=TOSSI_RAN_RUNS_DIR=/var/lib/tossi/ran-runs TOSSI_RAN_ML_IMAGE={{ (release.ran | default({})).ml_image | default('') }} TOSSI_RAN_ML_IMAGE_CUDA={{ (release.ran | default({})).ml_image_cuda | default('') }}
+          # real radios: the image that checks and sets up a node's fronthaul VFs, PTP and USRP port (release.ran)
+          Environment=TOSSI_RAN_HOST_IMAGE={{ (release.ran | default({})).host_image | default('') }}
           ExecStart={{ home }}/venv/bin/python {{ home }}/tossi-ran-helm/agent/ran_agent.py
           Restart=on-failure
           RestartSec=5
