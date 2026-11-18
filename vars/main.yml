@@ -44,9 +44,10 @@ core:
     nf_instance_id: ""
     lmf_id: tossi-lmf-1
     plmns: [{mcc: "001", mnc: "01"}]   # the PLMNs in its NRF profile; the deploy agent sets the deployed PLMN
-    # NRPPa E-CID measurements asked of the gNB (TS 38.455 9.2.6). cell-ID and rSRP are safe with every OCUDU build;
-    # sS-RSRP gives RSRP ranging on OCUDU from ba333fef16 on, but older builds stop on it (lab notes, 2026-11-12)
-    ecid_quantities: [cell-ID, rSRP]
+    # NRPPa E-CID measurements asked of the gNB (TS 38.455 9.2.6). OCUDU from ba333fef16 on (every TOSSI RAN image)
+    # answers sS-RSRP and declines rSRP (live 2026-11-18: E-CID failed with requested-item-temporarily-not-available);
+    # an OCUDU older than ba333fef16 stops on sS-RSRP: give it [cell-ID, rSRP] here or in the site file (lmf)
+    ecid_quantities: [cell-ID, sS-RSRP]
     # the site's NR cells, in the LMF's own keys: {nrCellId: 9 hex digits (the 36-bit NCI), latitude, longitude,
     # radius (m), pci, arfcn; optional plmn (default: the first of plmns), ssbPowerDbm, altitude}. Without a cell the
     # LMF still runs and registers; it answers a position for the cells listed here only.
