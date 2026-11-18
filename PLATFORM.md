@@ -1,0 +1,510 @@
+# TOSSI platform: dashboard, core, agents and RAN
+
+What `./tossi install` puts on a server, how the pieces talk to each other, how TossiCore is deployed, how the agents
+watch and repair the network, and what the TOSSI NMS dashboard offers. For installer requirements and options see
+[README.md](README.md).
+
+Contents: [Pieces](#the-pieces) · [Architecture](#architecture) · [TossiCore](#tossicore-the-core-side) ·
+[Agents](#the-agentic-side) · [Dashboard](#the-dashboard) · [RAN](#tossi-ran) · [Known gaps](#known-gaps)
+
+## The pieces
+
+| Piece | Source | What it is |
+|---|---|---|
+| Installer | this repo (`tossi-deploy`) | `./tossi`: kubeadm cluster, then the platform; Ansible playbooks under `deps/` |
+| TossiCore deploy agent | `bundle/tossi-deploy-agent.tar.gz` (TossiAN `deploy_agent`), pinned by sha256 in [release.yaml](release.yaml) | plain Python on the host; deploys the platform and TossiCore from a blueprint, no model on that path |
+| TOSSI NMS (dashboard) | `nms185` | Go backend (`webconsole`) + Next.js UI + MongoDB; also the core's configuration server |
+| TossiCore | images pinned in [release.yaml](release.yaml) | 5G SA core: AMF, SMF, NRF, AUSF, UDM, UDR, NSSF, PCF, NEF, LMF, NWDAF, MCX, BESS UPF or eUPF |
+| TossiAN | `tossi-an-agents` image, [deps/TossiAN](deps/TossiAN) | the agents that watch, diagnose and repair TossiCore and the RAN, with the A2A-T registry and orchestration center |
+| RAN deploy agent | `tossi-ran-helm/agent` (copied to `ran/tossi-ran-helm`, gitignored) | deploys every RAN stack through Helm charts |
+| RAN services | `ran-services` image, [deps/ran](deps/ran) | live backend for the RAN pages + the RAN layer agents |
+| gNB | `OCUDU-RAN` (OCUDU 26.10 + TOSSI changes) | the RAN images (`tossi-ran-*`) are built from it |
+| TossiKB (optional) | `tossikb` image | the agents' knowledge base: 3GPP specs, core and RAN code, known quirks |
+
+## Architecture
+
+```mermaid
+flowchart LR
+  B[Browser] -->|:5000| NMS
+
+  DA["TossiCore deploy agent<br/>tossi-deploy.service :8095"]
+  RDA["RAN deploy agent<br/>tossi-ran-deploy.service :8096"]
+
+  subgraph K8s["Kubernetes (kubeadm, Calico, Multus)"]
+    subgraph nmsns["tossi-nms"]
+      NMS["TOSSI NMS<br/>UI + Go backend<br/>MongoDB"]
+      LIVE["ran-live :8102"]
+      LA["ran-agents :8100<br/>RAN layer agents, MCP"]
+    end
+    subgraph an["tossi-an"]
+      MA["master-agent<br/>judge, fleet supervisor<br/>status :30890"]
+      IA["infra-agent<br/>the executor"]
+      SA["core + RAN agents<br/>cp, upf, cu, du"]
+      TG["toolgateway :8181"]
+      REG["registry-center<br/>orchestration-center"]
+      TEI["tei-embed (bge-m3)"]
+      SB["sandbox (optional)"]
+    end
+    PROM["monitoring<br/>Prometheus :9090"]
+    subgraph core["tossi-core"]
+      CP["AMF SMF NRF AUSF UDM UDR<br/>NSSF PCF NEF LMF NWDAF MCX"]
+      UPF["UPF (BESS or eUPF)"]
+      DB["MongoDB, Kafka"]
+    end
+    subgraph ran["RAN stacks (Helm)"]
+      GNB["gNB / CU / DU<br/>remote control :8001"]
+      UE["UEs, ISAC node, LEO tracker"]
+    end
+  end
+
+  NMS -->|deploy core| DA -->|Ansible + Helm| core
+  NMS -->|/api/ran/deploy*| RDA -->|helm| ran
+  NMS -->|/api/ran/*| LIVE -->|WebSocket metrics| GNB
+  NMS -->|/api/ran/agents*| LA -->|typed tools| GNB
+  CP -->|/nfconfig :5001| NMS
+  NMS -->|agents API| MA
+  MA --> SA
+  MA --> IA
+  SA --> TG
+  IA --> TG
+  TG -->|acts| core
+  MA --> REG
+  SA --> PROM
+  SA --> TEI
+  PROM -->|scrapes prometheus-exporter ports| core
+  MA -->|facts, agent cards| LA
+  GNB -->|N2 SCTP 38412| CP
+  GNB -->|N3 GTP-U| UPF
+  GNB --- UE
+```
+
+### How a dashboard request flows
+
+The browser only talks to the NMS. Every `/api/ran/X` call is checked against the NMS session cookie (`user_token`) and
+then routed, with the target's token added on the way:
+
+| Path | Goes to | Configured by |
+|---|---|---|
+| `/api/ran/deploy*` | RAN deploy agent (:8096) | `TOSSI_RAN_DEPLOY_URL`, `TOSSI_RAN_DEPLOY_TOKEN` |
+| `/api/ran/agents*` | RAN layer agents (:8100) | `TOSSI_RAN_AGENTS_URL`, `TOSSI_RAN_AGENTS_TOKEN` |
+| everything else under `/api/ran` | RAN live backend (:8102), which reads each gNB's remote-control WebSocket | `TOSSI_RAN_URL`, `TOSSI_RAN_LIVE_TOKEN` |
+| core deploy, servers, links, TossiKB | TossiCore deploy agent (:8095, `/api/deploy/...`) | platform install |
+| agents, incidents, changes, intent, models | TossiAN master (status API, NodePort 30890) | platform install |
+
+The deployed NMS routes the RAN paths in `backend/backend/webui_service/ran_proxy.go`. In development,
+`npm run dev:live` runs a gate on 127.0.0.1:4011 that does the same. All tokens live in `/etc/tossi/secrets.env`
+(root only); the NMS gets them through the Secret `nms-env`, the agents through `tossi-an-tokens`.
+
+### What the install runs
+
+`./tossi install` runs `sudo tossi-core platform`: the deploy agent's platform steps
+(`deploy_agent/defaults/platform.yaml`), in order:
+
+`target → kubernetes → images → nms → monitoring → learning → agents → ran-agent → ran-services → nms-address`
+
+Each step is skipped when its fingerprint (in `/var/lib/tossi/deploy/platform/`) still matches, so rerunning is safe.
+Logs go to `/var/lib/tossi/deploy/platform/logs/`. TossiCore is not part of this: it is deployed afterwards from the
+NMS Deploy page, on this server or any connected one.
+
+### Namespaces and ports
+
+| Namespace / unit | What | Ports |
+|---|---|---|
+| `tossi-nms` | NMS, its MongoDB, `ran-live`, `ran-agents` | 5000 (UI + API), 5001 (`/nfconfig` for the NFs), 8102, 8100 |
+| `tossi-an` | TossiAN agents, tool gateway, A2A-T spine, TEI, sandbox | 30890 (master status, NodePort), 8000 (each agent's A2A), 8181, 5000/5001 (registry/orchestration, in-cluster) |
+| `monitoring` | Prometheus | 9090 |
+| `tossi-core` | TossiCore NFs, UPF, MongoDB, Kafka | 38412/SCTP (AMF N2), 8805 (PFCP), 2152 (GTP-U) |
+| `tossi-deploy.service` | TossiCore deploy agent (`/opt/tossi/deploy-agent`) | 8095 |
+| `tossi-ran-deploy.service` | RAN deploy agent (`/opt/tossi/ran-agent`, state `/var/lib/tossi/ran-agent`) | `<node IP>:8096`, token required |
+
+---
+
+## TossiCore: the core side
+
+### Network functions
+
+All in the `tossi-core` namespace, from the SD-Core 5.0.0 chart (`oci://ghcr.io/omec-project/sd-core`) with TOSSI's
+images and patches (`deps/5gc/roles/core/files/`).
+
+| NF | What it does here | TOSSI additions |
+|---|---|---|
+| AMF | N2 to the gNBs (SCTP 38412), registration, mobility | LCS for the LMF: Namf_Location, LPP over NAS, NRPPa over NGAP; SMS over NAS |
+| SMF | PDU sessions, PFCP to the UPF | usage reporting rules (URR) to the eUPF; event exposure for the NWDAF |
+| NRF | NF discovery | keeps an LMF's `lmfInfo` and default notification subscriptions |
+| AUSF, UDM, UDR | authentication and subscriber data | TossiCore log format |
+| NSSF | slice selection | |
+| PCF | policy | mission-critical QoS: an app session naming an MCPTT ID gets voice 5QI 65, video 67, signalling 69, ARP 1 |
+| NEF | network exposure ([deps/nef](deps/nef)) | certificate issued from the live core CA; optional |
+| LMF | UE positioning for the AMF: Cell ID and NR E-CID | stable NF instance ID (from the machine ID), site cells in `core.lmf.cells`, E-CID quantities `cell-ID`, `rSRP` |
+| NWDAF | analytics: NF_LOAD, SLICE_LOAD_LEVEL, NSI_LOAD_LEVEL, UEs per slice | patched into the chart (chart checksum is checked) |
+| MCX | MCPTT, MCData, MCVideo + IdMS ([deps/mcx](deps/mcx)) | SIP domain from the PLMN's IMS domain; CA and users kept in `/var/lib/tossi/mcx`; takes over a hand-run MCX once |
+| UPF | user plane | BESS (default) or eUPF; see below |
+| MongoDB, Kafka | the core's database and message bus | Bitnami legacy images |
+
+Every image is pinned in [release.yaml](release.yaml); the core values, NEF, eUPF and MCX all read their image from it.
+An image is taken from the container runtime if that exact tag is already there, else pulled, else taken from a
+`bundle/*.tar` (offline).
+
+### User planes
+
+| Mode | Datapath | Needs |
+|---|---|---|
+| BESS `af_packet` (default) | UPF pod with two macvlans, `access` (N3) and `core` (N6) | any server; uses the default-route NIC |
+| BESS `af_xdp` | XDP sockets | kernel ≥ 5.4; native XDP driver to beat af_packet |
+| BESS `dpdk` | DPDK poll-mode | a spare NIC with a DPDK driver, 4 GB hugepages, SSE4.2 |
+| BESS `cndp` | CNDP | kernel ≥ 5.4, 2 GB hugepages |
+| eUPF | eBPF/XDP on the pod interface | bpf filesystem; adds UE-pool route (table 200), NAT, MSS clamp 1360, URR |
+
+One BESS image carries every mode. The deploy agent probes the host (`upf_modes.py`) and gives a verdict per mode
+before anything changes. It never takes the server's own default-route NIC for DPDK, never edits the kernel command
+line and never reboots: those are the operator's, and it says so. The fast modes pick two spare NICs after a
+confirmation; a PF that already has VFs is never re-carved.
+
+The UPF's host network (interfaces, gateways, UE-pool route, NAT, forwarding, static neighbours, a boot unit to put
+it back) is planned by `netplan.py` from what the host is, shown to the operator, then applied and undone on destroy.
+
+### How a core is deployed
+
+The TossiCore deploy agent deploys from a **blueprint**: `defaults/tossi-core.yaml`, overridden only by the keys a
+site file or the NMS Deploy form sets. One blueprint gives one fingerprint, so the same blueprint always deploys the
+same core, a second deploy changes nothing, and a run that stopped halfway resumes where it stopped.
+
+| Step | What | Undone on destroy |
+|---|---|---|
+| target | the release's inventory for the server (address, SSH user, interfaces) | no |
+| kubernetes | kubeadm, Calico, Multus (skipped if a Ready cluster with Multus exists) | no |
+| images | the release's images, stamped with the `release.yaml` checksum | no |
+| upf-network | the UPF's host network (built-in planner) | yes |
+| carry | subscribers from an earlier NMS moved into this one (once) | no |
+| core | the network functions; healthy only when **every container of every pod** is Ready (up to 15 min) | yes |
+| nms-address | the NMS's fixed address, kept at boot | yes |
+| nms | waits for the NMS to answer | no |
+| network-config | PLMN, slice, device group, gNB/UPF inventory and subscribers written through the NMS API | yes |
+| nef, mcx | the extras; optional, so a failure does not roll the core back | yes |
+
+Each step has a `check` (skip if done), `apply`, `health` (waited for) and, if owned, `undo`. Destroy runs the undos in
+reverse and never touches the cluster, the NMS or the agents.
+
+**Questions.** The CLI wizard and the NMS Deploy form render the same schema (`questions.py`). Only three are asked up
+front: PLMN, subscribers, UPF mode. The rest sit behind "advanced settings", and every question has a recommended
+answer, so accepting them all deploys a working core.
+
+**Defaults:**
+
+| Setting | Default |
+|---|---|
+| PLMN | 001-01 |
+| Slice | `tossi-slice`, SST 1, SD 010203 |
+| DNN | `internet` |
+| UE pool | 172.250.0.0/16, DNS 8.8.8.8 / 1.1.1.1, MTU 1400 |
+| QoS | 200 Mbps up, 1000 Mbps down, 5QI 9, ARP 6 |
+| TAC | 1 |
+| Extras | NEF, MCX and LMF on; CU/DU agents off unless chosen |
+| Preflight | 4 CPUs, 8 GB RAM, 40 GB disk |
+
+**Subscribers** (`subscribers.py`): enter your own SIMs, pick a public test SIM preset (TossiCore or OAI test SIM),
+import the SIM vendor's CSV, or skip. Up to 5000. Keys are typed without echo and never printed or logged. Writing
+goes through the NMS API the same way its own pages do: read first, write only what differs, never overwrite an
+existing subscriber.
+
+**The NMS is the core's configuration server.** The NFs read their configuration from it (`/nfconfig` on 5001), and
+subscribers live in its database. One NMS serves every core.
+
+**Self-update.** The release folder's `bundle/tossi-deploy-agent.tar.gz` is the deploy agent of that release. When it
+differs from the running one, the new code must import in a separate process first, then it replaces the old one
+(kept as `deploy_agent.prev`). Nothing swaps while a deploy runs.
+
+### More than one server
+
+- **Servers.** Every server the deploy agent reaches over SSH is listed on the NMS Servers page. Its Kubernetes
+  (kubeadm, RKE2 or K3s) becomes a context in the RAN deploy agent's kubeconfig (`ran_contexts.py`), so the TossiRAN
+  Deploy tab can put a RAN on any of them while the RAN deploy agent runs once, with the platform.
+- **Core ↔ RAN link** (`ranlink.py`). It finds every deployed TossiCore and every RAN stack, says for each pair whether
+  they work together, and offers to connect them, naming every change and the server it is made on. The RAN takes the
+  core's values (AMF address, PLMN, TAC, SST/SD), never the other way round. It also adds the UPF's route back to the
+  gNB's server and the SIMs simulated UEs need. Success is checked by the AMF holding an N2 association from the RAN's
+  server.
+
+### Verify and test
+
+- `verify-core.yml` (`make tossi-verify`): node Ready; every `tossi-core` pod Ready; UPF ↔ SMF PFCP association
+  (recycles `upf-0` on the pfcp-agent "datapath down" startup race); no restarting pods; AMF N2 exposed on the node
+  address; NMS provisioning API answers; NEF registered with the NRF.
+- `./tossi test`: the gnbsim end-to-end test (5 simulated UEs register, set up a session and ping).
+
+---
+
+## The agentic side
+
+There are three families of agents. All of them change nothing on their own unless the operator lets them.
+
+| Family | Watches | Runs in | Driven by |
+|---|---|---|---|
+| **TossiAN** | TossiCore, the cluster and the CU/DU | `tossi-an` namespace | measured facts; an LLM for open diagnoses |
+| **RAN layer agents** | each gNB's PHY, MAC, RLC, PDCP, RRC, slices, RU | `ran-agents` in `tossi-nms` | cheap detectors wake an LLM loop over typed tools |
+| **Deploy agent chat** | the RAN stacks and their deploy jobs | RAN deploy agent | the operator's questions |
+
+### TossiAN components
+
+| Component | Role |
+|---|---|
+| `master-agent` | the judge (`MASTER_MODE=judge`, every 30 s): collects facts from every agent, opens and closes incidents, decides what may act, keeps leases and act tokens. Its **fleet supervisor** starts the core/RAN agent templates for each stack it watches, on whichever server. Serves the status API the NMS reads (NodePort 30890) and the A2A endpoint. Reads the RAN layer agents' state as facts and puts their cards in the registry. |
+| `infra-agent` | **the executor**: the one agent allowed to change things (`TOSSIAN_EXECUTORS=infra-agent`). Privileged with host PID, so it can `nsenter` for `crictl` / `systemctl`. Reads nodes, pods, logs and events cluster-wide; can delete pods. Runs the LAN scan for new servers. |
+| `tossicore-cp-agent` | watches the control-plane NFs (readiness, registrations, KPIs) |
+| `tossicore-upf-agent` | watches the user plane (PFCP association, data path, routes host vs UPF pod) |
+| `cu-agent`, `du-agent` | watch the OCUDU CU and DU (`ocudu` namespace): their pods, ConfigMaps and remote commands (`log` on the CU; `log`, `tx_gain`, `rx_gain` on the DU); the AMF's readiness from the cp-agent as a dependency |
+| `toolgateway` | every tool call from every agent goes through it (`TOSSIAN_TOOLGATEWAY_MANDATORY=1`), checked against the agent and operator tokens, and audited to `gateway-audit.jsonl` |
+| `registry-center`, `orchestration-center` | the A2A-T spine: agent cards and discovery, and multi-agent orchestration (with its own LLM chat settings) |
+| `tei-embed` | the embedding model (bge-m3 on CPU) the agents' learning memory uses |
+| `tossi-an-sandbox` | optional: runs small stdlib-only programs an investigation asks for, over evidence it already read. No network (not even DNS), no cluster token, non-root, read-only root, 64 MB in-memory `/tmp` |
+| Prometheus (`monitoring`) | scrapes every endpoint whose port is named `prometheus-exporter` (every NF and the UPF); the agents' KPIs read it; 7 days / 4 GB retention |
+
+The core, UPF, CU and DU agents ship as Deployments at **0 replicas**: templates. The fleet supervisor scales them when
+the operator watches a stack on a server, or when the deploy agent deploys one. An install keeps whatever the fleet is
+running (its replica counts and per-site ConfigMaps).
+
+All agents share a state folder on the control-plane node (`/var/lib/tossi-an`): memory, vectors, audit logs, the
+downloaded embedding model.
+
+### How an incident is handled
+
+```mermaid
+flowchart LR
+  F["facts<br/>NF ready, KPIs,<br/>PFCP, N2, pods"] --> M["master: judge"]
+  M -->|"incident opened"| D["diagnose<br/>measured causes first,<br/>learned fixes, then the LLM"]
+  D -->|"confidence ≥ threshold"| P["proposed fix"]
+  P -->|"freeze off, not protected,<br/>within blast window"| X["infra-agent executes<br/>via toolgateway"]
+  P -->|"needs an admin"| C["Changes: request<br/>for the operator"]
+  X --> V["verify against facts"]
+  V -->|"cleared"| L["learned fix stored<br/>(embedded, recalled next time)"]
+  V -->|"not cleared"| D
+```
+
+1. **Detect.** Each agent self-monitors (every 20–60 s) and reports facts such as `nf-ready:amf` or a KPI.
+2. **Judge.** The master opens an incident when facts fail. If the same problem comes back within a day of closing, it
+   reopens the same incident; from the fifth time the incident is tagged as recurring: whatever closes it is not
+   removing the cause.
+3. **Diagnose.** Measured causes and learned fixes first. The LLM is used only for open diagnoses, and only through
+   typed tools (`TOSSIAN_LLM_TYPED_ONLY=on`). Without a model configured, the agents still work on measured causes and
+   learned fixes. Tool results from an older agent build are not treated as evidence.
+4. **Act.** Only the executor acts, and only if all of these hold:
+   - actions are not frozen (`TossiAN.freeze: "off"`; `on` = watch and diagnose only);
+   - the diagnosis confidence is at least 0.7 (0.8 for infra and the RAN agents);
+   - the target is not protected (MongoDB, NRF, etcd, the registry and orchestration center);
+   - it stays inside the blast window (600 s) and the state-change limit.
+   
+   A repair that needs an admin first (provisioning a SIM, for example) becomes a request on the Changes page instead.
+5. **Verify.** A fix counts only when it changed something and the facts clear. An incident that clears by itself ends
+   "Cleared, no fix", never with a fix that did not happen.
+6. **Learn.** Every incident and fix is embedded (`AGENT_SEMANTIC_MEMORY=on`) into `vectors.db` and recalled for the
+   next similar incident: the NMS shows these as Learned fixes.
+
+**Never a gap during an update.** An agent update runs the new copy next to the old one (`maxSurge 1,
+maxUnavailable 0`). The old one keeps acting until the new one has perceived once, then finishes its repairs and
+hands over (stop grace 150 s). The master is `Recreate`: there is only ever one, because its leases and act tokens are
+one file.
+
+### Intent and change requests
+
+- **Intent** (NMS › Intent): the operator writes what they want in plain words ("give slice X more downlink"). The
+  master reads it (`understand.py`) into a change request, answering with the facts it cites (`Sources: [kpi:x,
+  nf-ready:amf]`).
+- **Change request**: one sentence, then exactly the parameter changes (`ocudu-cu: cu_cp.amf.addrs: A → B`), what
+  stays as it is, "change nothing else", and the operator's own words. It carries its impact ("Active sessions drop for
+  about 1 min 30 s" or "No interruption expected"), how it is checked, and how it is undone.
+- **Run**: once confirmed, the executor applies it step by step (facts checked before, applied, checked after), rolls
+  back on failure, and the NMS shows each step live and keeps the run log.
+
+### Models, memory and knowledge
+
+| What | Where it is set | Notes |
+|---|---|---|
+| LLM | NMS › AI model (Secret `tossi-an-models`), install default `TossiAN.llm` | any OpenAI-compatible server; tested before it is saved; saving restarts the agents. Empty = no model. |
+| Model slots | `TossiAN.model_slots` (default 2) | concurrent calls per model server. Measured: 2 diagnosis-sized calls run as fast as one; 3–4 slow each down and diagnoses time out |
+| Learning memory | `skillhub.db` (SQLite), `vectors.db`, `audit.jsonl` in `/var/lib/tossi-an` | embeddings from TEI; the bge-m3 model (~2 GB) downloads once on the first install, and TEI needs ~12 GB RAM |
+| TossiKB | install question (`off` / `local` / `online`), then NMS › Knowledge base | packs: `base` (always), `core` (3GPP 23/24/29/33, SBI/PFCP/NAS/GTP-U/NGAP, core source code and quirks), `ran` (3GPP 36/38, O-RAN, FAPI, RAN source code and quirks). Local mode downloads the packs and runs TossiKB on this server. A wrong address or key keeps it off. |
+
+Settings for TossiAN at install are under `TossiAN:` in [vars/main.yml](vars/main.yml): namespace, `freeze`,
+`sandbox`, `llm`, the core's namespace and database, and the CU/DU names the RAN agents watch.
+
+### RAN layer agents
+
+PHY, MAC, RLC, PDCP, RRC, slice, RU, healer and supervisor agents. Each is an LLM loop over typed tools, woken by cheap
+detectors. They belong to the dashboard (`nms185/ran-agents`) and appear under the DU / CU / supervisor in the Agents
+page's RAN column.
+
+- **Authority:** every tool has a ceiling from L0 (observe) to L3 (act with approval). Agents start at L1 (recommend);
+  the operator raises them to L2; a rollback demotes back to L1.
+- **Safety:** every call goes through a fail-closed gateway into a hash-chained ledger. An assurance check compares KPIs
+  before and after a change and rolls it back if worse. The kill switch drops every grant to L0 and resets the
+  link-adaptation policies. A master lease keeps one instance acting.
+- **Data classes:** ETSI ENI 059 classes 1–4; MCP clients get up to class 2, agents up to 4.
+- **MCP:** the same tools at `/mcp` (streamable HTTP), for outside clients.
+- **Tools:**
+  - observe: cells, UEs, layer telemetry, KPIs, alarms, slices, processes, servers, RU state, gNB config, knowledge
+    search;
+  - explain: UE, action, logs;
+  - simulate: `what_if` (answers "unavailable" until the digital twin exists);
+  - configure: bar/unbar and lock/unlock cells, slice ratio, SSB power, UE handover, mobility reports, process restart,
+    UE scheduling, UE release, gNB config, RU gain and timing, link-adaptation policy, raw command.
+- **Kubernetes:** they find gNB/DU pods by label, read the ConfigMap volume with "config" in its name, and talk to the
+  gNB's remote control (127.0.0.1:8001 on host-network pods, else the pod IP). A config change patches the ConfigMap,
+  then restarts the pod.
+- **LLM:** connections are added on Agents › RAN agents; there is no built-in provider.
+
+### RAN deploy agent chat
+
+An LLM chat on the RAN deploy agent. It can read the environment, list and check stacks, read and save settings, pick
+a core profile, run actions, follow jobs, read pods and logs, describe resources, diagnose and restart NFs. It changes
+nothing without the operator's approval.
+
+---
+
+## The dashboard
+
+Sidebar (`frontend/components/tossi/Sidebar.tsx`). Labelled sections fold; the Find box in the top bar searches every
+page and opens a SIM by IMSI. A server picker in the top bar scopes the pages to one server.
+
+| Section | Pages |
+|---|---|
+| Start | Overview, Alarms, Deploy, AI model, Knowledge base |
+| TOSSI Core | Subscribers, gNB inventory, Core KPIs |
+| TOSSI RAN | KPIs, Alarms & events, Logs, UE simulator · Scenario builder, Scenes · ISAC, AI studio |
+| TOSSI Agents | Agents, Incidents, Changes, Intent |
+| ML Training | Training runs, Datasets, Evaluations |
+| System | Servers, Users (admin only) |
+
+The page rules everywhere: data is read live from the deploy agents, the NMS backend, TOSSI Agents and the RAN
+backend, never made up. Health counts only when measured: a silent agent reads "Not measured", never "Healthy". Times
+are 24-hour in the operator's chosen zone. Exports never contain keys.
+
+### Start
+
+- **Overview:** is the network OK, where along the service path it breaks, and what waits for the operator. Leads with
+  the service: active alarms, UEs, traffic, gNBs on N2, core functions. A "Build your network" row offers TossiCore,
+  TossiRAN and the agents' setup at any time.
+- **Alarms:** every fault from every source in one list, worst first: what, where, since when, who is on it, and a
+  link to the page that acts on it. Exports to CSV. A source that does not answer reads "not connected", not as an
+  outage.
+- **Deploy:** tabs **TossiCore** and **TossiRAN**.
+  - TossiCore: the deploy form (PLMN, subscribers, UPF mode, then advanced settings), checked before it is sent (a UE
+    pool must be a valid private IPv4 network, outside reserved ranges). The UPF mode list says what each datapath is
+    and what it needs from the server. The deploy agent's log shows as a terminal, each step named.
+  - TossiRAN: see [Deploying a RAN stack](#deploying-a-ran-stack).
+- **AI model:** the model server the agents use, tested before saving; how busy it is (calls in flight, investigations
+  holding model time, how many wait); fine-tuned versions made here.
+- **Knowledge base:** TossiKB off, local or online; in local mode pick the packs (core and RAN preselected for what the
+  server runs), and the deploy agent downloads them and starts TossiKB.
+
+### TOSSI Core
+
+- **Subscribers:** the SIMs the core serves, with device groups and slices. The list never holds a key: Ki and OPc are
+  read one SIM at a time on request. Shows where each SIM is attached on TOSSI RAN now (`PCI 1 · RNTI 0x4603`). CSV
+  export of identities and groups only.
+- **gNB inventory:** the gNBs connected over N2 now, and the tracking areas the core serves.
+- **Core KPIs:** the core agents' live readings for the control plane and user plane.
+
+### TOSSI Agents
+
+- **Agents:** one column per family. Each agent's checks, failing ones first; a number keeps its unit; a silent
+  agent's checks are shown as its last report. The RAN column is an org chart: DU, CU and RU agents with their layer
+  agents under them. **RAN agents** (`?view=ran`) manages the RAN layer agents: authority levels, grants, kill switch,
+  LLM connections.
+- **Incidents:** every incident's steps as the agents recorded them, how long it took and how it ended (fixed, cleared
+  without a fix, still open), the recurring tag, and a summary of what is open and what was resolved in 24 h.
+- **Changes:** change requests with their exact parameter changes, impact, plan, check and undo, and the executor's
+  run log; requests that need an admin; **Learned fixes** and **History** (the journal).
+- **Intent:** write an intent, see how the agents read it, confirm, and follow the run step by step. An intent in
+  progress survives leaving the page.
+
+### System
+
+- **Servers:** every server TOSSI reaches: what it is, how and since when, its stacks, the agents on it and its first
+  problem. Tick which stacks the agents watch (stacks the deploy agent installed are always watched). A LAN scan,
+  run by the infra agent, finds new servers.
+- **Users:** accounts and roles. Admins can deploy, add servers and manage accounts; an admin account is never deleted
+  here. The first person to open a new NMS creates the admin account.
+
+### ML Training
+
+Training runs, Datasets, Evaluations: the models fine-tuned for the agents (shared with the AI model page).
+
+---
+
+## TOSSI RAN
+
+### Dashboard pages
+
+- **KPIs:** tabs Overview, KPIs, Cells, UEs. Each tab is its own route, so links like `/ran/cells?pci=1` work.
+- **Alarms & events:** one-shot RAN events (process and UE starts, error lines).
+- **Logs:** live layer telemetry and log files; every run's files are kept.
+- **UE simulator:** set a UE count and add UEs; a Config tab with the SIMs (IMSI, K, OPc), PDU session, radio and image;
+  Ping and Speed (iperf3) tests from the UE's tunnel; a handover button; one console pane per gNB.
+- **ISAC:** Live stack (range-Doppler map), Simulation, RT simulation.
+- **AI studio** (`components/tossi/ai`), the AI-RAN model lifecycle collect → train → shadow → closed loop:
+  - **Datalake:** every dataset the RAN runs left behind. The RAN live backend copies each RAN pod's files every minute
+    into `TOSSI_RAN_RUNS_DIR` (`/var/lib/tossi/ran-runs`); AI studio lists the DU's ML datasets (`bsr_ml_dataset_*`,
+    `csi_ml_dataset_*`, `ul_mcs_dataset_*`), ISAC recordings and the simulation's files, with preview, download, keep
+    (never pruned) and delete. API: `/api/ran/ai/...` (`frontend/live/ran-ai.mjs`).
+  - **ML model training:** pick datasets and train. The RAN deploy agent runs a Kubernetes Job of the `tossi-ran-ml`
+    image (OCUDU's `ml/training`, tossi-ran-helm `images/tossi-ran-ml`) on the selected cluster, a GPU node for the CSI
+    GRU when there is one; datasets are copied in and the model out. Models (with the trainer's held-out metrics),
+    uploads, benchmarks against baselines, and **Use on stack** (shadow or closed loop: the model reaches the DU as a
+    ConfigMap). The **ML agent** beside it does the same on request, each change after an admin's approval. API:
+    `/api/ran/deploy/ml/...`, chat `/api/ran/deploy/agent/ml`.
+  - **Simulation:** an AI-RAN stack over a scene's Sionna channel: export the scene's channel (paths, KPIs), run the
+    stack's CU + DU + UEs over the gNB → UE link (the sionna DU image, `LIVE_CHANNEL`), record the DU's per-UE metrics
+    beside the link's numbers. Scenes are drawn on Scenario builder. Runs on the ISAC simulation service
+    (`isac-sim`, `/api/ran/isac-sim/api/ai/...`).
+  - The stacks: `ai-ran-bsr`, `ai-ran-csi`, `ai-ran-mcs` (Deploy › TossiRAN, AI-RAN row), settings `ML_MODE`,
+    `MODEL`, `SIM_UE`.
+- Scenario builder and Scenes are the ported Sionna twin; the ISAC simulation tabs are placeholders for now.
+
+### Deploying a RAN stack
+
+- **Deploy › TossiRAN › RAN stacks:** a flowchart picker over RADIO, SPLIT, OPTION, NTN, L1, TOSSI L1 and AI-RAN.
+  **ISAC** has its own tab.
+- A picked stack has the buttons **Check, pull & deploy**, **Check**, **Pull images**, **Deploy**, **Stop**, and the tabs
+  **Readiness**, **Configs**, **Job log**, **Components**, **History** (ISAC adds **Visualizer**).
+- **Configs › Edit** opens a drawer editor on the stack's values or config file. Saves are YAML-checked, the old version
+  is backed up, and the change applies at the next deploy.
+- The target cluster (any connected server's kubeconfig context) is picked here.
+
+### Stacks
+
+Every RAN process runs from an image through Helm charts (`tossi-ran`, `tossi-ran-cu`, `tossi-ran-du`,
+`tossi-ran-rfsim-testbed`, `oai-nrue-rfsim`, `srsue-zmq`, `leo-tracker`, `isac-node`, `tossi-ran-ru-emulator`). The
+deploy agent discovers the core, AMF, node and bind address on each cluster; any of them can be overridden per stack.
+
+| Group | Stacks |
+|---|---|
+| Simulation | rfsim gNB, rfsim CU/DU over F1, rfsim Xn handover, NTN GEO, NTN LEO, NTN intra- and inter-gNB handover, NTN positioning (NRPPa/PRS to the LMF) |
+| UE simulator | simulated OAI UEs on a running rfsim gNB |
+| Radio & RAN | split 8 with USRP B210 / X310 / N310 (gNB or CU+DU); split 7.2x with an O-RU over DPDK and PTP (gNB, CU+DU, ACC100 FEC, GPU fronthaul, socket and SR-IOV examples) |
+| ISAC | LiteON gNB + ISAC node on a USRP X410 with live range-Doppler; replay from a recording |
+
+The image is picked from `radio.mode` × `image.variant` (rfsim, sionna, SDR, commercial, ACC100, GPU PRACH, GPU inline).
+Images need an x86-64-v4 (AVX-512) CPU.
+
+Core profiles: `oai-cn5g`, `sd-core`, `open5gs` (and TossiCore through the core ↔ RAN link). Inter-gNB handover needs
+NGAP Path Switch (SD-Core or Open5GS).
+
+### gNB features the dashboard relies on
+
+- remote-control endpoints and JSON metrics per layer (DU low, RLC, PDCP, RRC, NGAP, RU);
+- an in-DU link-adaptation policy hook (`agent_policy_set`), reported back in the scheduler metrics;
+- NTN configs with E-CID and TOSSI core overlays.
+
+---
+
+## Known gaps
+
+- The FAPI split (L1 + xFAPI + L2) has no image yet.
+- Every `ntn-*` stack ran on 26.10 (2026-11-15); `ntn-ho-inter` needs a core with NGAP Path Switch. Most split 8, ACC100, GPU and live ISAC stacks are untested.
+- The RAN deploy agent service sets no `TOSSI_OCUDU_RAN`, so stacks that read OCUDU configs (rfsim-ho, every ntn-*)
+  fail their check until it points at an OCUDU-RAN tree.
+- `what_if` waits on the digital twin.
+- A core on another server than the NMS (`nms.remote_cores`) is not supported yet.
+- The BESS UPF build with NWDAF event exposure (`upf-pfcp …-nwdaf2`) is ready but not pinned until tested.
+- A new `kubeadm init` drops the relaxed kubelet eviction and image-GC thresholds; they are not in the installer's
+  `KubeletConfiguration` yet.
