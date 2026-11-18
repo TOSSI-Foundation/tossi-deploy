@@ -413,7 +413,9 @@ omec-control-plane:
               enabled: true
               # OCUDU answers an E-CID measurement with sS-RSRP; asked for rSRP it declines the whole request
               quantities: {{ core.lmf.ecid_quantities | default(['cell-ID', 'sS-RSRP']) | to_json }}
-            uplink: {enabled: false}    # UL-TDOA: needs three or more time-synchronised TRPs at surveyed positions
+            # UL-TDOA: needs three or more time-synchronised TRPs at surveyed positions. trpRefreshSeconds: the LMF asks
+            # a gNB for its TRPs again after this long (unset, one unanswered request is kept for good)
+            uplink: {enabled: false, trpRefreshSeconds: 60}
 {% if core.lmf.ntn | default({}) %}
             # NR Multi-RTT over a satellite: a connected gNB has an NTN cell; the deploy agent writes its ephemeris
             # (ConfigMap lmf-ntn) again at every new epoch
