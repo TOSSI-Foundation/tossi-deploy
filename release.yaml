@@ -17,8 +17,8 @@ release:
   # bundle/tossi-deploy-agent.tar.gz only when its checksum is this one, else downloads url ({version} filled in) and
   # checks it the same way (tools/deploy_agent_source.py); deploy/bundle.sh writes version and sha256 when it makes it
   deploy_agent:
-    version: "1.0-20261118-0226"   # + Kubernetes only on a server (the RAN Server card's Install Kubernetes), never beside an RKE2/K3s; passwordless-sudo reason (RAN team); ./tossi install: one line per step
-    sha256: b67816b717204f5f389c59c0fd181d97f24ae5d1a2058579ff860aa7dc380d7d
+    version: "1.0-20261118-0343"   # + Kubernetes only on a server (the RAN Server card's Install Kubernetes), never beside an RKE2/K3s; passwordless-sudo reason (RAN team); ./tossi install: one line per step
+    sha256: 22b412cc636ec244908cf5e5a8de5af02de7703c506cdde492aebd8cb1f02e59
     url: ""   # empty until TossiAN is on GitHub: https://github.com/<org>/TossiAN/releases/download/{version}/tossi-deploy-agent.tar.gz
   # TOSSI RAN, AI studio: the image the RAN deploy agent trains AI-RAN models with (OCUDU's ml/ trainers, tossi-ran-helm
   # images/tossi-ran-ml). Not in images: no install pre-pulls its 1.3 GB, the agent pulls it onto the training node itself.
@@ -68,13 +68,13 @@ release:
     # (before: r23 1.8.5-20261113-r23, r22 1.8.5-20261106-r22)
     # r25 (11-13): r24 + the RAN proxy's layer-agents route (/api/ran/agents* -> TOSSI_RAN_AGENTS_URL, its token) and the
     # live backend's token (TOSSI_RAN_LIVE_TOKEN): bundle/nms-1.8.5-20261113-r25.tar (before: r24)
-    webui: docker.io/adityagairola23/nms:0.1.24   # RAN team's 0.1.20 + TOSSI theme; TossiRAN Server: every server a tile, a deploy installs Kubernetes first where there is none (deploy proxy passes /kubernetes) (was 0.1.23)
+    webui: docker.io/adityagairola23/nms:0.1.25   # RAN team's 0.1.20 + TOSSI theme; TossiRAN Server: every server a tile, a deploy installs Kubernetes first where there is none, its progress and errors under the deploy buttons (was 0.1.24)
     # the TOSSI RAN services beside the platform (deps/ran ran-services): the RAN pages' live data (frontend/live) and the
     # RAN layer agents (ran-agents), reaching each gNB through its cluster's API: bundle/ran-services-11130634.tar
     ran_services: docker.io/adityagairola23/ran-services:0.1.6-11180116   # from the same merge as NMS 0.1.21 (RAN team's 0.1.4-ai data lake and logs) (was 0.1.5-11170616)
     tossikb: docker.io/adityagairola23/tossikb:0.1.0-11140504   # TossiKB server (the team's telco-kb REST API, code inside); its knowledge comes as packs (deploy_agent/kb_local.py)
     # TossiAN: the agents that watch, diagnose and repair TossiCore, and their A2A-T registry and orchestration
-    TossiAN_agents: docker.io/adityagairola23/tossi-an-agents:1.0-20261118-0226   # + PTP step fix; a server whose Kubernetes was removed leaves TossiRAN's servers (Install Kubernetes shows); a kubectl alone is no stopped cluster; build tools are no stack (was 1.0-20261115-0244)
+    TossiAN_agents: docker.io/adityagairola23/tossi-an-agents:1.0-20261118-0343   # + PTP step fix; a server whose Kubernetes was removed leaves TossiRAN's servers (Install Kubernetes shows); a kubectl alone is no stopped cluster; build tools are no stack (was 1.0-20261115-0244)
     registry_center: docker.io/adityagairola23/registry-center:0.1
     orchestration_center: docker.io/adityagairola23/orchestration-center:0.7
     # the agents' learning memory: the embedding server (bge-m3 on CPU)

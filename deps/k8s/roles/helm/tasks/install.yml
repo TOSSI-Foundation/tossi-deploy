@@ -45,6 +45,10 @@
     validate_certs: true
     dest: "{{ script_dir }}/get-helm.sh"
     mode: "a+x"
+  register: helm_script
+  retries: 5
+  delay: 5
+  until: helm_script is succeeded
   when: inventory_hostname in groups['master_nodes'] and (helm_install_needed | default(false))
 
 - name: install helm on masters

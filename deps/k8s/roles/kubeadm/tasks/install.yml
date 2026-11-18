@@ -114,14 +114,24 @@
     daemon_reload: true
   become: true
 
+# downloaded to a file first, with retries (live 2026-11-18: one "Empty reply from server" stopped the install and left
+# a 0-byte key that `creates:` then took for done): an empty key is fetched again, a key is written only when it is one
 - name: Kubernetes apt key
   shell: |
     set -o pipefail
+    key=/etc/apt/keyrings/kubernetes-{{ k8s.kubeadm.version }}.gpg
+    [ -s "$key" ] && { echo "in place"; exit 0; }
     mkdir -p /etc/apt/keyrings
-    curl -fsSL https://pkgs.k8s.io/core:/stable:/v{{ k8s.kubeadm.version }}/deb/Release.key | gpg --dearmor -o /etc/apt/keyrings/kubernetes-{{ k8s.kubeadm.version }}.gpg
+    tmp=$(mktemp)
+    trap 'rm -f "$tmp"' EXIT
+    curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors -o "$tmp" https://pkgs.k8s.io/core:/stable:/v{{ k8s.kubeadm.version }}/deb/Release.key
+    gpg --batch --yes --dearmor -o "$key" "$tmp"
+    [ -s "$key" ] || { rm -f "$key"; echo "the Kubernetes key downloaded empty"; exit 1; }
+    echo "fetched"
   args:
-    creates: /etc/apt/keyrings/kubernetes-{{ k8s.kubeadm.version }}.gpg
     executable: /bin/bash
+  register: k8s_key
+  changed_when: "'fetched' in k8s_key.stdout"
   become: true
 
 - name: Kubernetes apt repository
@@ -135,7 +145,11 @@
 - name: kubeadm, kubelet, kubectl, crictl
   apt:
     name: [kubelet, kubeadm, kubectl, cri-tools]
-    update_cache: "{{ k8s_repo.changed }}"
+    update_cache: "{{ k8s_repo.changed or k8s_key.changed }}"
+  register: k8s_pkgs
+  retries: 3
+  delay: 10
+  until: k8s_pkgs is succeeded
   become: true
 
 - name: Kubernetes packages held (an apt upgrade never moves the cluster)
