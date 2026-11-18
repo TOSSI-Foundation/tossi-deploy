@@ -117,46 +117,46 @@ omec-control-plane:
     enabled: false
 
   config:
-    # every NF logs in detail by default (operator 11-11: "keep detailed logs by default"). Checked first: no DEBUG
-    # line prints keys (K, OPc, KAUSF, KSEAF...), SBI bodies or database documents. A component back to info:
-    # set its debugLevel here and redeploy.
+    # every NF logs at info by default (operator 11-18): events only — an NF joined the NRF, a gNB set up N2, a UE
+    # registered, a session or policy was made. DEBUG adds every request, heartbeat and inner step: set a
+    # component's debugLevel to debug here (or lmf.config.log.level) and redeploy, for as long as you need it.
     logger:
       AMF:
-        debugLevel: debug
+        debugLevel: info
       AUSF:
-        debugLevel: debug
+        debugLevel: info
       N3IWF:
-        debugLevel: debug
+        debugLevel: info
       NAS:
-        debugLevel: debug
+        debugLevel: info
       NGAP:
-        debugLevel: debug
+        debugLevel: info
       NRF:
-        debugLevel: debug
+        debugLevel: info
       NSSF:
-        debugLevel: debug
+        debugLevel: info
       NamfCommunication:
-        debugLevel: debug
+        debugLevel: info
       NamfEventExposure:
-        debugLevel: debug
+        debugLevel: info
       NsmfPDUSession:
-        debugLevel: debug
+        debugLevel: info
       NudrDataRepository:
-        debugLevel: debug
+        debugLevel: info
       OpenApi:
-        debugLevel: debug
+        debugLevel: info
       PCF:
-        debugLevel: debug
+        debugLevel: info
       SMF:
-        debugLevel: debug
+        debugLevel: info
       UDM:
-        debugLevel: debug
+        debugLevel: info
       UDR:
-        debugLevel: debug
+        debugLevel: info
       Util:
-        debugLevel: debug
+        debugLevel: info
       WEBUI:
-        debugLevel: debug
+        debugLevel: info
 
     mongodb:
       name: tossi
@@ -421,7 +421,7 @@ omec-control-plane:
           cells: []                     # none given (core.lmf.cells): it runs and registers, and positions no UE yet
 {% endif %}
           logging:
-            level: debug                # detailed by default like every NF; no line carries an LPP/NRPPa payload
+            level: info                 # info by default like every NF; debug never carries an LPP/NRPPa payload
 {% endif %}
 
 # Override values for omec-sub-provision (subscriber) Helm Chart
