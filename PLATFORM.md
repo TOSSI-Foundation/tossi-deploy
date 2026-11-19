@@ -17,6 +17,7 @@ Contents: [Pieces](#the-pieces) · [Architecture](#architecture) · [TossiCore](
 | TossiCore | images pinned in [release.yaml](release.yaml) | 5G SA core: AMF, SMF, NRF, AUSF, UDM, UDR, NSSF, PCF, NEF, LMF, NWDAF, MCX, BESS UPF or eUPF |
 | TossiAN | `tossi-an-agents` image, [deps/TossiAN](deps/TossiAN) | the agents that watch, diagnose and repair TossiCore and the RAN, with the A2A-T registry and orchestration center |
 | RAN deploy agent | `tossi-ran-helm/agent` (copied to `ran/tossi-ran-helm`, gitignored) | deploys every RAN stack through Helm charts |
+| SMO deploy agent | `nms185/smo-agent` (copied to `smo/smo-agent`, gitignored), [deps/smo](deps/smo) | installs and watches the O-RAN SC SMO (`it/dep`, `smo-install`) on the platform's Kubernetes; plain Python, no model |
 | RAN services | `ran-services` image, [deps/ran](deps/ran) | live backend for the RAN pages + the RAN layer agents |
 | gNB | `OCUDU-RAN` (OCUDU 26.10 + TOSSI changes) | the RAN images (`tossi-ran-*`) are built from it |
 | TossiKB (optional) | `tossikb` image | the agents' knowledge base: 3GPP specs, core and RAN code, known quirks |
@@ -29,6 +30,7 @@ flowchart LR
 
   DA["TossiCore deploy agent<br/>tossi-deploy.service :8095"]
   RDA["RAN deploy agent<br/>tossi-ran-deploy.service :8096"]
+  SDA["SMO deploy agent<br/>tossi-smo-deploy.service :8097"]
 
   subgraph K8s["Kubernetes (kubeadm, Calico, Multus)"]
     subgraph nmsns["tossi-nms"]
@@ -46,6 +48,7 @@ flowchart LR
       SB["sandbox (optional)"]
     end
     PROM["monitoring<br/>Prometheus :9090"]
+    SMO["O-RAN SC SMO<br/>onap, nonrtric, smo"]
     subgraph core["tossi-core"]
       CP["AMF SMF NRF AUSF UDM UDR<br/>NSSF PCF NEF LMF NWDAF MCX"]
       UPF["UPF (BESS or eUPF)"]
@@ -59,6 +62,7 @@ flowchart LR
 
   NMS -->|deploy core| DA -->|Ansible + Helm| core
   NMS -->|/api/ran/deploy*| RDA -->|helm| ran
+  NMS -->|/api/smo*| SDA -->|helm, kubectl| SMO
   NMS -->|/api/ran/*| LIVE -->|WebSocket metrics| GNB
   NMS -->|/api/ran/agents*| LA -->|typed tools| GNB
   CP -->|/nfconfig :5001| NMS
@@ -86,6 +90,7 @@ then routed, with the target's token added on the way:
 | Path | Goes to | Configured by |
 |---|---|---|
 | `/api/ran/deploy*` | RAN deploy agent (:8096) | `TOSSI_RAN_DEPLOY_URL`, `TOSSI_RAN_DEPLOY_TOKEN` |
+| `/api/smo*` | SMO deploy agent (:8097); any signed-in user reads, only admins deploy, reinstall, keep or stop | `TOSSI_SMO_URL`, `TOSSI_SMO_TOKEN` |
 | `/api/ran/agents*` | RAN layer agents (:8100) | `TOSSI_RAN_AGENTS_URL`, `TOSSI_RAN_AGENTS_TOKEN` |
 | everything else under `/api/ran` | RAN live backend (:8102), which reads each gNB's remote-control WebSocket | `TOSSI_RAN_URL`, `TOSSI_RAN_LIVE_TOKEN` |
 | core deploy, servers, links, TossiKB | TossiCore deploy agent (:8095, `/api/deploy/...`) | platform install |
@@ -100,7 +105,7 @@ The deployed NMS routes the RAN paths in `backend/backend/webui_service/ran_prox
 `./tossi install` runs `sudo tossi-core platform`: the deploy agent's platform steps
 (`deploy_agent/defaults/platform.yaml`), in order:
 
-`target → kubernetes → images → nms → monitoring → learning → agents → ran-agent → ran-services → nms-address`
+`target → kubernetes → images → nms → monitoring → learning → agents → ran-agent → smo-agent → ran-services → nms-address`
 
 Each step is skipped when its fingerprint (in `/var/lib/tossi/deploy/platform/`) still matches, so rerunning is safe.
 Logs go to `/var/lib/tossi/deploy/platform/logs/`. TossiCore is not part of this: it is deployed afterwards from the
@@ -116,6 +121,7 @@ NMS Deploy page, on this server or any connected one.
 | `tossi-core` | TossiCore NFs, UPF, MongoDB, Kafka | 38412/SCTP (AMF N2), 8805 (PFCP), 2152 (GTP-U) |
 | `tossi-deploy.service` | TossiCore deploy agent (`/opt/tossi/deploy-agent`) | 8095 |
 | `tossi-ran-deploy.service` | RAN deploy agent (`/opt/tossi/ran-agent`, state `/var/lib/tossi/ran-agent`) | `<node IP>:8096`, token required |
+| `tossi-smo-deploy.service` | SMO deploy agent (`/opt/tossi/smo-agent`, state `/var/lib/tossi/smo-agent`) | `<node IP>:8097`, token required |
 
 ---
 
@@ -496,6 +502,22 @@ NGAP Path Switch (SD-Core or Open5GS).
 - NTN configs with E-CID and TOSSI core overlays.
 
 ---
+
+## TOSSI SMO
+
+The O-RAN SC SMO (ONAP, the Non-RT RIC and the SMO's own services) is deployed from the NMS, **TOSSI SMO › Deploy**, by the SMO
+deploy agent, as TossiCore is by the core's. `./tossi install` only installs the agent (the optional `smo-agent` step); it
+installs no SMO.
+
+- **What it installs:** `it/dep`'s `smo-install` at the commit [release.yaml](release.yaml) pins (`release.smo`: the `n-release`
+  branch, which has no tag). The operator chooses the components (the Full SMO is preselected).
+- **How it behaves:** one click installs everything. It judges the pods only after the install has ended, gives errors 10 minutes to
+  clear, then cleans up and installs once more. After that the SMO is `healthy`, `up with problems` (the operator keeps it or
+  reinstalls it) or `failing`. Once it has been healthy the agent only watches it.
+- **What it never does:** touch a namespace or a volume it did not make, adopt or remove an SMO it did not install, run
+  `uninstall-all.sh`'s `kubectl delete pv --all` on this shared cluster, or change the firewall.
+- **Needs:** about 20 CPUs and 64 GB of memory free beyond the platform, and Kubernetes 1.30 or newer (the platform installs 1.36).
+- **Copy it in for a release:** `rsync -a nms185/smo-agent/ <release>/smo/smo-agent/` (the folder is gitignored, like `ran/`).
 
 ## Known gaps
 

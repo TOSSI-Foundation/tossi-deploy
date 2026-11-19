@@ -1,0 +1,90 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
+# The TOSSI SMO deploy agent (smo/smo-agent, nms185's), on this server with the platform: the NMS's TOSSI SMO pages talk to it
+# through the NMS (/api/smo). It installs the O-RAN SC SMO (it/dep's smo-install, at the commit release.yaml pins) on this
+# server's Kubernetes with kubectl and helm, watches it, and heals the first install by itself; it never touches a namespace or
+# a volume it did not make. No model is involved: the same steps always do the same thing. Its token comes from
+# /etc/tossi/secrets.env (made here when missing; never shown). It does not install the SMO: the operator does that from the
+# NMS (TOSSI SMO, Deploy), as they deploy TossiCore.
+#   tag install     installs or updates it      tag uninstall   stops and removes it (its state stays; the SMO is not removed)
+- name: TOSSI SMO deploy agent
+  hosts: master_nodes[0]
+  gather_facts: false
+  become: true
+  vars:
+    home: /opt/tossi/smo-agent
+    var: /var/lib/tossi/smo-agent
+    addr: "{{ core.amf.ip }}:8097"           # the server's address: the NMS pod reaches it there, as the deploy agents'
+    smo: "{{ release.smo | default({}) }}"
+  tasks:
+    - name: its token (made once, kept; not shown)
+      ansible.builtin.shell: |
+        umask 077; f=/etc/tossi/secrets.env
+        grep -q '^TOSSI_SMO_DEPLOY_TOKEN=' $f || echo "TOSSI_SMO_DEPLOY_TOKEN=$(openssl rand -hex 32)" >> $f
+        { grep '^TOSSI_SMO_DEPLOY_TOKEN=' $f; echo 'TOSSI_SMO_AGENT_ADDR={{ addr }}'; } > /etc/tossi/smo-deploy.env
+        chmod 600 /etc/tossi/smo-deploy.env
+      no_log: true
+      changed_when: false
+      tags: install
+
+    - name: its folders (root only)
+      ansible.builtin.file: {path: "{{ item }}", state: directory, mode: "0700"}
+      loop: ["{{ home }}", "{{ var }}"]
+      tags: install
+
+    - name: the release's SMO deploy agent
+      ansible.builtin.command: rsync -ai --delete --exclude __pycache__ --exclude tests {{ ROOT_DIR }}/smo/smo-agent/ {{ home }}/smo-agent/
+      register: smo_pkg
+      changed_when: smo_pkg.stdout | length > 0
+      tags: install
+
+    - name: its Python environment
+      ansible.builtin.pip:
+        requirements: "{{ home }}/smo-agent/requirements.txt"
+        virtualenv: "{{ home }}/venv"
+        virtualenv_command: python3 -m venv
+      register: smo_venv
+      tags: install
+
+    - name: its service
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/tossi-smo-deploy.service
+        mode: "0644"
+        content: |
+          [Unit]
+          Description=TOSSI SMO deploy agent (the NMS TOSSI SMO pages' API, token required)
+          After=network-online.target kubelet.service
+          [Service]
+          EnvironmentFile=/etc/tossi/smo-deploy.env
+          Environment=TOSSI_SMO_AGENT_ADDR={{ addr }} TOSSI_SMO_VAR={{ var }} TOSSI_SMO_DEP_DIR={{ home }}/it-dep KUBECONFIG=/etc/kubernetes/admin.conf HOME=/root
+          # the it/dep branch and the commit this release was made with (release.yaml release.smo): the agent checks that commit out
+          Environment=TOSSI_SMO_REF={{ smo.dep_ref | default('n-release') }} TOSSI_SMO_SHA={{ smo.dep_sha | default('8f797d67cc00e1130b60be582393cbaabebd93fe') }}
+          WorkingDirectory={{ home }}/smo-agent
+          ExecStart={{ home }}/venv/bin/python -m smo_agent
+          Restart=on-failure
+          RestartSec=5
+          [Install]
+          WantedBy=multi-user.target
+      register: smo_unit
+      tags: install
+
+    - name: running on the release's agent
+      ansible.builtin.systemd:
+        name: tossi-smo-deploy
+        enabled: true
+        daemon_reload: true
+        state: "{{ 'restarted' if (smo_pkg.changed or smo_venv.changed or smo_unit.changed) else 'started' }}"
+      tags: install
+
+    - name: answering
+      ansible.builtin.wait_for: {host: "{{ core.amf.ip }}", port: 8097, timeout: 60}
+      tags: install
+
+    - name: stopped and removed (its state in {{ var }} stays, and so does an SMO it installed)
+      ansible.builtin.shell: |
+        systemctl disable --now tossi-smo-deploy 2>/dev/null || true
+        rm -f /etc/systemd/system/tossi-smo-deploy.service; systemctl daemon-reload
+        rm -rf {{ home }}/smo-agent {{ home }}/venv
+      changed_when: true
+      tags: uninstall

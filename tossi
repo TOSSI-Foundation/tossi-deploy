@@ -128,6 +128,7 @@ secrets() {
 		add TOSSIAN_OPERATOR_TOKEN "$(openssl rand -hex 32)"
 		add TOSSI_DEPLOY_TOKEN "$(openssl rand -hex 32)"
 		add TOSSI_RAN_DEPLOY_TOKEN "$(openssl rand -hex 32)"
+		add TOSSI_SMO_DEPLOY_TOKEN "$(openssl rand -hex 32)"
 		add TOSSI_RAN_LIVE_TOKEN "$(openssl rand -hex 32)"
 		add TOSSI_RAN_AGENTS_TOKEN "$(openssl rand -hex 32)"
 		add TOSSI_NMS_USER tossi-admin

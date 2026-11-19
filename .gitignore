@@ -27,3 +27,5 @@ __pycache__/
 *.before-*
 # the RAN team's tossi-ran-helm (their deploy agent and charts), copied in for a release from their repo: kept there
 /ran/
+# the TOSSI SMO deploy agent (nms185's smo-agent), copied in for a release as smo/smo-agent: kept there
+/smo/
