@@ -68,7 +68,7 @@ release:
     # (before: r23 1.8.5-20261113-r23, r22 1.8.5-20261106-r22)
     # r25 (11-13): r24 + the RAN proxy's layer-agents route (/api/ran/agents* -> TOSSI_RAN_AGENTS_URL, its token) and the
     # live backend's token (TOSSI_RAN_LIVE_TOKEN): bundle/nms-1.8.5-20261113-r25.tar (before: r24)
-    webui: docker.io/adityagairola23/nms:0.1.28   # 0.1.27 + Agents page: the master as MDO and MAO, agent tiers; server boxes the same height
+    webui: docker.io/adityagairola23/nms:0.1.29   # 0.1.28 + RAN team: NTN stack picker, logs per container (FAPI split DU); 0.1.27 + Agents page: the master as MDO and MAO, agent tiers; server boxes the same height
     # the TOSSI RAN services beside the platform (deps/ran ran-services): the RAN pages' live data (frontend/live) and the
     # RAN layer agents (ran-agents), reaching each gNB through its cluster's API: bundle/ran-services-11130634.tar
     ran_services: docker.io/adityagairola23/ran-services:0.1.6-11180116   # from the same merge as NMS 0.1.21 (RAN team's 0.1.4-ai data lake and logs) (was 0.1.5-11170616)
