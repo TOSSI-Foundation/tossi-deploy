@@ -69,6 +69,9 @@ stringData:
   # the TOSSI SMO deploy agent (deps/smo): the TOSSI SMO pages, through /api/smo
   TOSSI_SMO_URL: "http://{{ core.amf.ip }}:8097"
   TOSSI_SMO_TOKEN: "{{ sec.TOSSI_SMO_DEPLOY_TOKEN | default('') }}"
+  # the TOSSI SMO ops agent (deps/smo-ops): the TOSSI SMO Ops agent page, through /api/smo-ops
+  TOSSI_SMO_OPS_URL: "http://{{ core.amf.ip }}:8101"
+  TOSSI_SMO_OPS_TOKEN: "{{ sec.TOSSI_SMO_OPS_TOKEN | default('') }}"
   # the TOSSI RAN services (deps/ran ran-services): the RAN pages' live data and the RAN layer agents
   TOSSI_RAN_URL: "http://ran-live.{{ ns }}.svc.cluster.local:8102"
   TOSSI_RAN_LIVE_TOKEN: "{{ sec.TOSSI_RAN_LIVE_TOKEN | default('') }}"

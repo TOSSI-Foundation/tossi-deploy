@@ -29,3 +29,5 @@ __pycache__/
 /ran/
 # the TOSSI SMO deploy agent (nms185's smo-agent), copied in for a release as smo/smo-agent: kept there
 /smo/
+# the TOSSI SMO ops agent (nms185's smo-ops-agent), copied in for a release as smo-ops/smo-ops-agent: kept there
+/smo-ops/

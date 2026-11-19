@@ -18,6 +18,7 @@ Contents: [Pieces](#the-pieces) · [Architecture](#architecture) · [TossiCore](
 | TossiAN | `tossi-an-agents` image, [deps/TossiAN](deps/TossiAN) | the agents that watch, diagnose and repair TossiCore and the RAN, with the A2A-T registry and orchestration center |
 | RAN deploy agent | `tossi-ran-helm/agent` (copied to `ran/tossi-ran-helm`, gitignored) | deploys every RAN stack through Helm charts |
 | SMO deploy agent | `nms185/smo-agent` (copied to `smo/smo-agent`, gitignored), [deps/smo](deps/smo) | installs and watches the O-RAN SC SMO (`it/dep`, `smo-install`) on the platform's Kubernetes; plain Python, no model |
+| SMO ops agent | `nms185/smo-ops-agent` (copied to `smo-ops/smo-ops-agent`, gitignored), [deps/smo-ops](deps/smo-ops) | watches the SMO the deploy agent installed, lets the model debug what is wrong and fixes it as the autonomy level allows (L1 at install: proposes only); waits while the deploy agent works |
 | RAN services | `ran-services` image, [deps/ran](deps/ran) | live backend for the RAN pages + the RAN layer agents |
 | gNB | `OCUDU-RAN` (OCUDU 26.10 + TOSSI changes) | the RAN images (`tossi-ran-*`) are built from it |
 | TossiKB (optional) | `tossikb` image | the agents' knowledge base: 3GPP specs, core and RAN code, known quirks |
@@ -105,7 +106,7 @@ The deployed NMS routes the RAN paths in `backend/backend/webui_service/ran_prox
 `./tossi install` runs `sudo tossi-core platform`: the deploy agent's platform steps
 (`deploy_agent/defaults/platform.yaml`), in order:
 
-`target → kubernetes → images → nms → monitoring → learning → agents → ran-agent → smo-agent → ran-services → nms-address`
+`target → kubernetes → images → nms → monitoring → learning → agents → ran-agent → smo-agent → smo-ops-agent → ran-services → nms-address`
 
 Each step is skipped when its fingerprint (in `/var/lib/tossi/deploy/platform/`) still matches, so rerunning is safe.
 Logs go to `/var/lib/tossi/deploy/platform/logs/`. TossiCore is not part of this: it is deployed afterwards from the
