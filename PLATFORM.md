@@ -17,7 +17,7 @@ Contents: [Pieces](#the-pieces) · [Architecture](#architecture) · [TossiCore](
 | TossiCore | images pinned in [release.yaml](release.yaml) | 5G SA core: AMF, SMF, NRF, AUSF, UDM, UDR, NSSF, PCF, NEF, LMF, NWDAF, MCX, BESS UPF or eUPF |
 | TossiAN | `tossi-an-agents` image, [deps/TossiAN](deps/TossiAN) | the agents that watch, diagnose and repair TossiCore and the RAN, with the A2A-T registry and orchestration center |
 | RAN deploy agent | `tossi-ran-helm/agent` (copied to `ran/tossi-ran-helm`, gitignored) | deploys every RAN stack through Helm charts |
-| SMO deploy agent | `nms185/smo-agent` (copied to `smo/smo-agent`, gitignored), [deps/smo](deps/smo) | installs and watches the O-RAN SC SMO (`it/dep`, `smo-install`) on the platform's Kubernetes; plain Python, no model |
+| SMO deploy agent | `nms185/smo-agent` (copied to `smo/smo-agent`, gitignored), [deps/smo](deps/smo) | installs and watches the O-RAN SC SMO (`it/dep`, `smo-install`) on this server's Kubernetes, or on another server the agents reach over SSH (listed by the master, reached with the agents' key: nothing is pre-installed there); plain Python, no model |
 | SMO ops agent | `nms185/smo-ops-agent` (copied to `smo-ops/smo-ops-agent`, gitignored), [deps/smo-ops](deps/smo-ops) | watches the SMO the deploy agent installed, lets the model debug what is wrong and fixes it as the autonomy level allows (L1 at install: proposes only); waits while the deploy agent works |
 | RAN services | `ran-services` image, [deps/ran](deps/ran) | live backend for the RAN pages + the RAN layer agents |
 | gNB | `OCUDU-RAN` (OCUDU 26.10 + TOSSI changes) | the RAN images (`tossi-ran-*`) are built from it |
