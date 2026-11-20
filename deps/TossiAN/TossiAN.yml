@@ -17,10 +17,10 @@
     manifests: /etc/tossi/manifests
     kubectl: kubectl --kubeconfig /etc/kubernetes/admin.conf
   tasks:
-    - name: the TOSSI RAN and SMO deploy agents' tokens (made once on an install from before them; not shown)
+    - name: the TOSSI RAN, SMO and Near-RT RIC deploy agents' tokens (made once on an install from before them; not shown)
       ansible.builtin.shell: |
         umask 077; f=/etc/tossi/secrets.env
-        for k in TOSSI_RAN_DEPLOY_TOKEN TOSSI_RAN_LIVE_TOKEN TOSSI_RAN_AGENTS_TOKEN TOSSI_SMO_DEPLOY_TOKEN TOSSI_SMO_OPS_TOKEN; do
+        for k in TOSSI_RAN_DEPLOY_TOKEN TOSSI_RAN_LIVE_TOKEN TOSSI_RAN_AGENTS_TOKEN TOSSI_SMO_DEPLOY_TOKEN TOSSI_SMO_OPS_TOKEN TOSSI_RIC_DEPLOY_TOKEN; do
           grep -q "^$k=" $f || echo "$k=$(openssl rand -hex 32)" >> $f
         done
       become: true

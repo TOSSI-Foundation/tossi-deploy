@@ -31,3 +31,5 @@ __pycache__/
 /smo/
 # the TOSSI SMO ops agent (nms185's smo-ops-agent), copied in for a release as smo-ops/smo-ops-agent: kept there
 /smo-ops/
+# the TOSSI Near-RT RIC deploy agent (nms185's ric-agent), copied in for a release as ric/ric-agent: kept there
+/ric/

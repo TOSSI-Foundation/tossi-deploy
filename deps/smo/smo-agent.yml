@@ -8,7 +8,8 @@
 # heals the first install by itself; it never touches a namespace or
 # a volume it did not make. No model is involved: the same steps always do the same thing. Its token comes from
 # /etc/tossi/secrets.env (made here when missing; never shown). It does not install the SMO: the operator does that from the
-# NMS (TOSSI SMO, Deploy), as they deploy TossiCore.
+# NMS (TOSSI SMO, Deploy), as they deploy TossiCore. It also reads the Near-RT RICs the RIC deploy agent (deps/ric) reports and puts them
+# into the PMS configuration of the SMO.
 #   tag install     installs or updates it      tag uninstall   stops and removes it (its state stays; the SMO is not removed)
 - name: TOSSI SMO deploy agent
   hosts: master_nodes[0]
@@ -25,7 +26,10 @@
         umask 077; f=/etc/tossi/secrets.env
         grep -q '^TOSSI_SMO_DEPLOY_TOKEN=' $f || echo "TOSSI_SMO_DEPLOY_TOKEN=$(openssl rand -hex 32)" >> $f
         # the master's token (the agents'), to read the servers it lists
-        { grep '^TOSSI_SMO_DEPLOY_TOKEN=' $f; sed -n 's/^TOSSIAN_AGENT_TOKEN=/TOSSI_SMO_MASTER_TOKEN=/p' $f; echo 'TOSSI_SMO_AGENT_ADDR={{ addr }}'; } > /etc/tossi/smo-deploy.env
+        # the Near-RT RIC deploy agent's token (deps/ric makes it too: whichever is installed first): the SMO agent reads the RICs that agent
+        # reports and puts them into the PMS
+        grep -q '^TOSSI_RIC_DEPLOY_TOKEN=' $f || echo "TOSSI_RIC_DEPLOY_TOKEN=$(openssl rand -hex 32)" >> $f
+        { grep '^TOSSI_SMO_DEPLOY_TOKEN=' $f; sed -n 's/^TOSSIAN_AGENT_TOKEN=/TOSSI_SMO_MASTER_TOKEN=/p' $f; sed -n 's/^TOSSI_RIC_DEPLOY_TOKEN=/TOSSI_SMO_RIC_TOKEN=/p' $f; echo 'TOSSI_SMO_AGENT_ADDR={{ addr }}'; } > /etc/tossi/smo-deploy.env
         chmod 600 /etc/tossi/smo-deploy.env
       no_log: true
       changed_when: false
@@ -63,6 +67,8 @@
           Environment=TOSSI_SMO_AGENT_ADDR={{ addr }} TOSSI_SMO_VAR={{ var }} TOSSI_SMO_DEP_DIR={{ home }}/it-dep KUBECONFIG=/etc/kubernetes/admin.conf HOME=/root
           # the servers it can go on: the TossiAN master lists them (NodePort 30890, here), and the agents' SSH key reaches them
           Environment=TOSSI_SMO_MASTER_URL=http://127.0.0.1:30890 TOSSI_SMO_SSH_DIR=/var/lib/tossi-an/ssh
+          # the Near-RT RIC deploy agent (deps/ric): the RICs it reports are put into the PMS configuration (its token is in the EnvironmentFile)
+          Environment=TOSSI_SMO_RIC_URL=http://{{ core.amf.ip }}:8102
           # the it/dep branch and the commit this release was made with (release.yaml release.smo): the agent checks that commit out
           Environment=TOSSI_SMO_REF={{ smo.dep_ref | default('n-release') }} TOSSI_SMO_SHA={{ smo.dep_sha | default('8f797d67cc00e1130b60be582393cbaabebd93fe') }}
           WorkingDirectory={{ home }}/smo-agent

@@ -34,6 +34,11 @@ release:
   smo:
     dep_ref: n-release
     dep_sha: 8f797d67cc00e1130b60be582393cbaabebd93fe
+  # the TOSSI Near-RT RIC: the O-RAN SC Near-RT RIC (ric-plt/ric-dep) the RIC deploy agent installs. The N release of the Near-RT RIC does
+  # not exist (N reuses M): the agent checks out exactly this commit of the m-release branch, so a release always installs the same RIC
+  ric:
+    dep_ref: m-release
+    dep_sha: d9298b0865b69847c2ed0885f5077e703e5a6638
   images:
     # TossiCore network functions (TossiCore log format from 2026-11-04: bundle/tossi-logs-1104*.tar)
     # amf 11-13: LCS for the LMF (Namf_Location ProvidePositioningInfo, LPP over NAS, NRPPa over NGAP, non-UE N2 transfer
