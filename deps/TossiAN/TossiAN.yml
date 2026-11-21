@@ -84,7 +84,7 @@
         set -eo pipefail
         umask 077
         t=$(mktemp)
-        grep -E '^(TOSSIAN_(AGENT|OPERATOR)_TOKEN|TOSSI_RAN_AGENTS_TOKEN)=' /etc/tossi/secrets.env > "$t"
+        grep -E '^(TOSSIAN_(AGENT|OPERATOR)_TOKEN|TOSSI_RAN_AGENTS_TOKEN|TOSSI_SMO_OPS_TOKEN)=' /etc/tossi/secrets.env > "$t"
         {{ kubectl }} create namespace {{ TossiAN.namespace }} --dry-run=client -o yaml | {{ kubectl }} apply -f - >/dev/null
         {{ kubectl }} -n {{ TossiAN.namespace }} create secret generic tossi-an-tokens \
           --from-env-file="$t" --dry-run=client -o yaml | {{ kubectl }} apply -f -

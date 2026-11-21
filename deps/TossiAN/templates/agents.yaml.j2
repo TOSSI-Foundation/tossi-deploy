@@ -160,6 +160,9 @@ spec:
                 # the TOSSI RAN layer agents (deps/ran: ran-services): their state as facts, their cards in the registry
                 {name: TOSSI_RAN_AGENTS_URL, value: "http://ran-agents.{{ TossiAN.nms_namespace | default('tossi-nms') }}.svc.cluster.local:8100"},
                 {name: TOSSI_RAN_AGENTS_TOKEN, valueFrom: {secretKeyRef: {name: tossi-an-tokens, key: TOSSI_RAN_AGENTS_TOKEN, optional: true}}},
+                # the TOSSI SMO ops agent (deps/smo-ops, a host service): its state as facts (SMO domain), its card in the registry
+                {name: TOSSI_SMO_OPS_URL, value: "http://{{ core.amf.ip }}:8101"},
+                {name: TOSSI_SMO_OPS_TOKEN, valueFrom: {secretKeyRef: {name: tossi-an-tokens, key: TOSSI_SMO_OPS_TOKEN, optional: true}}},
                 {{ token("TOSSIAN_AGENT_TOKEN", "TOSSIAN_AGENT_TOKEN") }}, {{ token("TOSSIAN_OPERATOR_TOKEN", "TOSSIAN_OPERATOR_TOKEN") }}]
           envFrom: [{configMapRef: {name: tossi-an-config}}, {secretRef: {name: tossi-an-models, optional: true}}, {secretRef: {name: tossi-an-kb, optional: true}}]
           ports: [{containerPort: 8090, name: status}, {containerPort: 8000, name: a2a}]
