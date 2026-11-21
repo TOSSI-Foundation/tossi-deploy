@@ -39,6 +39,11 @@ release:
   ric:
     dep_ref: m-release
     dep_sha: d9298b0865b69847c2ed0885f5077e703e5a6638
+  # the TOSSI O1 integration agent: the two images each RAN gets (the NETCONF server and the O1 adapter, built from the TOSSI-Foundation forks
+  # OCUDU-Netconf and OCUDU-O1-Adaptor, pushed to docker.io/adityagairola23 on 2026-11-21; the agent's own defaults are these)
+  o1:
+    adapter_image: docker.io/adityagairola23/ocudu-o1-adapter:0.1.0-62906ab
+    netconf_image: docker.io/adityagairola23/ocudu-netconf:0.1.0-c3e17d3
   images:
     # TossiCore network functions (TossiCore log format from 2026-11-04: bundle/tossi-logs-1104*.tar)
     # amf 11-13: LCS for the LMF (Namf_Location ProvidePositioningInfo, LPP over NAS, NRPPa over NGAP, non-UE N2 transfer

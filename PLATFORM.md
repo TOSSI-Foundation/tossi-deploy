@@ -20,6 +20,7 @@ Contents: [Pieces](#the-pieces) · [Architecture](#architecture) · [TossiCore](
 | SMO deploy agent | `nms185/smo-agent` (copied to `smo/smo-agent`, gitignored), [deps/smo](deps/smo) | installs and watches the O-RAN SC SMO (`it/dep`, `smo-install`) on this server's Kubernetes, or on another server the agents reach over SSH (listed by the master, reached with the agents' key: nothing is pre-installed there); plain Python, no model |
 | SMO ops agent | `nms185/smo-ops-agent` (copied to `smo-ops/smo-ops-agent`, gitignored), [deps/smo-ops](deps/smo-ops) | watches the SMO the deploy agent installed, lets the model debug what is wrong and fixes it as the autonomy level allows (L1 at install: proposes only); waits while the deploy agent works |
 | Near-RT RIC deploy agent | `nms185/ric-agent` (copied to `ric/ric-agent`, gitignored), [deps/ric](deps/ric) | installs and watches the O-RAN SC Near-RT RIC (`ric-plt/ric-dep`, the M release) on this server's Kubernetes, or on another server the agents reach over SSH; tells the SMO deploy agent where the RIC's A1 interface is, so the SMO's PMS can manage it; plain Python, no model |
+| O1 integration agent | `nms185/o1-agent` (copied to `o1/o1-agent`, gitignored), [deps/o1](deps/o1) | connects each RAN to the SMO over O1: one pod per RAN (the NETCONF server and the O1 adapter) on the RAN's own cluster, the RAN mounted in the SMO's SDNC, and a check of the data path from the gNB to the PM consumer; plain Python, no model. Runs on the SMO server |
 | RAN services | `ran-services` image, [deps/ran](deps/ran) | live backend for the RAN pages + the RAN layer agents |
 | gNB | `OCUDU-RAN` (OCUDU 26.10 + TOSSI changes) | the RAN images (`tossi-ran-*`) are built from it |
 | TossiKB (optional) | `tossikb` image | the agents' knowledge base: 3GPP specs, core and RAN code, known quirks |
@@ -34,6 +35,7 @@ flowchart LR
   RDA["RAN deploy agent<br/>tossi-ran-deploy.service :8096"]
   SDA["SMO deploy agent<br/>tossi-smo-deploy.service :8097"]
   NDA["Near-RT RIC deploy agent<br/>tossi-ric-deploy.service :8102"]
+  OA["O1 integration agent<br/>tossi-o1-agent.service :8098"]
 
   subgraph K8s["Kubernetes (kubeadm, Calico, Multus)"]
     subgraph nmsns["tossi-nms"]
@@ -68,6 +70,8 @@ flowchart LR
   NMS -->|/api/smo*| SDA -->|helm, kubectl| SMO
   NMS -->|/api/ric*| NDA -->|helm, kubectl| RIC["O-RAN SC Near-RT RIC<br/>ricplt, ricinfra, ricxapp"]
   NDA -.->|where the RIC's A1 is| SDA
+  NMS -->|/api/o1*| OA -->|RESTCONF, VES| SMO
+  OA -->|one O1 pod per RAN, kubectl| GNB
   NMS -->|/api/ran/*| LIVE -->|WebSocket metrics| GNB
   NMS -->|/api/ran/agents*| LA -->|typed tools| GNB
   CP -->|/nfconfig :5001| NMS
@@ -98,6 +102,7 @@ then routed, with the target's token added on the way:
 | `/api/smo*` | SMO deploy agent (:8097); any signed-in user reads, only admins deploy, reinstall, keep or stop | `TOSSI_SMO_URL`, `TOSSI_SMO_TOKEN` |
 | `/api/smo-ops*` | SMO ops agent (:8101) | `TOSSI_SMO_OPS_URL`, `TOSSI_SMO_OPS_TOKEN` |
 | `/api/ric*` | Near-RT RIC deploy agent (:8102); any signed-in user reads, only admins deploy, reinstall, keep or stop | `TOSSI_RIC_URL`, `TOSSI_RIC_TOKEN` |
+| `/api/o1*` | O1 integration agent (:8098); any signed-in user reads and asks for a check, only admins add or change a RAN (its body carries the RAN cluster's kubeconfig), deploy, stop, set the PM consumer, verify (the deep verify writes to the gNB) or take the support bundle | `TOSSI_O1_URL`, `TOSSI_O1_TOKEN` |
 | `/api/ran/agents*` | RAN layer agents (:8100) | `TOSSI_RAN_AGENTS_URL`, `TOSSI_RAN_AGENTS_TOKEN` |
 | everything else under `/api/ran` | RAN live backend (:8102), which reads each gNB's remote-control WebSocket | `TOSSI_RAN_URL`, `TOSSI_RAN_LIVE_TOKEN` |
 | core deploy, servers, links, TossiKB | TossiCore deploy agent (:8095, `/api/deploy/...`) | platform install |
@@ -112,7 +117,7 @@ The deployed NMS routes the RAN paths in `backend/backend/webui_service/ran_prox
 `./tossi install` runs `sudo tossi-core platform`: the deploy agent's platform steps
 (`deploy_agent/defaults/platform.yaml`), in order:
 
-`target → kubernetes → images → nms → monitoring → learning → agents → ran-agent → smo-agent → smo-ops-agent → ric-agent → ran-services → nms-address`
+`target → kubernetes → images → nms → monitoring → learning → agents → ran-agent → smo-agent → smo-ops-agent → ric-agent → o1-agent → ran-services → nms-address`
 
 Each step is skipped when its fingerprint (in `/var/lib/tossi/deploy/platform/`) still matches, so rerunning is safe.
 Logs go to `/var/lib/tossi/deploy/platform/logs/`. TossiCore is not part of this: it is deployed afterwards from the
@@ -131,6 +136,7 @@ NMS Deploy page, on this server or any connected one.
 | `tossi-smo-deploy.service` | SMO deploy agent (`/opt/tossi/smo-agent`, state `/var/lib/tossi/smo-agent`) | `<node IP>:8097`, token required |
 | `tossi-smo-ops.service` | SMO ops agent (`/opt/tossi/smo-ops-agent`, state `/var/lib/tossi/smo-ops-agent`) | `<node IP>:8101`, token required |
 | `tossi-ric-deploy.service` | Near-RT RIC deploy agent (`/opt/tossi/ric-agent`, state `/var/lib/tossi/ric-agent`) | `<node IP>:8102`, token required |
+| `tossi-o1-agent.service` | O1 integration agent (`/opt/tossi/o1-agent`, state `/var/lib/tossi/o1-agent`, settings `/etc/tossi/o1-agent.env`) | `<node IP>:8098`, token required |
 
 ---
 
@@ -546,6 +552,29 @@ The O-RAN SC Near-RT RIC (the platform's appmgr, e2mgr, e2term, A1 and O1 mediat
   (`TOSSI_SMO_RIC_URL`, `TOSSI_SMO_RIC_TOKEN`, set by [deps/smo](deps/smo)) puts it into the PMS, using the in-cluster address when the
   RIC is in the SMO's cluster and the Kong address when it is not.
 - **Copy it in for a release:** `rsync -a nms185/ric-agent/ <release>/ric/ric-agent/` (the folder is gitignored, like `smo/`).
+
+## O1 integration
+
+The O1 integration agent connects a RAN to the SMO over O1 and keeps checking that it works. It runs on the **SMO server** (it reaches
+the SMO's SDNC on NodePort 30267 and its VES collector on 30417 from there), is installed by the optional `o1-agent` step
+([deps/o1](deps/o1)), and is used from the NMS, **TOSSI O1** (Overview, Setup), through `/api/o1`. `./tossi install` installs only the
+agent; it connects no RAN.
+
+- **What it does for each RAN:** puts one pod on **the RAN's own cluster** (the NETCONF server and the O1 adapter, both from
+  `docker.io/adityagairola23`, pinned in [release.yaml](release.yaml) `release.o1`), mounts the RAN in SDNC, and checks the data path
+  link by link: gNB, pod, adapter, SDNC mount, configuration (CM), faults (FM, over VES) and performance data (PM). The first broken link
+  is the one it reports, with its cause, the fix and who does it (the agent, the RAN's operator, the SMO's or an admin).
+- **What it touches on the RAN:** one namespace of its own (`tossi-o1`, reached with a kubeconfig of an account that can work only there;
+  `tools/onboard-ran.sh` makes it). The gNB is not restarted or reconfigured, with **one documented exception: the deep verify** writes a
+  slice policy value (`RRMPolicyRatio`) through SDNC to the live gNB, waits for the gNB to acknowledge it and puts the old value back. The
+  NMS asks an admin to confirm it.
+- **Next to the RAN rule:** the only thing it puts on a RAN's cluster is the O1 pod. The SMO and the Near-RT RIC are never installed on
+  a server that runs the RAN (their agents refuse one).
+- **Settings:** `/etc/tossi/o1-agent.env` (root only: the token, `TOSSI_O1_SDNC_PASSWORD`, `TOSSI_O1_VES_HOST`). If `o1-agent/start.sh`
+  already runs the agent, the playbook takes the same unit name over, keeps that file and adopts its token, and the agent's state in
+  `/var/lib/tossi/o1-agent` (the RANs and their kubeconfigs) stays. Set the SMO's SDNC password in that file (or `o1_agent.sdnc_password` in
+  `vars/local.yml`) before the first deploy of a RAN.
+- **Copy it in for a release:** `rsync -a nms185/o1-agent/ <release>/o1/o1-agent/` (the folder is gitignored, like `smo/`).
 
 ## Known gaps
 

@@ -1,0 +1,109 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
+# The TOSSI O1 integration agent (o1/o1-agent, nms185's), on this server with the platform, next to the SMO agents: it connects a RAN to
+# the O-RAN SC SMO over O1. For each RAN it puts one pod on that RAN's own cluster (the NETCONF server and the O1 adapter, images from
+# docker.io/adityagairola23, pinned in release.yaml), mounts the RAN in the SMO's SDNC and checks the data path from the gNB to the PM
+# consumer. It must run where it reaches SDNC (the SMO's NodePort 30267), so it goes on the SMO server. The RAN's gNB is not restarted or
+# reconfigured; the one exception is the documented deep verify, which writes a slice policy value through SDNC and puts it back. The NMS
+# pages (TOSSI O1: Overview, Setup) talk to it through the NMS (/api/o1). No model is involved. It does not connect any RAN: the operator
+# adds a RAN and deploys it from the NMS.
+#
+# It may already run: o1-agent/start.sh starts the same unit name (tossi-o1-agent) as a transient one, with the settings in
+# /etc/tossi/o1-agent.env. This playbook takes it over without losing them: that file is kept (its SDNC password, its VES address), only the
+# token is set to the one in /etc/tossi/secrets.env (that file's value is the one the NMS gets; a token start.sh made is adopted into it
+# first), and the agent's state in /var/lib/tossi/o1-agent (the RANs, their kubeconfigs) stays.
+#   tag install     installs or updates it      tag uninstall   stops and removes it (its state stays; no RAN is stopped)
+# Settings: release.o1.adapter_image / release.o1.netconf_image in release.yaml (the two images), and in vars/local.yml o1_agent.sdnc_password
+# (the SMO's SDNC login, written to the 0600 env file only when that file has none yet; otherwise edit /etc/tossi/o1-agent.env) and
+# o1_agent.ves_host (an address of this server that the RANs' clusters can reach, default the node address).
+- name: TOSSI O1 integration agent
+  hosts: master_nodes[0]
+  gather_facts: false
+  become: true
+  vars:
+    home: /opt/tossi/o1-agent
+    var: /var/lib/tossi/o1-agent
+    addr: "{{ core.amf.ip }}:8098"           # the server's address: the NMS pod reaches it there, as the deploy agents'
+    rel: "{{ release.o1 | default({}) }}"
+    cfg: "{{ o1_agent | default({}) }}"            # the operator's settings (vars/local.yml): o1_agent.sdnc_password, o1_agent.ves_host
+  tasks:
+    - name: its token and its settings file (made or completed once, kept; not shown)
+      ansible.builtin.shell: |
+        umask 077; s=/etc/tossi/secrets.env; e=/etc/tossi/o1-agent.env
+        touch $s $e; chmod 600 $s $e
+        # one token for the NMS (secrets.env) and for the agent (its env file): a token start.sh made is adopted, never replaced by a new one
+        if ! grep -q '^TOSSI_O1_TOKEN=' $s; then
+          t=$(grep '^TOSSI_O1_TOKEN=' $e | cut -d= -f2- | head -1)
+          [ -n "$t" ] || t=$(openssl rand -hex 32)
+          echo "TOSSI_O1_TOKEN=$t" >> $s
+        fi
+        t=$(grep '^TOSSI_O1_TOKEN=' $s | cut -d= -f2- | head -1)
+        { grep -v '^TOSSI_O1_TOKEN=' $e || true; echo "TOSSI_O1_TOKEN=$t"; } > $e.new && mv $e.new $e && chmod 600 $e
+        # what the operator may have set stays; what is missing is filled in
+        grep -q '^TOSSI_O1_VES_HOST=' $e || echo {{ ('TOSSI_O1_VES_HOST=' ~ (cfg.ves_host | default(core.amf.ip))) | quote }} >> $e
+        grep -q '^TOSSI_O1_SDNC_PASSWORD=' $e || echo {{ ('TOSSI_O1_SDNC_PASSWORD=' ~ (cfg.sdnc_password | default(''))) | quote }} >> $e
+        chmod 600 $e
+      no_log: true
+      changed_when: false
+      tags: install
+
+    - name: its folders (root only)
+      ansible.builtin.file: {path: "{{ item }}", state: directory, mode: "0700"}
+      loop: ["{{ home }}", "{{ var }}"]
+      tags: install
+
+    - name: the release's O1 integration agent
+      ansible.builtin.command: rsync -ai --delete --exclude __pycache__ --exclude tests {{ ROOT_DIR }}/o1/o1-agent/ {{ home }}/o1-agent/
+      register: o1_pkg
+      changed_when: o1_pkg.stdout | length > 0
+      tags: install
+
+    - name: a transient tossi-o1-agent that start.sh made is stopped, so that the unit below takes its name (its state is on disk)
+      ansible.builtin.shell: |
+        if [ -f /run/systemd/transient/tossi-o1-agent.service ]; then systemctl stop tossi-o1-agent && echo took-over; fi
+      register: o1_takeover
+      changed_when: "'took-over' in o1_takeover.stdout"
+      tags: install
+
+    - name: its service (it needs python3 and kubectl, which the platform has; no packages)
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/tossi-o1-agent.service
+        mode: "0644"
+        content: |
+          [Unit]
+          Description=TOSSI O1 integration agent (connects each RAN to the SMO over O1; the NMS TOSSI O1 pages' API, token required)
+          After=network-online.target kubelet.service
+          [Service]
+          EnvironmentFile=/etc/tossi/o1-agent.env
+          Environment=TOSSI_O1_ADDR={{ addr }} TOSSI_O1_VAR={{ var }} TOSSI_O1_SMO_KUBECONFIG=/etc/kubernetes/admin.conf HOME=/root PYTHONUNBUFFERED=1
+          # the two images each RAN gets: pinned by the release (release.yaml release.o1; the agent's own defaults are the same)
+          Environment=TOSSI_O1_ADAPTER_IMAGE={{ rel.adapter_image | default('docker.io/adityagairola23/ocudu-o1-adapter:0.1.0-62906ab') }} TOSSI_O1_NETCONF_IMAGE={{ rel.netconf_image | default('docker.io/adityagairola23/ocudu-netconf:0.1.0-c3e17d3') }}
+          WorkingDirectory={{ home }}/o1-agent
+          ExecStart=/usr/bin/python3 -m o1_agent
+          Restart=on-failure
+          RestartSec=5
+          [Install]
+          WantedBy=multi-user.target
+      register: o1_unit
+      tags: install
+
+    - name: running on the release's agent
+      ansible.builtin.systemd:
+        name: tossi-o1-agent
+        enabled: true
+        daemon_reload: true
+        state: "{{ 'restarted' if (o1_pkg.changed or o1_unit.changed or o1_takeover.changed) else 'started' }}"
+      tags: install
+
+    - name: answering
+      ansible.builtin.wait_for: {host: "{{ core.amf.ip }}", port: 8098, timeout: 60}
+      tags: install
+
+    - name: stopped and removed (its state in {{ var }} stays, and so does every RAN it connected)
+      ansible.builtin.shell: |
+        systemctl disable --now tossi-o1-agent 2>/dev/null || true
+        rm -f /etc/systemd/system/tossi-o1-agent.service; systemctl daemon-reload
+        rm -rf {{ home }}/o1-agent
+      changed_when: true
+      tags: uninstall
