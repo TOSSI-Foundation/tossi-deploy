@@ -293,14 +293,21 @@
   changed_when: "' created' in multus.stdout or ' configured' in multus.stdout"
   when: inventory_hostname == groups['master_nodes'][0]
 
-# upstream caps the Multus daemon at 50Mi: it is OOM-killed when many pods start at once (a core deploy), and every
-# pod's network waits for it
-- name: Multus memory for many pods at once
-  command: >
-    kubectl -n kube-system set resources daemonset kube-multus-ds -c kube-multus
-    --limits=cpu=2,memory=1Gi --requests=cpu=100m,memory=64Mi
+# Multus (thick) runs every pod's CNI plugin (Calico) as a child process inside its own container: when a server comes
+# back from a power cut, every pod starts at once and those children together pass any fixed limit (1Gi was OOM-killed
+# 25 times on 2026-11-22: the daemon itself used 17MB) - and while Multus is down no pod of the server gets a network.
+# A node-critical daemon gets no memory limit, only its request.
+- name: Multus without a memory limit (every pod's network goes through it)
+  shell: |
+    k="kubectl -n kube-system"
+    $k set resources daemonset kube-multus-ds -c kube-multus --requests=cpu=100m,memory=64Mi >/dev/null
+    i=$($k get daemonset kube-multus-ds -o jsonpath='{range .spec.template.spec.containers[*]}{.name}{" "}{end}' | tr ' ' '\n' | grep -n -x kube-multus | cut -d: -f1)
+    [ -n "$i" ] || { echo "no kube-multus container"; exit 1; }
+    i=$((i-1))
+    [ -z "$($k get daemonset kube-multus-ds -o jsonpath="{.spec.template.spec.containers[$i].resources.limits.memory}")" ] && exit 0
+    $k patch daemonset kube-multus-ds --type json -p "[{\"op\":\"remove\",\"path\":\"/spec/template/spec/containers/$i/resources/limits/memory\"}]" >/dev/null && echo removed
   register: multus_mem
-  changed_when: "'resource requirements updated' in multus_mem.stdout"
+  changed_when: "'removed' in multus_mem.stdout"
   when: inventory_hostname == groups['master_nodes'][0]
 
 # Tailscale (and other VPNs that route by packet mark) use marks in 0x00ff0000; Calico's default marks (0xffff0000)
