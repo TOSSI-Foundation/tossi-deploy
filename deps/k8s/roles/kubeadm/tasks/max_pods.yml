@@ -1,0 +1,39 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+# Room for pods on this node: the kubelet allows k8s.kubeadm.max_pods (250) pods, not its default 110. TossiCore, the agents and
+# the NMS take about 55; the SMO about 70 and the Near-RT RIC about 15 more. Raised only, never lowered. The kubelet restarts to
+# read it: running pods keep running. kubeadm's own copy (kube-system/kubelet-config) gets it too, so an upgrade keeps it.
+- name: pods per node (kubelet)
+  ansible.builtin.shell: |
+    f=/var/lib/kubelet/config.yaml; want={{ k8s.kubeadm.max_pods | default(250) | int }}
+    test -f $f || { echo no-kubelet; exit 0; }
+    have=$(sed -n 's/^maxPods: *\([0-9]*\)$/\1/p' $f); have=${have:-110}
+    [ "$have" -ge "$want" ] && { echo kept; exit 0; }
+    if grep -q '^maxPods:' $f; then sed -i "s/^maxPods:.*/maxPods: $want/" $f; else echo "maxPods: $want" >> $f; fi
+    echo raised
+  register: max_pods
+  changed_when: "'raised' in max_pods.stdout"
+
+- name: the kubelet reads the new pod limit (running pods keep running)
+  ansible.builtin.systemd:
+    name: kubelet
+    state: restarted
+  when: max_pods.changed
+
+- name: kubeadm's copy of the kubelet settings has the same pod limit
+  ansible.builtin.shell: |
+    k="kubectl --kubeconfig /etc/kubernetes/admin.conf -n kube-system"
+    $k get cm kubelet-config -o json | python3 -c '
+    import json, re, sys
+    want = {{ k8s.kubeadm.max_pods | default(250) | int }}
+    cm = json.load(sys.stdin); text = cm["data"]["kubelet"]
+    m = re.search(r"^maxPods: *(\d+)$", text, re.M)
+    if m and int(m.group(1)) >= want:
+        print("kept"); sys.exit(0)
+    text = re.sub(r"^maxPods:.*$", f"maxPods: {want}", text, flags=re.M) if m else text.rstrip("\n") + f"\nmaxPods: {want}\n"
+    print(json.dumps({"data": {"kubelet": text}}))' > /tmp/tossi-kubelet-cm.json
+    if grep -q '^kept$' /tmp/tossi-kubelet-cm.json; then rm -f /tmp/tossi-kubelet-cm.json; echo kept; exit 0; fi
+    $k patch cm kubelet-config --type merge --patch-file /tmp/tossi-kubelet-cm.json >/dev/null && rm -f /tmp/tossi-kubelet-cm.json && echo raised
+  register: max_pods_cm
+  changed_when: "'raised' in max_pods_cm.stdout"
+  when: "'no-kubelet' not in max_pods.stdout"

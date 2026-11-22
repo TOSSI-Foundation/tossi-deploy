@@ -27,6 +27,7 @@ apiVersion: kubelet.config.k8s.io/v1beta1
 kind: KubeletConfiguration
 cgroupDriver: systemd
 allowedUnsafeSysctls: ["net.*"]
+maxPods: {{ k8s.kubeadm.max_pods | default(250) }}   # the core, the agents, the NMS, the SMO and the RIC on one node (default 110)
 ---
 apiVersion: kubeproxy.config.k8s.io/v1alpha1
 kind: KubeProxyConfiguration

@@ -21,6 +21,13 @@
     addr: "{{ core.amf.ip }}:8097"           # the server's address: the NMS pod reaches it there, as the deploy agents'
     smo: "{{ release.smo | default({}) }}"
   tasks:
+    # the SMO is about 70 pods: this server's node gets room for them (kubelet pod limit raised to 250, never lowered)
+    - name: room for the SMO's pods on this node
+      ansible.builtin.include_tasks:
+        file: "{{ playbook_dir }}/../k8s/roles/kubeadm/tasks/max_pods.yml"
+        apply:
+          tags: [install]
+      tags: [install]
     - name: its token (made once, kept; not shown)
       ansible.builtin.shell: |
         umask 077; f=/etc/tossi/secrets.env
