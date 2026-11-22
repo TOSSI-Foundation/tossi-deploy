@@ -18,7 +18,7 @@ release:
   # checks it the same way (tools/deploy_agent_source.py); deploy/bundle.sh writes version and sha256 when it makes it
   deploy_agent:
     version: "1.0-20261122-0759"   # + the SMO deploy and ops agents in ./tossi install; + Kubernetes only on a server (the RAN Server card's Install Kubernetes), never beside an RKE2/K3s; passwordless-sudo reason (RAN team); ./tossi install: one line per step
-    sha256: f6024898a5450bab2b37caeeafcd2e6fcbb609001e18d1f385550ca6e8be91e6
+    sha256: 7e22c900280f9b9a8bb00e36156dceab980a6843e9993a68fe0fd3bd268997a9
     url: ""   # empty until TossiAN is on GitHub: https://github.com/<org>/TossiAN/releases/download/{version}/tossi-deploy-agent.tar.gz
   # TOSSI RAN, AI studio: the image the RAN deploy agent trains AI-RAN models with (OCUDU's ml/ trainers, tossi-ran-helm
   # images/tossi-ran-ml). Not in images: no install pre-pulls its 1.3 GB, the agent pulls it onto the training node itself.
