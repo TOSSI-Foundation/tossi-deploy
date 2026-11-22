@@ -25,7 +25,7 @@
       ansible.builtin.shell: |
         umask 077; f=/etc/tossi/secrets.env
         grep -q '^TOSSI_RIC_DEPLOY_TOKEN=' $f || echo "TOSSI_RIC_DEPLOY_TOKEN=$(openssl rand -hex 32)" >> $f
-        # the master's token (the agents'), to read the servers it lists
+        # the masters token (the agents), to read the servers it lists
         { grep '^TOSSI_RIC_DEPLOY_TOKEN=' $f; sed -n 's/^TOSSIAN_AGENT_TOKEN=/TOSSI_RIC_MASTER_TOKEN=/p' $f; echo 'TOSSI_RIC_AGENT_ADDR={{ addr }}'; } > /etc/tossi/ric-deploy.env
         chmod 600 /etc/tossi/ric-deploy.env
       no_log: true

@@ -25,8 +25,8 @@
       ansible.builtin.shell: |
         umask 077; f=/etc/tossi/secrets.env
         grep -q '^TOSSI_SMO_DEPLOY_TOKEN=' $f || echo "TOSSI_SMO_DEPLOY_TOKEN=$(openssl rand -hex 32)" >> $f
-        # the master's token (the agents'), to read the servers it lists
-        # the Near-RT RIC deploy agent's token (deps/ric makes it too: whichever is installed first): the SMO agent reads the RICs that agent
+        # the masters token (the agents), to read the servers it lists
+        # the Near-RT RIC deploy agents token (deps/ric makes it too: whichever is installed first): the SMO agent reads the RICs that agent
         # reports and puts them into the PMS
         grep -q '^TOSSI_RIC_DEPLOY_TOKEN=' $f || echo "TOSSI_RIC_DEPLOY_TOKEN=$(openssl rand -hex 32)" >> $f
         { grep '^TOSSI_SMO_DEPLOY_TOKEN=' $f; sed -n 's/^TOSSIAN_AGENT_TOKEN=/TOSSI_SMO_MASTER_TOKEN=/p' $f; sed -n 's/^TOSSI_RIC_DEPLOY_TOKEN=/TOSSI_SMO_RIC_TOKEN=/p' $f; echo 'TOSSI_SMO_AGENT_ADDR={{ addr }}'; } > /etc/tossi/smo-deploy.env

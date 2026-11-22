@@ -23,7 +23,7 @@
         for k in TOSSI_RAN_DEPLOY_TOKEN TOSSI_RAN_LIVE_TOKEN TOSSI_RAN_AGENTS_TOKEN TOSSI_SMO_DEPLOY_TOKEN TOSSI_SMO_OPS_TOKEN TOSSI_RIC_DEPLOY_TOKEN; do
           grep -q "^$k=" $f || echo "$k=$(openssl rand -hex 32)" >> $f
         done
-        # the O1 agent's token: one that o1-agent/start.sh already made is adopted (the agent keeps running on it), else a new one
+        # the O1 agent token: one that o1-agent/start.sh already made is adopted (the agent keeps running on it), else a new one
         grep -q "^TOSSI_O1_TOKEN=" $f || echo "TOSSI_O1_TOKEN=$(grep -s ^TOSSI_O1_TOKEN= /etc/tossi/o1-agent.env | cut -d= -f2- | grep . || openssl rand -hex 32)" >> $f
       become: true
       no_log: true
