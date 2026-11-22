@@ -28,7 +28,7 @@ release:
     ml_image_cuda: ""
     # the node's side of a real radio (tossi-ran-helm images/tossi-ran-host): the deploy agent checks and sets up a split
     # 7.2x node's fronthaul VFs, runs PTP (charts/tossi-ptp) and a USRP's port from it, pulled onto that node only
-    host_image: docker.io/adityagairola23/tossi-ran-host:0.1.0
+    host_image: docker.io/adityagairola23/tossi-ran-host:0.1.1
   # the TOSSI SMO: the O-RAN SC SMO (it/dep, smo-install) the SMO deploy agent installs. it/dep has no tag for the N release, only the
   # n-release branch: the agent checks out exactly this commit, so a release always installs the same SMO
   smo:
