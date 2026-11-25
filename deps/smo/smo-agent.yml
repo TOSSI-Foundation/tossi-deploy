@@ -53,6 +53,13 @@
       changed_when: smo_pkg.stdout | length > 0
       tags: install
 
+    - name: AIF beside it (its source and the UNMS agent definitions; the agent puts it on the SMO server for UNMS)
+      ansible.builtin.command: rsync -ai --delete {{ ROOT_DIR }}/smo/tossi-aif/ {{ home }}/tossi-aif/
+      register: aif_pkg
+      changed_when: aif_pkg.stdout | length > 0
+      when: lookup("ansible.builtin.fileglob", ROOT_DIR ~ "/smo/tossi-aif/Makefile", wantlist=True) | length > 0
+      tags: install
+
     - name: its Python environment
       ansible.builtin.pip:
         requirements: "{{ home }}/smo-agent/requirements.txt"
