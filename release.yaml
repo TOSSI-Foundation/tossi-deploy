@@ -29,6 +29,11 @@ release:
     # the node's side of a real radio (tossi-ran-helm images/tossi-ran-host): the deploy agent checks and sets up a split
     # 7.2x node's fronthaul VFs, runs PTP (charts/tossi-ptp) and a USRP's port from it, pulled onto that node only
     host_image: docker.io/adityagairola23/tossi-ran-host:0.1.2
+    # dApps (tossi-ran-helm images/tossi-ran-images build.py, TOSSI-RAN branch dapp_class_bc): the tag of the dApp DU and
+    # gNB images (tossi-ran-*-du-dapp, tossi-ran-*-mono-dapp), the reference packages and the E3 bridge sidecar
+    dapp_tag: "910c70d"
+    dapp_refs_image: docker.io/adityagairola23/tossi-dapp-refs:910c70d
+    dapp_bridge_image: docker.io/adityagairola23/tossi-dapp-e3bridge:910c70d
   # the TOSSI SMO: the O-RAN SC SMO (it/dep, smo-install) the SMO deploy agent installs. it/dep has no tag for the N release, only the
   # n-release branch: the agent checks out exactly this commit, so a release always installs the same SMO
   smo:

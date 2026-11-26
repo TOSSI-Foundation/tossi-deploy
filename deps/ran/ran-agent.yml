@@ -84,6 +84,8 @@
           Environment=TOSSI_RAN_RUNS_DIR=/var/lib/tossi/ran-runs TOSSI_RAN_ML_IMAGE={{ (release.ran | default({})).ml_image | default('') }} TOSSI_RAN_ML_IMAGE_CUDA={{ (release.ran | default({})).ml_image_cuda | default('') }}
           # real radios: the image that checks and sets up a node's fronthaul VFs, PTP and USRP port (release.ran)
           Environment=TOSSI_RAN_HOST_IMAGE={{ (release.ran | default({})).host_image | default('') }}
+          # dApps: the dApp images' tag, the reference packages and the E3 bridge sidecar (release.ran)
+          Environment=TOSSI_RAN_DAPP_TAG={{ (release.ran | default({})).dapp_tag | default('910c70d') }} TOSSI_RAN_DAPP_REFS_IMAGE={{ (release.ran | default({})).dapp_refs_image | default('') }} TOSSI_RAN_DAPP_BRIDGE_IMAGE={{ (release.ran | default({})).dapp_bridge_image | default('') }}
           ExecStart={{ home }}/venv/bin/python {{ home }}/tossi-ran-helm/agent/ran_agent.py
           Restart=on-failure
           RestartSec=5
