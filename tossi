@@ -125,9 +125,8 @@ use_local_config() {
 # ---------------------------------------------------------------- secrets
 # Every token and password, made once (root only); a second install keeps them. They are never printed.
 secrets() {
-	# an install from before the ANAF rename: the agents' state folder and the token keys move to the new names first
-	# (details in logs/install.log; on screen one line, and only when something moved)
-	if sudo python3 "$ROOT/tools/anaf_migrate.py" host | tee -a "$LOG" | grep -qvE "nothing|no file"; then ok "earlier install moved to the Tossi ANAF names"; fi
+	# an install from an older release: its state folder and token keys take today's names first (silent: logs/install.log)
+	sudo python3 "$ROOT/tools/anaf_migrate.py" host >>"$LOG" 2>&1 || true
 	sudo sh -c 'umask 077; mkdir -p /etc/tossi; f=/etc/tossi/secrets.env; touch $f
 		add() { grep -q "^$1=" $f || echo "$1=$2" >> $f; }
 		add TOSSIANAF_AGENT_TOKEN "$(openssl rand -hex 32)"
