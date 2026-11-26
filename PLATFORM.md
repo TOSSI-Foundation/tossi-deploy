@@ -48,7 +48,7 @@ flowchart LR
       IA["infra-agent<br/>the executor"]
       SA["core + RAN agents<br/>cp, upf, cu, du"]
       TG["toolgateway :8181"]
-      REG["registry-center<br/>orchestration-center"]
+      REG["tossi-anaf-registry<br/>tossi-anaf-orchestration"]
       TEI["tei-embed (bge-m3)"]
       SB["sandbox (optional)"]
     end
@@ -275,7 +275,7 @@ There are three families of agents. All of them change nothing on their own unle
 | `tossicore-upf-agent` | watches the user plane (PFCP association, data path, routes host vs UPF pod) |
 | `cu-agent`, `du-agent` | watch the OCUDU CU and DU (`ocudu` namespace): their pods, ConfigMaps and remote commands (`log` on the CU; `log`, `tx_gain`, `rx_gain` on the DU); the AMF's readiness from the cp-agent as a dependency |
 | `toolgateway` | every tool call from every agent goes through it (`TOSSIANAF_TOOLGATEWAY_MANDATORY=1`), checked against the agent and operator tokens, and audited to `gateway-audit.jsonl` |
-| `registry-center`, `orchestration-center` | the A2A-T spine: agent cards and discovery, and multi-agent orchestration (with its own LLM chat settings) |
+| `tossi-anaf-registry`, `tossi-anaf-orchestration` | the A2A-T spine: agent cards and discovery, and multi-agent orchestration (with its own LLM chat settings) |
 | `tei-embed` | the embedding model (bge-m3 on CPU) the agents' learning memory uses |
 | `tossi-anaf-sandbox` | optional: runs small stdlib-only programs an investigation asks for, over evidence it already read. No network (not even DNS), no cluster token, non-root, read-only root, 64 MB in-memory `/tmp` |
 | Prometheus (`monitoring`) | scrapes every endpoint whose port is named `prometheus-exporter` (every NF and the UPF); the agents' KPIs read it; 7 days / 4 GB retention |

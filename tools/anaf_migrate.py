@@ -32,6 +32,7 @@ SKIP_TYPES = ("kubernetes.io/service-account-token", "helm.sh/release.v1")
 def new_name(s: str) -> str:
     """An object name or key under the new names (tossi-an-x -> tossi-anaf-x, TOSSIAN_X -> TOSSIANAF_X)."""
     s = re.sub(r"tossi-an(?![A-Za-z0-9])", "tossi-anaf", s)
+    s = re.sub(r"^orchestration-center-conf$", "tossi-anaf-orchestration-conf", s)   # the centers renamed with it
     return re.sub(r"TOSSIAN(?!AF)(?![a-z])", "TOSSIANAF", s)
 
 

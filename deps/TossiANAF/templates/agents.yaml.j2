@@ -86,9 +86,9 @@ data:
   A2AT_LLM_BASE_URL: "{{ TossiANAF.llm.url }}"
   A2AT_LLM_MODEL: "{{ TossiANAF.llm.model }}"
   A2AT_LLM_API_KEY: "{{ TossiANAF.llm.api_key }}"
-  REGISTRY_CENTER_HOST: "registry-center.{{ ns }}"
+  REGISTRY_CENTER_HOST: "tossi-anaf-registry.{{ ns }}"
   REGISTRY_CENTER_PORT: "5000"
-  ORCH_URL: "http://orchestration-center.{{ ns }}:5001"
+  ORCH_URL: "http://tossi-anaf-orchestration.{{ ns }}:5001"
   AGENT_AUTONOMY: "L4"
   AGENT_MIN_CONFIDENCE: "0.7"
   AGENT_MEMORY_BACKEND: "sqlite"
@@ -206,7 +206,7 @@ spec:
                 {name: TOSSIANAF_EXECUTORS, value: infra-agent},
                 {name: AGENT_SELF_MONITOR, value: "on"}, {name: SELF_MONITOR_INTERVAL_S, value: "45"},
                 {name: SELF_MONITOR_COOLDOWN_S, value: "240"},
-                {name: AGENT_PROTECTED, value: "mongodb,mongo,nrf,etcd,registry-center,orchestration-center"},
+                {name: AGENT_PROTECTED, value: "mongodb,mongo,nrf,etcd,tossi-anaf-registry,tossi-anaf-orchestration"},
                 {name: TOSSIANAF_NAMESPACES, value: "{{ TossiANAF.core.namespace }},{{ ns }}"},
                 {name: NODE_KUBELET_UNITS, value: "kubelet"},
                 {name: NODE_CRICTL, value: "crictl --runtime-endpoint unix:///run/containerd/containerd.sock"},
@@ -290,15 +290,15 @@ data:
 # the A2A-T spine (upstream components: their settings keep their upstream names, OPENAN_*)
 apiVersion: apps/v1
 kind: Deployment
-metadata: {name: registry-center, namespace: {{ ns }}, labels: {app: registry-center}}
+metadata: {name: tossi-anaf-registry, namespace: {{ ns }}, labels: {app: tossi-anaf-registry}}
 spec:
   replicas: 1
-  selector: {matchLabels: {app: registry-center}}
+  selector: {matchLabels: {app: tossi-anaf-registry}}
   template:
-    metadata: {labels: {app: registry-center}}
+    metadata: {labels: {app: tossi-anaf-registry}}
     spec:
       containers:
-        - name: registry-center
+        - name: tossi-anaf-registry
           image: {{ release.images.registry_center }}
           imagePullPolicy: IfNotPresent
           args: ["serve"]
@@ -311,27 +311,27 @@ spec:
 ---
 apiVersion: v1
 kind: Service
-metadata: {name: registry-center, namespace: {{ ns }}}
-spec: {selector: {app: registry-center}, ports: [{port: 5000, targetPort: 5000}]}
+metadata: {name: tossi-anaf-registry, namespace: {{ ns }}}
+spec: {selector: {app: tossi-anaf-registry}, ports: [{port: 5000, targetPort: 5000}]}
 ---
 apiVersion: v1
 kind: Secret
-metadata: {name: orchestration-center-conf, namespace: {{ ns }}}
+metadata: {name: tossi-anaf-orchestration-conf, namespace: {{ ns }}}
 stringData:
   server.properties: |
     access_password={{ sec.ORCH_ACCESS_PASSWORD | hash('sha256') }}
 ---
 apiVersion: apps/v1
 kind: Deployment
-metadata: {name: orchestration-center, namespace: {{ ns }}, labels: {app: orchestration-center}}
+metadata: {name: tossi-anaf-orchestration, namespace: {{ ns }}, labels: {app: tossi-anaf-orchestration}}
 spec:
   replicas: 1
-  selector: {matchLabels: {app: orchestration-center}}
+  selector: {matchLabels: {app: tossi-anaf-orchestration}}
   template:
-    metadata: {labels: {app: orchestration-center}}
+    metadata: {labels: {app: tossi-anaf-orchestration}}
     spec:
       containers:
-        - name: orchestration-center
+        - name: tossi-anaf-orchestration
           image: {{ release.images.orchestration_center }}
           imagePullPolicy: IfNotPresent
           args: ["serve"]
@@ -339,7 +339,7 @@ spec:
           env: [{name: ORCH_IP, value: "0.0.0.0"}, {name: ORCH_PORT, value: "5001"},
                 {name: ORCH_ENABLE_HTTPS, value: "false"}, {name: ORCH_FORWARDED_ALLOW_IPS, value: "*"},
                 {name: PERSISTENCE_MODE, value: "file"},
-                {name: AGENT_REGISTRY_URL, value: "http://registry-center.{{ ns }}:5000"},
+                {name: AGENT_REGISTRY_URL, value: "http://tossi-anaf-registry.{{ ns }}:5000"},
                 {name: PYTHONUNBUFFERED, value: "1"},
 {% if TossiANAF.llm.url %}
                 {name: LLM_CHAT_URL, value: "{{ TossiANAF.llm.url ~ '/chat/completions' }}"},
@@ -350,12 +350,12 @@ spec:
           envFrom: [{secretRef: {name: tossi-anaf-models, optional: true}}]
           volumeMounts:
             - {name: auth-conf, mountPath: /opt/orchestration-center/etc/conf/server.properties, subPath: server.properties, readOnly: true}
-      volumes: [{name: auth-conf, secret: {secretName: orchestration-center-conf}}]
+      volumes: [{name: auth-conf, secret: {secretName: tossi-anaf-orchestration-conf}}]
 ---
 apiVersion: v1
 kind: Service
-metadata: {name: orchestration-center, namespace: {{ ns }}}
-spec: {selector: {app: orchestration-center}, ports: [{port: 5001, targetPort: 5001}]}
+metadata: {name: tossi-anaf-orchestration, namespace: {{ ns }}}
+spec: {selector: {app: tossi-anaf-orchestration}, ports: [{port: 5001, targetPort: 5001}]}
 ---
 # #6 the read-only analysis sandbox (TossiANAF_core/sandbox.py): runs the small programs an investigation asks for over
 # evidence it already read. No network (the NetworkPolicy below: in only from this namespace, nothing out — not even

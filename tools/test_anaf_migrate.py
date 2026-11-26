@@ -13,7 +13,7 @@ def test_names_move_and_others_stay():
     assert m.new_name("TOSSIAN_KB_MODE") == "TOSSIANAF_KB_MODE"
     assert m.new_name("tossi-anomaly-core") == "tossi-anomaly-core"
     assert m.new_name("tossi-anaf-tokens") == "tossi-anaf-tokens"            # twice changes nothing
-    assert m.new_name("orchestration-center-conf") == "orchestration-center-conf"
+    assert m.new_name("orchestration-center-conf") == "tossi-anaf-orchestration-conf"
 
 
 def test_token_keys_are_renamed_with_their_values_and_a_new_key_already_set_wins():

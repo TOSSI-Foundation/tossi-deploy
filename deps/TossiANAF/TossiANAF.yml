@@ -169,7 +169,7 @@
     - name: agents running
       ansible.builtin.script: "files/wait-ready.sh {{ TossiANAF.namespace }} deploy/{{ item }} 300"
       environment: {KUBECTL: "{{ kubectl }}"}
-      loop: [toolgateway, registry-center, orchestration-center, master-agent, infra-agent]
+      loop: [toolgateway, tossi-anaf-registry, tossi-anaf-orchestration, master-agent, infra-agent]
       changed_when: false
       become: true
       tags: install
