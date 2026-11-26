@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 TOSSI Foundation
 # SPDX-License-Identifier: Apache-2.0
 # Calico (operator-managed): VXLAN across subnets, network policy, and Goldmane + Whisker flow logs (what talked to
-# what, allowed or denied) that the TossiAN agents read when they diagnose traffic.
+# what, allowed or denied) that the TossiANAF agents read when they diagnose traffic.
 apiVersion: operator.tigera.io/v1
 kind: Installation
 metadata: {name: default}

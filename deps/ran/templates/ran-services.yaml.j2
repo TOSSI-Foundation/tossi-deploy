@@ -1,12 +1,12 @@
 # The TOSSI RAN services beside the platform (deps/ran/ran-services.yml), in the NMS's namespace: the RAN pages' live
 # backend (ran-live) and the RAN layer agents (ran-agents), one image. They reach each RAN cluster through its API with
 # the TOSSI RAN deploy agent's kubeconfig, on the server picked in the RAN Deploy tab (its "target" file): read only.
-{% set ns = TossiAN.nms_namespace | default('tossi-nms') %}
+{% set ns = TossiANAF.nms_namespace | default('tossi-nms') %}
 {% set env = {"TOSSI_RAN_LIVE_TOKEN": sec.TOSSI_RAN_LIVE_TOKEN, "TOSSI_AGENTS_TOKEN": sec.TOSSI_RAN_AGENTS_TOKEN} %}
-{% if sec.TOSSIAN_AGENT_TOKEN | default('') %}
-{#- the TossiAN master's change lock: the layer agents' gateway takes it before every change (ran-agents master_lease) #}
-{% set _ = env.update({"TOSSI_MASTER_LEASE_URL": "http://master-agent." ~ TossiAN.namespace ~ ".svc.cluster.local:8090/api/v1/agents/lease",
-                       "TOSSI_MASTER_LEASE_TOKEN": sec.TOSSIAN_AGENT_TOKEN}) %}
+{% if sec.TOSSIANAF_AGENT_TOKEN | default('') %}
+{#- the TossiANAF master's change lock: the layer agents' gateway takes it before every change (ran-agents master_lease) #}
+{% set _ = env.update({"TOSSI_MASTER_LEASE_URL": "http://master-agent." ~ TossiANAF.namespace ~ ".svc.cluster.local:8090/api/v1/agents/lease",
+                       "TOSSI_MASTER_LEASE_TOKEN": sec.TOSSIANAF_AGENT_TOKEN}) %}
 {% endif %}
 apiVersion: v1
 kind: Secret

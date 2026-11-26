@@ -20,7 +20,7 @@
       ansible.builtin.shell: |
         umask 077; f=/etc/tossi/secrets.env
         grep -q '^TOSSI_RAN_DEPLOY_TOKEN=' $f || echo "TOSSI_RAN_DEPLOY_TOKEN=$(openssl rand -hex 32)" >> $f
-        { grep '^TOSSI_RAN_DEPLOY_TOKEN=' $f; sed -n 's/^TOSSIAN_AGENT_TOKEN=/TOSSI_RAN_MASTER_TOKEN=/p' $f; echo 'TOSSI_RAN_AGENT_ADDR={{ addr }}'; } > /etc/tossi/ran-deploy.env
+        { grep '^TOSSI_RAN_DEPLOY_TOKEN=' $f; sed -n 's/^TOSSIANAF_AGENT_TOKEN=/TOSSI_RAN_MASTER_TOKEN=/p' $f; echo 'TOSSI_RAN_AGENT_ADDR={{ addr }}'; } > /etc/tossi/ran-deploy.env
         chmod 600 /etc/tossi/ran-deploy.env   # the deploy agent reads both: it connects RAN stacks to TossiCore
       no_log: true
       changed_when: false
@@ -78,7 +78,7 @@
           Environment=TOSSI_RAN_MASTER_URL=http://127.0.0.1:30890
           Environment=TOSSI_RAN_AGENT_ADDR={{ addr }} TOSSI_RAN_HELM={{ home }}/tossi-ran-helm TOSSI_RAN_VAR={{ var }} KUBECONFIG={{ kubeconfig }} HOME=/root
           # its chat thinks with the NMS AI model page's main model, like every TOSSI agent (the Secret that page saves)
-          Environment=TOSSI_AI_MODELS=host/{{ TossiAN.namespace }}/tossi-an-models
+          Environment=TOSSI_AI_MODELS=host/{{ TossiANAF.namespace }}/tossi-anaf-models
           # AI studio: the data lake it trains from (the runs the RAN live backend keeps, deps/ran ran-services) and the
           # training image (release.yaml release.ran)
           Environment=TOSSI_RAN_RUNS_DIR=/var/lib/tossi/ran-runs TOSSI_RAN_ML_IMAGE={{ (release.ran | default({})).ml_image | default('') }} TOSSI_RAN_ML_IMAGE_CUDA={{ (release.ran | default({})).ml_image_cuda | default('') }}

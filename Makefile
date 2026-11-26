@@ -91,30 +91,30 @@ tossi-verify:
 	ansible-playbook -i $(HOSTS_INI_FILE) $(TOSSI_ROOT_DIR)/verify-core.yml \
 		--extra-vars "ROOT_DIR=$(ROOT_DIR)" --extra-vars $(EXTRA_VARS)
 
-#### TossiAN platform: the agents and the NMS (the deploy agent's platform steps) ####
-TossiAN-install:
-	ansible-playbook -i $(HOSTS_INI_FILE) $(TOSSI_ROOT_DIR)/deps/TossiAN/TossiAN.yml --tags install \
+#### TossiANAF platform: the agents and the NMS (the deploy agent's platform steps) ####
+TossiANAF-install:
+	ansible-playbook -i $(HOSTS_INI_FILE) $(TOSSI_ROOT_DIR)/deps/TossiANAF/TossiANAF.yml --tags install \
 		--extra-vars "ROOT_DIR=$(ROOT_DIR)" --extra-vars $(EXTRA_VARS)
 tossi-learning-install:
-	ansible-playbook -i $(HOSTS_INI_FILE) $(TOSSI_ROOT_DIR)/deps/TossiAN/TossiAN.yml --tags learning \
+	ansible-playbook -i $(HOSTS_INI_FILE) $(TOSSI_ROOT_DIR)/deps/TossiANAF/TossiANAF.yml --tags learning \
 		--extra-vars "ROOT_DIR=$(ROOT_DIR)" --extra-vars $(EXTRA_VARS)
 tossi-learning-uninstall:
-	ansible-playbook -i $(HOSTS_INI_FILE) $(TOSSI_ROOT_DIR)/deps/TossiAN/TossiAN.yml --tags learning-uninstall \
+	ansible-playbook -i $(HOSTS_INI_FILE) $(TOSSI_ROOT_DIR)/deps/TossiANAF/TossiANAF.yml --tags learning-uninstall \
 		--extra-vars "ROOT_DIR=$(ROOT_DIR)" --extra-vars $(EXTRA_VARS)
 tossi-monitoring-install:
-	ansible-playbook -i $(HOSTS_INI_FILE) $(TOSSI_ROOT_DIR)/deps/TossiAN/TossiAN.yml --tags monitoring \
+	ansible-playbook -i $(HOSTS_INI_FILE) $(TOSSI_ROOT_DIR)/deps/TossiANAF/TossiANAF.yml --tags monitoring \
 		--extra-vars "ROOT_DIR=$(ROOT_DIR)" --extra-vars $(EXTRA_VARS)
 tossi-monitoring-uninstall:
-	ansible-playbook -i $(HOSTS_INI_FILE) $(TOSSI_ROOT_DIR)/deps/TossiAN/TossiAN.yml --tags monitoring-uninstall \
+	ansible-playbook -i $(HOSTS_INI_FILE) $(TOSSI_ROOT_DIR)/deps/TossiANAF/TossiANAF.yml --tags monitoring-uninstall \
 		--extra-vars "ROOT_DIR=$(ROOT_DIR)" --extra-vars $(EXTRA_VARS)
 tossi-nms-install:
-	ansible-playbook -i $(HOSTS_INI_FILE) $(TOSSI_ROOT_DIR)/deps/TossiAN/TossiAN.yml --tags nms \
+	ansible-playbook -i $(HOSTS_INI_FILE) $(TOSSI_ROOT_DIR)/deps/TossiANAF/TossiANAF.yml --tags nms \
 		--extra-vars "ROOT_DIR=$(ROOT_DIR)" --extra-vars $(EXTRA_VARS)
 tossi-nms-uninstall:
-	ansible-playbook -i $(HOSTS_INI_FILE) $(TOSSI_ROOT_DIR)/deps/TossiAN/TossiAN.yml --tags nms-uninstall \
+	ansible-playbook -i $(HOSTS_INI_FILE) $(TOSSI_ROOT_DIR)/deps/TossiANAF/TossiANAF.yml --tags nms-uninstall \
 		--extra-vars "ROOT_DIR=$(ROOT_DIR)" --extra-vars $(EXTRA_VARS)
-TossiAN-uninstall:
-	ansible-playbook -i $(HOSTS_INI_FILE) $(TOSSI_ROOT_DIR)/deps/TossiAN/TossiAN.yml --tags uninstall \
+TossiANAF-uninstall:
+	ansible-playbook -i $(HOSTS_INI_FILE) $(TOSSI_ROOT_DIR)/deps/TossiANAF/TossiANAF.yml --tags uninstall \
 		--extra-vars "ROOT_DIR=$(ROOT_DIR)" --extra-vars $(EXTRA_VARS)
 
 

@@ -125,10 +125,12 @@ use_local_config() {
 # ---------------------------------------------------------------- secrets
 # Every token and password, made once (root only); a second install keeps them. They are never printed.
 secrets() {
+	# an install from before the ANAF rename: the agents' state folder and the token keys move to the new names first
+	sudo python3 "$ROOT/tools/anaf_migrate.py" host | while read -r l; do case "$l" in *nothing*|*"no file"*) ;; *) ok "$l";; esac; done
 	sudo sh -c 'umask 077; mkdir -p /etc/tossi; f=/etc/tossi/secrets.env; touch $f
 		add() { grep -q "^$1=" $f || echo "$1=$2" >> $f; }
-		add TOSSIAN_AGENT_TOKEN "$(openssl rand -hex 32)"
-		add TOSSIAN_OPERATOR_TOKEN "$(openssl rand -hex 32)"
+		add TOSSIANAF_AGENT_TOKEN "$(openssl rand -hex 32)"
+		add TOSSIANAF_OPERATOR_TOKEN "$(openssl rand -hex 32)"
 		add TOSSI_DEPLOY_TOKEN "$(openssl rand -hex 32)"
 		add TOSSI_RAN_DEPLOY_TOKEN "$(openssl rand -hex 32)"
 		add TOSSI_SMO_DEPLOY_TOKEN "$(openssl rand -hex 32)"
@@ -170,7 +172,7 @@ deploy_agent() {
 	nms: {url: "http://127.0.0.1:5000", address: "${NMS_IP:-$node_ip}"}
 	YAML
 	sudo sh -c "umask 077; grep -E '^(TOSSI_DEPLOY_TOKEN|TOSSI_NMS_USER|TOSSI_NMS_PASSWORD)=' /etc/tossi/secrets.env > /etc/tossi/deploy.env
-		sed -n 's/^TOSSIAN_AGENT_TOKEN=/AGENT_TOKEN=/p' /etc/tossi/secrets.env >> /etc/tossi/deploy.env"
+		sed -n 's/^TOSSIANAF_AGENT_TOKEN=/AGENT_TOKEN=/p' /etc/tossi/secrets.env >> /etc/tossi/deploy.env"
 	local env="PYTHONPATH=/opt/tossi/deploy-agent TOSSI_DEPLOY_SITE=/etc/tossi/TossiCore.yaml TOSSI_DEPLOY_STATE=/var/lib/tossi/deploy"
 	env="$env ACTION_REPORT_URL=http://127.0.0.1:30890/api/v1/agents/activity"
 	sudo tee /usr/local/bin/tossi-core >/dev/null <<-SH
@@ -201,7 +203,7 @@ deploy_agent() {
 
 # The release's inventory for one server: `local` (this host, no SSH) or user@address, reached with the agents'
 # own key (a server is connected once, on the NMS Servers page, for the agents and the deploy agent alike).
-KEY=/var/lib/tossi-an/ssh/id_ed25519
+KEY=/var/lib/tossi-anaf/ssh/id_ed25519
 cmd_target() {
 	local name=${1:?usage: ./tossi target <name> <user@address|local> [port]} ssh=${2:?usage: ./tossi target <name> <user@address|local> [port]} port=${3:-22}
 	[[ "$name" =~ ^[a-z0-9][a-z0-9-]{0,62}$ ]] || die "not a server name: $name"
@@ -210,7 +212,7 @@ cmd_target() {
 	if [ "$ssh" = local ]; then
 		out=$(bash -c "$probe")
 	else
-		out=$(ssh -i $KEY -p "$port" -o BatchMode=yes -o ConnectTimeout=10 -o UserKnownHostsFile=/var/lib/tossi-an/ssh/known_hosts \
+		out=$(ssh -i $KEY -p "$port" -o BatchMode=yes -o ConnectTimeout=10 -o UserKnownHostsFile=/var/lib/tossi-anaf/ssh/known_hosts \
 			-o StrictHostKeyChecking=accept-new "$ssh" "$probe") || die "cannot reach $ssh with the agents' key (is it connected on the NMS Servers page?)"
 	fi
 	read -r iface node_ip ran_subnet <<<"$out"
@@ -227,7 +229,7 @@ EOF
 		host="node1 ansible_connection=local ansible_host=127.0.0.1 ansible_user=$(id -un)"
 	else
 		host="node1 ansible_host=${ssh#*@} ansible_user=${ssh%@*} ansible_port=$port ansible_ssh_private_key_file=$KEY"
-		host="$host ansible_ssh_common_args='-o UserKnownHostsFile=/var/lib/tossi-an/ssh/known_hosts -o StrictHostKeyChecking=accept-new'"
+		host="$host ansible_ssh_common_args='-o UserKnownHostsFile=/var/lib/tossi-anaf/ssh/known_hosts -o StrictHostKeyChecking=accept-new'"
 	fi
 	printf '# tossi-target %s\n[all]\n%s\n[master_nodes]\nnode1\n[worker_nodes]\n[gnbsim_nodes]\nnode1\n' "$ssh" "$host" > "targets/$name.ini"
 	ok "targets/$name: interface $iface, address $node_ip, RAN subnet $ran_subnet"
@@ -374,7 +376,7 @@ cmd_uninstall() {
 		echo "  Kubernetes, its network and settings …"
 		[ -f targets/host.ini ] || quiet ./tossi target host local
 		quiet sudo -E ./tossi make --target host k8s-uninstall
-		sudo rm -rf /etc/tossi /var/lib/tossi /var/lib/tossi-an
+		sudo rm -rf /etc/tossi /var/lib/tossi /var/lib/tossi-anaf
 		sudo rm -rf targets vars/local.yml hosts.local.ini        # targets/ is the deploy agent's (root)
 		echo "  Kubernetes and the TOSSI settings: removed (Ansible stays, for the next install)"
 	fi

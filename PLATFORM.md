@@ -12,10 +12,10 @@ Contents: [Pieces](#the-pieces) · [Architecture](#architecture) · [TossiCore](
 | Piece | Source | What it is |
 |---|---|---|
 | Installer | this repo (`tossi-deploy`) | `./tossi`: kubeadm cluster, then the platform; Ansible playbooks under `deps/` |
-| TossiCore deploy agent | `bundle/tossi-deploy-agent.tar.gz` (TossiAN `deploy_agent`), pinned by sha256 in [release.yaml](release.yaml) | plain Python on the host; deploys the platform and TossiCore from a blueprint, no model on that path |
+| TossiCore deploy agent | `bundle/tossi-deploy-agent.tar.gz` (Tossi ANAF `deploy_agent`), pinned by sha256 in [release.yaml](release.yaml) | plain Python on the host; deploys the platform and TossiCore from a blueprint, no model on that path |
 | TOSSI NMS (dashboard) | `nms185` | Go backend (`webconsole`) + Next.js UI + MongoDB; also the core's configuration server |
 | TossiCore | images pinned in [release.yaml](release.yaml) | 5G SA core: AMF, SMF, NRF, AUSF, UDM, UDR, NSSF, PCF, NEF, LMF, NWDAF, MCX, BESS UPF or eUPF |
-| TossiAN | `tossi-an-agents` image, [deps/TossiAN](deps/TossiAN) | the agents that watch, diagnose and repair TossiCore and the RAN, with the A2A-T registry and orchestration center |
+| Tossi ANAF | `tossi-anaf-agents` image, [deps/Tossi ANAF](deps/Tossi ANAF) | the agents that watch, diagnose and repair TossiCore and the RAN, with the A2A-T registry and orchestration center |
 | RAN deploy agent | `tossi-ran-helm/agent` (copied to `ran/tossi-ran-helm`, gitignored) | deploys every RAN stack through Helm charts |
 | SMO deploy agent | `nms185/smo-agent` (copied to `smo/smo-agent`, gitignored), [deps/smo](deps/smo) | installs and watches the O-RAN SC SMO (`it/dep`, `smo-install`) on this server's Kubernetes, or on another server the agents reach over SSH (listed by the master, reached with the agents' key: nothing is pre-installed there); plain Python, no model |
 | SMO ops agent | `nms185/smo-ops-agent` (copied to `smo-ops/smo-ops-agent`, gitignored), [deps/smo-ops](deps/smo-ops) | watches the SMO the deploy agent installed, lets the model debug what is wrong and fixes it as the autonomy level allows (L1 at install: proposes only); waits while the deploy agent works |
@@ -43,7 +43,7 @@ flowchart LR
       LIVE["ran-live :8102"]
       LA["ran-agents :8100<br/>RAN layer agents, MCP"]
     end
-    subgraph an["tossi-an"]
+    subgraph an["tossi-anaf"]
       MA["master-agent<br/>judge, fleet supervisor<br/>status :30890"]
       IA["infra-agent<br/>the executor"]
       SA["core + RAN agents<br/>cp, upf, cu, du"]
@@ -106,11 +106,11 @@ then routed, with the target's token added on the way:
 | `/api/ran/agents*` | RAN layer agents (:8100) | `TOSSI_RAN_AGENTS_URL`, `TOSSI_RAN_AGENTS_TOKEN` |
 | everything else under `/api/ran` | RAN live backend (:8102), which reads each gNB's remote-control WebSocket | `TOSSI_RAN_URL`, `TOSSI_RAN_LIVE_TOKEN` |
 | core deploy, servers, links, TossiKB | TossiCore deploy agent (:8095, `/api/deploy/...`) | platform install |
-| agents, incidents, changes, intent, models | TossiAN master (status API, NodePort 30890) | platform install |
+| agents, incidents, changes, intent, models | Tossi ANAF master (status API, NodePort 30890) | platform install |
 
 The deployed NMS routes the RAN paths in `backend/backend/webui_service/ran_proxy.go`. In development,
 `npm run dev:live` runs a gate on 127.0.0.1:4011 that does the same. All tokens live in `/etc/tossi/secrets.env`
-(root only); the NMS gets them through the Secret `nms-env`, the agents through `tossi-an-tokens`.
+(root only); the NMS gets them through the Secret `nms-env`, the agents through `tossi-anaf-tokens`.
 
 ### What the install runs
 
@@ -128,7 +128,7 @@ NMS Deploy page, on this server or any connected one.
 | Namespace / unit | What | Ports |
 |---|---|---|
 | `tossi-nms` | NMS, its MongoDB, `ran-live`, `ran-agents` | 5000 (UI + API), 5001 (`/nfconfig` for the NFs), 8102, 8100 |
-| `tossi-an` | TossiAN agents, tool gateway, A2A-T spine, TEI, sandbox | 30890 (master status, NodePort), 8000 (each agent's A2A), 8181, 5000/5001 (registry/orchestration, in-cluster) |
+| `tossi-anaf` | Tossi ANAF agents, tool gateway, A2A-T spine, TEI, sandbox | 30890 (master status, NodePort), 8000 (each agent's A2A), 8181, 5000/5001 (registry/orchestration, in-cluster) |
 | `monitoring` | Prometheus | 9090 |
 | `tossi-core` | TossiCore NFs, UPF, MongoDB, Kafka | 38412/SCTP (AMF N2), 8805 (PFCP), 2152 (GTP-U) |
 | `tossi-deploy.service` | TossiCore deploy agent (`/opt/tossi/deploy-agent`) | 8095 |
@@ -261,30 +261,30 @@ There are three families of agents. All of them change nothing on their own unle
 
 | Family | Watches | Runs in | Driven by |
 |---|---|---|---|
-| **TossiAN** | TossiCore, the cluster and the CU/DU | `tossi-an` namespace | measured facts; an LLM for open diagnoses |
+| **Tossi ANAF** | TossiCore, the cluster and the CU/DU | `tossi-anaf` namespace | measured facts; an LLM for open diagnoses |
 | **RAN layer agents** | each gNB's PHY, MAC, RLC, PDCP, RRC, slices, RU | `ran-agents` in `tossi-nms` | cheap detectors wake an LLM loop over typed tools |
 | **Deploy agent chat** | the RAN stacks and their deploy jobs | RAN deploy agent | the operator's questions |
 
-### TossiAN components
+### Tossi ANAF components
 
 | Component | Role |
 |---|---|
 | `master-agent` | the judge (`MASTER_MODE=judge`, every 30 s): collects facts from every agent, opens and closes incidents, decides what may act, keeps leases and act tokens. Its **fleet supervisor** starts the core/RAN agent templates for each stack it watches, on whichever server. Serves the status API the NMS reads (NodePort 30890) and the A2A endpoint. Reads the RAN layer agents' state as facts and puts their cards in the registry. |
-| `infra-agent` | **the executor**: the one agent allowed to change things (`TOSSIAN_EXECUTORS=infra-agent`). Privileged with host PID, so it can `nsenter` for `crictl` / `systemctl`. Reads nodes, pods, logs and events cluster-wide; can delete pods. Runs the LAN scan for new servers. |
+| `infra-agent` | **the executor**: the one agent allowed to change things (`TOSSIANAF_EXECUTORS=infra-agent`). Privileged with host PID, so it can `nsenter` for `crictl` / `systemctl`. Reads nodes, pods, logs and events cluster-wide; can delete pods. Runs the LAN scan for new servers. |
 | `tossicore-cp-agent` | watches the control-plane NFs (readiness, registrations, KPIs) |
 | `tossicore-upf-agent` | watches the user plane (PFCP association, data path, routes host vs UPF pod) |
 | `cu-agent`, `du-agent` | watch the OCUDU CU and DU (`ocudu` namespace): their pods, ConfigMaps and remote commands (`log` on the CU; `log`, `tx_gain`, `rx_gain` on the DU); the AMF's readiness from the cp-agent as a dependency |
-| `toolgateway` | every tool call from every agent goes through it (`TOSSIAN_TOOLGATEWAY_MANDATORY=1`), checked against the agent and operator tokens, and audited to `gateway-audit.jsonl` |
+| `toolgateway` | every tool call from every agent goes through it (`TOSSIANAF_TOOLGATEWAY_MANDATORY=1`), checked against the agent and operator tokens, and audited to `gateway-audit.jsonl` |
 | `registry-center`, `orchestration-center` | the A2A-T spine: agent cards and discovery, and multi-agent orchestration (with its own LLM chat settings) |
 | `tei-embed` | the embedding model (bge-m3 on CPU) the agents' learning memory uses |
-| `tossi-an-sandbox` | optional: runs small stdlib-only programs an investigation asks for, over evidence it already read. No network (not even DNS), no cluster token, non-root, read-only root, 64 MB in-memory `/tmp` |
+| `tossi-anaf-sandbox` | optional: runs small stdlib-only programs an investigation asks for, over evidence it already read. No network (not even DNS), no cluster token, non-root, read-only root, 64 MB in-memory `/tmp` |
 | Prometheus (`monitoring`) | scrapes every endpoint whose port is named `prometheus-exporter` (every NF and the UPF); the agents' KPIs read it; 7 days / 4 GB retention |
 
 The core, UPF, CU and DU agents ship as Deployments at **0 replicas**: templates. The fleet supervisor scales them when
 the operator watches a stack on a server, or when the deploy agent deploys one. An install keeps whatever the fleet is
 running (its replica counts and per-site ConfigMaps).
 
-All agents share a state folder on the control-plane node (`/var/lib/tossi-an`): memory, vectors, audit logs, the
+All agents share a state folder on the control-plane node (`/var/lib/tossi-anaf`): memory, vectors, audit logs, the
 downloaded embedding model.
 
 ### How an incident is handled
@@ -306,10 +306,10 @@ flowchart LR
    reopens the same incident; from the fifth time the incident is tagged as recurring: whatever closes it is not
    removing the cause.
 3. **Diagnose.** Measured causes and learned fixes first. The LLM is used only for open diagnoses, and only through
-   typed tools (`TOSSIAN_LLM_TYPED_ONLY=on`). Without a model configured, the agents still work on measured causes and
+   typed tools (`TOSSIANAF_LLM_TYPED_ONLY=on`). Without a model configured, the agents still work on measured causes and
    learned fixes. Tool results from an older agent build are not treated as evidence.
 4. **Act.** Only the executor acts, and only if all of these hold:
-   - actions are not frozen (`TossiAN.freeze: "off"`; `on` = watch and diagnose only);
+   - actions are not frozen (`Tossi ANAF.freeze: "off"`; `on` = watch and diagnose only);
    - the diagnosis confidence is at least 0.7 (0.8 for infra and the RAN agents);
    - the target is not protected (MongoDB, NRF, etcd, the registry and orchestration center);
    - it stays inside the blast window (600 s) and the state-change limit.
@@ -340,12 +340,12 @@ one file.
 
 | What | Where it is set | Notes |
 |---|---|---|
-| LLM | NMS › AI model (Secret `tossi-an-models`), install default `TossiAN.llm` | any OpenAI-compatible server; tested before it is saved; saving restarts the agents. Empty = no model. |
-| Model slots | `TossiAN.model_slots` (default 2) | concurrent calls per model server. Measured: 2 diagnosis-sized calls run as fast as one; 3–4 slow each down and diagnoses time out |
-| Learning memory | `skillhub.db` (SQLite), `vectors.db`, `audit.jsonl` in `/var/lib/tossi-an` | embeddings from TEI; the bge-m3 model (~2 GB) downloads once on the first install, and TEI needs ~12 GB RAM |
+| LLM | NMS › AI model (Secret `tossi-anaf-models`), install default `Tossi ANAF.llm` | any OpenAI-compatible server; tested before it is saved; saving restarts the agents. Empty = no model. |
+| Model slots | `Tossi ANAF.model_slots` (default 2) | concurrent calls per model server. Measured: 2 diagnosis-sized calls run as fast as one; 3–4 slow each down and diagnoses time out |
+| Learning memory | `skillhub.db` (SQLite), `vectors.db`, `audit.jsonl` in `/var/lib/tossi-anaf` | embeddings from TEI; the bge-m3 model (~2 GB) downloads once on the first install, and TEI needs ~12 GB RAM |
 | TossiKB | install question (`off` / `local` / `online`), then NMS › Knowledge base | packs: `base` (always), `core` (3GPP 23/24/29/33, SBI/PFCP/NAS/GTP-U/NGAP, core source code and quirks), `ran` (3GPP 36/38, O-RAN, FAPI, RAN source code and quirks). Local mode downloads the packs and runs TossiKB on this server. A wrong address or key keeps it off. |
 
-Settings for TossiAN at install are under `TossiAN:` in [vars/main.yml](vars/main.yml): namespace, `freeze`,
+Settings for Tossi ANAF at install are under `Tossi ANAF:` in [vars/main.yml](vars/main.yml): namespace, `freeze`,
 `sandbox`, `llm`, the core's namespace and database, and the CU/DU names the RAN agents watch.
 
 ### RAN layer agents

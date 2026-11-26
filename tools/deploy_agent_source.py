@@ -9,7 +9,7 @@ pins it like an image:
 
   release:
     deploy_agent:
-      version: 1.0-20261114-0640            # TossiAN's version (the agents' image has the same tag)
+      version: 1.0-20261114-0640            # TossiANAF's version (the agents' image has the same tag)
       sha256: <the tarball's checksum>
       url: ""                               # where to download it; {version} is filled in; empty: the bundle only
 

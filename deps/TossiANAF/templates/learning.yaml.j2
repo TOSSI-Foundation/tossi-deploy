@@ -8,7 +8,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: tei-embed
-  namespace: {{ TossiAN.namespace }}
+  namespace: {{ TossiANAF.namespace }}
   labels: {app: tei-embed}
 spec:
   replicas: 1
@@ -26,16 +26,16 @@ spec:
           # one tokenizer per CPU by default (48 on a big server), and the warm-up runs bge-m3's whole 8192-token context
           # (attention grows with its square): OOM-killed at 6 and at 12 GiB. The batch is the smallest the model
           # allows (one full context); incident texts are short, only the warm-up and a huge input reach the peak
-          args: ["--model-id", "{{ TossiAN.embed_model | default('BAAI/bge-m3') }}", "--port", "80", "--auto-truncate",
-                 "--tokenization-workers", "{{ TossiAN.embed_workers | default(4) }}",
-                 "--max-batch-tokens", "{{ TossiAN.embed_batch_tokens | default(8192) }}"]
+          args: ["--model-id", "{{ TossiANAF.embed_model | default('BAAI/bge-m3') }}", "--port", "80", "--auto-truncate",
+                 "--tokenization-workers", "{{ TossiANAF.embed_workers | default(4) }}",
+                 "--max-batch-tokens", "{{ TossiANAF.embed_batch_tokens | default(8192) }}"]
           env:
             - {name: HUGGINGFACE_HUB_CACHE, value: /data}
             # its CPU runtime starts a thread per core: bounded, so the agents' embeddings never take the cores the user
             # plane and the API server need (live 2026-10-30: ~18 of 48 cores, the server's load at 75)
-            - {name: OMP_NUM_THREADS, value: "{{ TossiAN.embed_cpu | default(8) }}"}
-            - {name: MKL_NUM_THREADS, value: "{{ TossiAN.embed_cpu | default(8) }}"}
-            - {name: RAYON_NUM_THREADS, value: "{{ TossiAN.embed_cpu | default(8) }}"}
+            - {name: OMP_NUM_THREADS, value: "{{ TossiANAF.embed_cpu | default(8) }}"}
+            - {name: MKL_NUM_THREADS, value: "{{ TossiANAF.embed_cpu | default(8) }}"}
+            - {name: RAYON_NUM_THREADS, value: "{{ TossiANAF.embed_cpu | default(8) }}"}
           ports:
             - {name: http, containerPort: 80}
           readinessProbe:
@@ -49,8 +49,8 @@ spec:
           # measured on one 2026-10-29: 11.6 GiB held after the warm-up (ONNX keeps its peak arena), so the request is
           # what it really uses and the limit leaves a third more
           resources:
-            requests: {cpu: 500m, memory: {{ TossiAN.embed_memory_request | default('12Gi') }}}
-            limits: {cpu: "{{ TossiAN.embed_cpu | default(8) }}", memory: {{ TossiAN.embed_memory | default('16Gi') }}}
+            requests: {cpu: 500m, memory: {{ TossiANAF.embed_memory_request | default('12Gi') }}}
+            limits: {cpu: "{{ TossiANAF.embed_cpu | default(8) }}", memory: {{ TossiANAF.embed_memory | default('16Gi') }}}
           volumeMounts:
             - {name: cache, mountPath: /data}
       volumes:
@@ -61,7 +61,7 @@ apiVersion: v1
 kind: Service
 metadata:
   name: tei-embed
-  namespace: {{ TossiAN.namespace }}
+  namespace: {{ TossiANAF.namespace }}
 spec:
   selector: {app: tei-embed}
   ports:

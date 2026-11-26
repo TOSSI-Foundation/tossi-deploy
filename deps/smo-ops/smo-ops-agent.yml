@@ -5,10 +5,10 @@
 # watches the SMO the deploy agent installed (onap, nonrtric, smo), finds what is wrong (pods, component APIs, rApp leftovers),
 # lets the model debug it and, as the autonomy level allows, fixes it. The NMS's TOSSI SMO Ops agent page talks to it through the
 # NMS (/api/smo-ops). It keeps out of the deploy agent's way: it reads its state and shares its lock (smo-agent's folder below).
-# The model: with TossiAN here, the AI Gateway (the master's model pool, the AI model page's model: its calls queue with every
-# agent's); else the NMS AI model page's Secret (tossi-an-models), or the one set on the Ops agent page. Every fix and undo
+# The model: with TossiANAF here, the AI Gateway (the master's model pool, the AI model page's model: its calls queue with every
+# agent's); else the NMS AI model page's Secret (tossi-anaf-models), or the one set on the Ops agent page. Every fix and undo
 # first takes the platform's one change lock (the master's lease), so it never changes what another agent changes. It starts
-# at autonomy L1 (it changes nothing until the operator raises the level on the page). Its token, and the TossiAN agent
+# at autonomy L1 (it changes nothing until the operator raises the level on the page). Its token, and the TossiANAF agent
 # token for the gateway and the lock, come from /etc/tossi/secrets.env (never shown).
 #   tag install     installs or updates it      tag uninstall   stops and removes it (its state stays)
 # Settings (vars, all optional): smo_ops.autonomy (L1), smo_ops.logins ("off"; "on" lets it read the ONAP API users' Secrets
@@ -23,13 +23,13 @@
     deploy_var: /var/lib/tossi/smo-agent                 # the SMO deploy agent's state and lock (deps/smo)
     addr: "{{ core.amf.ip }}:8101"
     ops: "{{ smo_ops | default({}) }}"
-    master: "{{ TossiAN.master_url | default('http://127.0.0.1:30890') }}"   # the TossiAN master on this server (NodePort)
+    master: "{{ TossiANAF.master_url | default('http://127.0.0.1:30890') }}"   # the TossiANAF master on this server (NodePort)
   tasks:
-    - name: its token (made once, kept; not shown), and the TossiAN agent token for the AI Gateway and the change lock
+    - name: its token (made once, kept; not shown), and the TossiANAF agent token for the AI Gateway and the change lock
       ansible.builtin.shell: |
         umask 077; f=/etc/tossi/secrets.env
         grep -q '^TOSSI_SMO_OPS_TOKEN=' $f || echo "TOSSI_SMO_OPS_TOKEN=$(openssl rand -hex 32)" >> $f
-        t=$(grep '^TOSSIAN_AGENT_TOKEN=' $f | cut -d= -f2-)
+        t=$(grep '^TOSSIANAF_AGENT_TOKEN=' $f | cut -d= -f2-)
         { grep '^TOSSI_SMO_OPS_TOKEN=' $f | sed 's/^TOSSI_SMO_OPS_TOKEN=/TOSSI_OPS_TOKEN=/'
           if [ -n "$t" ]; then
             echo "TOSSI_MASTER_LEASE_TOKEN=$t"
@@ -38,7 +38,7 @@
         {% endif %}
           fi; } > /etc/tossi/smo-ops.env
         chmod 600 /etc/tossi/smo-ops.env
-        if [ -n "$t" ]; then echo tossian; fi
+        if [ -n "$t" ]; then echo tossianaf; fi
       register: ops_env
       no_log: true
       changed_when: false
@@ -67,11 +67,11 @@
           EnvironmentFile=/etc/tossi/smo-ops.env
           Environment=TOSSI_OPS_ADDR={{ addr }} TOSSI_OPS_VAR={{ var }} TOSSI_SMO_VAR={{ deploy_var }} KUBECONFIG=/etc/kubernetes/admin.conf HOME=/root PYTHONUNBUFFERED=1
           Environment=TOSSI_OPS_AUTONOMY={{ ops.autonomy | default('L1') }} TOSSI_OPS_SMO_LOGINS={{ '1' if (ops.logins | default('off')) in ['on', true] else '' }}
-          Environment=TOSSI_AI_MODELS=host/{{ TossiAN.namespace }}/tossi-an-models
+          Environment=TOSSI_AI_MODELS=host/{{ TossiANAF.namespace }}/tossi-anaf-models
           {% if ops.llm_url | default('') %}Environment=TOSSI_OPS_LLM_URL={{ ops.llm_url }} TOSSI_OPS_LLM_MODEL={{ ops.llm_model | default('') }}
-          {% elif 'tossian' in ops_env.stdout %}Environment=TOSSI_OPS_LLM_URL={{ master }}/api/v1/agents/llm/v1 TOSSI_OPS_LLM_MODEL=tossi-ai-gateway{% endif %}
+          {% elif 'tossianaf' in ops_env.stdout %}Environment=TOSSI_OPS_LLM_URL={{ master }}/api/v1/agents/llm/v1 TOSSI_OPS_LLM_MODEL=tossi-ai-gateway{% endif %}
 
-          {% if 'tossian' in ops_env.stdout %}Environment=TOSSI_MASTER_LEASE_URL={{ master }}/api/v1/agents/lease{% endif %}
+          {% if 'tossianaf' in ops_env.stdout %}Environment=TOSSI_MASTER_LEASE_URL={{ master }}/api/v1/agents/lease{% endif %}
 
 
           WorkingDirectory={{ home }}/smo-ops-agent

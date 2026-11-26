@@ -422,7 +422,7 @@
 # pulled, bad config) stops the wait at once with its pods, last log lines and events; the ones after it stop too.
 - name: running and ready
   ansible.builtin.script: >-
-    {{ playbook_dir }}/../TossiAN/files/wait-ready.sh tossi-core {{ item }} {{ core.helm.ready_timeout | default(300) }}
+    {{ playbook_dir }}/../TossiANAF/files/wait-ready.sh tossi-core {{ item }} {{ core.helm.ready_timeout | default(300) }}
   environment:
     KUBECTL: kubectl --kubeconfig {{ ansible_env.HOME }}/.kube/config
     STOP_FILE: /tmp/tossi-core-wait.stop

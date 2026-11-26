@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 TOSSI Foundation
 # SPDX-License-Identifier: Apache-2.0
 
-# The TossiAN platform on this server, run by the deploy agent's platform steps:
+# The TossiANAF platform on this server, run by the deploy agent's platform steps:
 #   tag install         the agents: master, infra, tool gateway, the A2A-T registry and orchestration center, and the
 #                       core's and the RAN's agents as templates (0 replicas: the master's fleet runs them for each
 #                       stack it watches, on whichever server it is deployed)
@@ -9,14 +9,23 @@
 #   tag nms-uninstall   removes the NMS (its database folder stays on disk)
 #   tag uninstall       removes the agents
 # Tokens and passwords come from /etc/tossi/secrets.env (made by ./tossi install, root only); they are never shown.
-- name: TossiAN platform
+- name: TossiANAF platform
   hosts: master_nodes[0]
   gather_facts: false
   vars:
-    state_dir: /var/lib/tossi-an         # memory, records, audit: on the control-plane node
+    state_dir: /var/lib/tossi-anaf         # memory, records, audit: on the control-plane node
     manifests: /etc/tossi/manifests
     kubectl: kubectl --kubeconfig /etc/kubernetes/admin.conf
   tasks:
+    - name: an install from before the ANAF rename - its secrets and settings copied to the new namespace (nothing overwritten)
+      ansible.builtin.script: "{{ playbook_dir }}/../../tools/anaf_migrate.py k8s"
+      args: {executable: python3}
+      register: anaf_copy
+      changed_when: "'copied' in anaf_copy.stdout and ': 0 object' not in anaf_copy.stdout"
+      no_log: true
+      become: true
+      tags: install
+
     - name: the TOSSI RAN, SMO, Near-RT RIC and O1 agents' tokens (made once on an install from before them; not shown)
       ansible.builtin.shell: |
         umask 077; f=/etc/tossi/secrets.env
@@ -54,7 +63,7 @@
     # stopped every agent at each install until the supervisor started it again (2026-10-29)
     - name: what the fleet runs, kept through the apply
       ansible.builtin.shell: |
-        {{ kubectl }} -n {{ TossiAN.namespace }} get deploy -l agents.tossi.org/role -o json 2>/dev/null | python3 -c '
+        {{ kubectl }} -n {{ TossiANAF.namespace }} get deploy -l agents.tossi.org/role -o json 2>/dev/null | python3 -c '
         import json, sys
         try:
             items = json.load(sys.stdin)["items"]
@@ -86,9 +95,9 @@
         set -eo pipefail
         umask 077
         t=$(mktemp)
-        grep -E '^(TOSSIAN_(AGENT|OPERATOR)_TOKEN|TOSSI_RAN_AGENTS_TOKEN|TOSSI_SMO_OPS_TOKEN)=' /etc/tossi/secrets.env > "$t"
-        {{ kubectl }} create namespace {{ TossiAN.namespace }} --dry-run=client -o yaml | {{ kubectl }} apply -f - >/dev/null
-        {{ kubectl }} -n {{ TossiAN.namespace }} create secret generic tossi-an-tokens \
+        grep -E '^(TOSSIANAF_(AGENT|OPERATOR)_TOKEN|TOSSI_RAN_AGENTS_TOKEN|TOSSI_SMO_OPS_TOKEN)=' /etc/tossi/secrets.env > "$t"
+        {{ kubectl }} create namespace {{ TossiANAF.namespace }} --dry-run=client -o yaml | {{ kubectl }} apply -f - >/dev/null
+        {{ kubectl }} -n {{ TossiANAF.namespace }} create secret generic tossi-anaf-tokens \
           --from-env-file="$t" --dry-run=client -o yaml | {{ kubectl }} apply -f -
         rm -f "$t"
       args: {executable: /bin/bash}
@@ -110,7 +119,7 @@
       tags: install
 
     - name: the agents' TossiKB Secret, if there is one
-      ansible.builtin.command: "{{ kubectl }} -n {{ TossiAN.namespace }} get secret tossi-an-kb -o name"
+      ansible.builtin.command: "{{ kubectl }} -n {{ TossiANAF.namespace }} get secret tossi-anaf-kb -o name"
       register: kb_have
       failed_when: false
       changed_when: false
@@ -122,11 +131,11 @@
       ansible.builtin.command:
         cmd: "{{ kubectl }} apply -f -"
         stdin: "{{ {'apiVersion': 'v1', 'kind': 'Secret', 'type': 'Opaque',
-                    'metadata': {'name': 'tossi-an-kb', 'namespace': TossiAN.namespace,
-                                 'labels': {'app.kubernetes.io/part-of': 'tossi-an'},
+                    'metadata': {'name': 'tossi-anaf-kb', 'namespace': TossiANAF.namespace,
+                                 'labels': {'app.kubernetes.io/part-of': 'tossi-anaf'},
                                  'annotations': {'tossi.org/set-by': 'install'}},
-                    'stringData': {'TOSSIAN_KB_MODE': kb.mode | default('off'), 'TOSSIAN_KB_URL': kb.url | default(''),
-                                   'TOSSIAN_KB_TOKEN': kb.key | default('')}} | to_json }}"
+                    'stringData': {'TOSSIANAF_KB_MODE': kb.mode | default('off'), 'TOSSIANAF_KB_URL': kb.url | default(''),
+                                   'TOSSIANAF_KB_TOKEN': kb.key | default('')}} | to_json }}"
       vars:
         kb: "{{ kb_raw.content | b64decode | from_json }}"
       register: kb_seed
@@ -148,20 +157,28 @@
     - name: agents restarted onto changed settings (the ones this apply did not already roll)
       ansible.builtin.shell: |
         rolled=$(printf '%s\n' "$APPLIED" | awk '$1 ~ /^deployment.apps\// && $2 == "configured" {print $1}')
-        for d in $({{ kubectl }} -n {{ TossiAN.namespace }} get deploy -o name); do
+        for d in $({{ kubectl }} -n {{ TossiANAF.namespace }} get deploy -o name); do
           case "$d" in */tei-embed) continue;; esac
-          printf '%s\n' "$rolled" | grep -qx "$d" || {{ kubectl }} -n {{ TossiAN.namespace }} rollout restart "$d"
+          printf '%s\n' "$rolled" | grep -qx "$d" || {{ kubectl }} -n {{ TossiANAF.namespace }} rollout restart "$d"
         done
       environment: {APPLIED: "{{ applied.stdout }}"}
-      when: "'configmap/tossi-an-config configured' in applied.stdout or 'configmap/ocudu-agent-config configured' in applied.stdout or kb_seed is changed"
+      when: "'configmap/tossi-anaf-config configured' in applied.stdout or 'configmap/ocudu-agent-config configured' in applied.stdout or kb_seed is changed"
       become: true
       tags: install
 
     - name: agents running
-      ansible.builtin.script: "files/wait-ready.sh {{ TossiAN.namespace }} deploy/{{ item }} 300"
+      ansible.builtin.script: "files/wait-ready.sh {{ TossiANAF.namespace }} deploy/{{ item }} 300"
       environment: {KUBECTL: "{{ kubectl }}"}
       loop: [toolgateway, registry-center, orchestration-center, master-agent, infra-agent]
       changed_when: false
+      become: true
+      tags: install
+
+    - name: an install from before the ANAF rename - the old namespaces removed once the new master runs
+      ansible.builtin.script: "{{ playbook_dir }}/../../tools/anaf_migrate.py cleanup"
+      args: {executable: python3}
+      register: anaf_cleanup
+      changed_when: "' removed' in anaf_cleanup.stdout"
       become: true
       tags: install
 
@@ -273,7 +290,7 @@
       tags: monitoring-uninstall
 
     # ---- the agents' learning memory: TEI (the embedding model); the vectors are SQLite on the state folder ----
-    - name: the agents' vector store (SQLite, on their state folder; the same schema as TossiAN_core/vecstore.py)
+    - name: the agents' vector store (SQLite, on their state folder; the same schema as TossiANAF_core/vecstore.py)
       ansible.builtin.shell: |
         mkdir -p {{ state_dir }} && python3 - <<'PY'
         import sqlite3
@@ -299,7 +316,7 @@
       tags: learning
 
     - name: the agents' namespace (the embedding service runs beside them)
-      ansible.builtin.shell: "{{ kubectl }} create namespace {{ TossiAN.namespace }} --dry-run=client -o yaml | {{ kubectl }} apply -f - >/dev/null"
+      ansible.builtin.shell: "{{ kubectl }} create namespace {{ TossiANAF.namespace }} --dry-run=client -o yaml | {{ kubectl }} apply -f - >/dev/null"
       changed_when: false
       become: true
       tags: learning
@@ -312,7 +329,7 @@
       tags: learning
 
     - name: the embedding model served (the first install downloads it)
-      ansible.builtin.script: "files/wait-ready.sh {{ TossiAN.namespace }} deploy/tei-embed 960"
+      ansible.builtin.script: "files/wait-ready.sh {{ TossiANAF.namespace }} deploy/tei-embed 960"
       become: true
       changed_when: false
       tags: learning

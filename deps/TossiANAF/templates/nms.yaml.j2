@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 TOSSI Foundation
 # SPDX-License-Identifier: Apache-2.0
 #
-# The TOSSI NMS of the TossiAN platform (rendered by deps/TossiAN/TossiAN.yml, tag nms): its own MongoDB (users,
+# The TOSSI NMS of the TossiANAF platform (rendered by deps/TossiANAF/TossiANAF.yml, tag nms): its own MongoDB (users,
 # inventory), NodePort 5000 (the one fixed address everyone opens), linked to the deploy agent on this server and to
 # the master. Each deployed TossiCore has its own NMS as its configuration server; this one deploys and watches them.
 {% set ns = "tossi-nms" %}
@@ -62,7 +62,7 @@ metadata: {name: nms-env, namespace: {{ ns }}}
 stringData:
   TOSSI_DEPLOY_URL: "http://{{ core.amf.ip }}:8095"
   TOSSI_DEPLOY_TOKEN: "{{ sec.TOSSI_DEPLOY_TOKEN }}"
-  TOSSI_AGENTS_URL: "http://master-agent.{{ TossiAN.namespace }}.svc.cluster.local:8090"
+  TOSSI_AGENTS_URL: "http://master-agent.{{ TossiANAF.namespace }}.svc.cluster.local:8090"
   # the TOSSI RAN deploy agent (deps/ran): the TossiRAN Deploy tab, through /api/ran/deploy
   TOSSI_RAN_DEPLOY_URL: "http://{{ core.amf.ip }}:8096"
   TOSSI_RAN_DEPLOY_TOKEN: "{{ sec.TOSSI_RAN_DEPLOY_TOKEN | default('') }}"
@@ -87,7 +87,7 @@ stringData:
   # Scenario builder and ISAC simulations, through /api/ran/isac-sim. Unset: those pages say it is not connected
   TOSSI_ISAC_SIM_URL: "{{ sec.TOSSI_ISAC_SIM_URL | default('') }}"
   TOSSI_ISAC_SIM_TOKEN: "{{ sec.TOSSI_ISAC_SIM_TOKEN | default('') }}"
-  TOSSI_AGENTS_TOKEN: "{{ sec.TOSSIAN_OPERATOR_TOKEN }}"
+  TOSSI_AGENTS_TOKEN: "{{ sec.TOSSIANAF_OPERATOR_TOKEN }}"
   # the service account the deploy agent makes in every TossiCore's own NMS: this NMS signs in there to show and
   # change that core's subscribers, slices and inventory
   TOSSI_NMS_USER: "{{ sec.TOSSI_NMS_USER }}"

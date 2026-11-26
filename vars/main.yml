@@ -108,12 +108,12 @@ gnbsim:
     0:
       - "deps/gnbsim/config/gnbsim-default.yaml"
 
-# TossiAN: the agents that watch, diagnose and repair TossiCore (installed by the deploy agent's `agents` step)
-TossiAN:
-  namespace: tossi-an
+# TossiANAF: the agents that watch, diagnose and repair TossiCore (installed by the deploy agent's `agents` step)
+TossiANAF:
+  namespace: tossi-anaf
   freeze: "off"           # on: the agents watch and diagnose but change nothing; off: the infra agent repairs
   sandbox: "off"          # on: investigations may run small stdlib-only programs over evidence they already read, in
-                          # a pod with no network and no cluster token (tossi-an-sandbox); off: no pod, no such check
+                          # a pod with no network and no cluster token (tossi-anaf-sandbox); off: no pod, no such check
   llm:                    # an OpenAI-compatible model for open diagnoses; empty: measured causes and learned fixes only
     url: ""
     model: ""

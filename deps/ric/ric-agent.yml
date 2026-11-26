@@ -4,7 +4,7 @@
 # The TOSSI Near-RT RIC deploy agent (ric/ric-agent, nms185's), on this server with the platform, next to the SMO deploy agent: the
 # NMS's TOSSI NRT RIC pages talk to it through the NMS (/api/ric). It installs the O-RAN SC Near-RT RIC (ric-plt/ric-dep, the M
 # release, at the commit release.yaml pins) on this server's Kubernetes with kubectl and helm, or on another server the TOSSI agents
-# reach over SSH (added once on the NMS Servers page: the list comes from the TossiAN master, and the key is the agents' own, as the
+# reach over SSH (added once on the NMS Servers page: the list comes from the TossiANAF master, and the key is the agents' own, as the
 # core's and the SMO's deploy agents), checks it first, watches it and heals the first install by itself. The RIC may share a server
 # with the SMO; it never goes on a server that runs the RAN. It never touches a namespace or a volume it did not make. It tells the
 # SMO deploy agent where the RIC's A1 interface is (GET /api/ric/registration), and the SMO agent puts it into the PMS. No model
@@ -26,7 +26,7 @@
         umask 077; f=/etc/tossi/secrets.env
         grep -q '^TOSSI_RIC_DEPLOY_TOKEN=' $f || echo "TOSSI_RIC_DEPLOY_TOKEN=$(openssl rand -hex 32)" >> $f
         # the masters token (the agents), to read the servers it lists
-        { grep '^TOSSI_RIC_DEPLOY_TOKEN=' $f; sed -n 's/^TOSSIAN_AGENT_TOKEN=/TOSSI_RIC_MASTER_TOKEN=/p' $f; echo 'TOSSI_RIC_AGENT_ADDR={{ addr }}'; } > /etc/tossi/ric-deploy.env
+        { grep '^TOSSI_RIC_DEPLOY_TOKEN=' $f; sed -n 's/^TOSSIANAF_AGENT_TOKEN=/TOSSI_RIC_MASTER_TOKEN=/p' $f; echo 'TOSSI_RIC_AGENT_ADDR={{ addr }}'; } > /etc/tossi/ric-deploy.env
         chmod 600 /etc/tossi/ric-deploy.env
       no_log: true
       changed_when: false
@@ -62,8 +62,8 @@
           [Service]
           EnvironmentFile=/etc/tossi/ric-deploy.env
           Environment=TOSSI_RIC_AGENT_ADDR={{ addr }} TOSSI_RIC_VAR={{ var }} TOSSI_RIC_DEP_DIR={{ home }}/ric-dep KUBECONFIG=/etc/kubernetes/admin.conf HOME=/root PYTHONUNBUFFERED=1
-          # the servers it can go on: the TossiAN master lists them (NodePort 30890, here), and the agents' SSH key reaches them
-          Environment=TOSSI_RIC_MASTER_URL=http://127.0.0.1:30890 TOSSI_RIC_SSH_DIR=/var/lib/tossi-an/ssh
+          # the servers it can go on: the TossiANAF master lists them (NodePort 30890, here), and the agents' SSH key reaches them
+          Environment=TOSSI_RIC_MASTER_URL=http://127.0.0.1:30890 TOSSI_RIC_SSH_DIR=/var/lib/tossi-anaf/ssh
           # the ric-dep branch and the commit this release was made with (release.yaml release.ric): the agent checks that commit out
           Environment=TOSSI_RIC_REF={{ ric.dep_ref | default('m-release') }} TOSSI_RIC_SHA={{ ric.dep_sha | default('d9298b0865b69847c2ed0885f5077e703e5a6638') }}
           WorkingDirectory={{ home }}/ric-agent
