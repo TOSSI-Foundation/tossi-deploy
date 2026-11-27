@@ -244,7 +244,8 @@ spec:
           imagePullPolicy: IfNotPresent
           env: [{name: AGENT_MODULE, value: {{ a.module }}}, {name: AGENT_NAME, value: {{ a.name }}},
                 {name: AGENT_ADVERTISE_URL, value: "http://{{ a.name }}.{{ ns }}:8000"},
-                {name: TOSSIANAF_FREEZE_ACTIONS, value: "on"}, {name: TOSSIANAF_GOVERNANCE_MODE, value: "off"},
+                {# the RAN agents execute their own stack's repairs (ocudu-agent-config lists them as executors): frozen only when the install freezes all #}
+                {name: TOSSIANAF_FREEZE_ACTIONS, value: "{{ TossiANAF.freeze if a.module in ('cu_agent', 'du_agent') else 'on' }}"}, {name: TOSSIANAF_GOVERNANCE_MODE, value: "off"},
                 {name: AGENT_MAX_STATE_CHANGES, value: "0"},
                 {name: AGENT_SELF_MONITOR, value: "on"}, {name: SELF_MONITOR_INTERVAL_S, value: "60"},
                 {name: TOSSIANAF_STOP_WAIT_S, value: "{{ grace - 40 }}"},
