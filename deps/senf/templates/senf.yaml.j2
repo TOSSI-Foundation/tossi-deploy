@@ -80,6 +80,9 @@ spec:
         image: {{ release.images.senf }}
         imagePullPolicy: IfNotPresent
         args: ["-config", "/etc/senf/senfcfg.yaml"]
+        env:
+          - name: TOSSI_LOG_COLOR    # TossiCore log lines in colour in this pod's log, like every TossiCore NF
+            value: always
         ports:
           - { name: sbi, containerPort: 29545 }
           - { name: ns, containerPort: 38500, protocol: SCTP }
