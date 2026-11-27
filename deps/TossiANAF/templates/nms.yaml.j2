@@ -96,6 +96,27 @@ stringData:
   TOSSI_NMS_JWT_SECRET: "{{ sec.TOSSI_NMS_JWT_SECRET }}"
   # TossiCore log lines in colour in this pod's log (kubectl logs)
   TOSSI_LOG_COLOR: "always"
+  # the NMS's own core and framework view (/api/core/status, /api/framework/status): where it reads pods, read-only
+  TOSSI_CORE_NAMESPACE: "{{ TossiANAF.core.namespace }}"
+  TOSSI_ANAF_NAMESPACE: "{{ TossiANAF.namespace }}"
+---
+# the NMS reads pods (only get/list, only these namespaces) to show the core and the agents without TOSSI Agents
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: nms, namespace: {{ ns }}}
+{% for rns in [TossiANAF.core.namespace, TossiANAF.namespace, ns] | unique %}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: tossi-nms-read, namespace: {{ rns }}}
+rules: [{apiGroups: [""], resources: [pods], verbs: [get, list]}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: tossi-nms-read, namespace: {{ rns }}}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: tossi-nms-read}
+subjects: [{kind: ServiceAccount, name: nms, namespace: {{ ns }}}]
+{% endfor %}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -106,6 +127,7 @@ spec:
   template:
     metadata: {labels: {app: nms}}
     spec:
+      serviceAccountName: nms
       nodeSelector: {node-role.kubernetes.io/control-plane: ""}
       tolerations: [{key: node-role.kubernetes.io/control-plane, operator: Exists, effect: NoSchedule}]
       containers:
