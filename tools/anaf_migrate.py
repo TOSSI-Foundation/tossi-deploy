@@ -129,7 +129,24 @@ def copy_namespace() -> str:
         for doc in copies(json.loads(old).get("items") or [], have, kind):
             if kubectl(["apply", "-f", "-"], json.dumps(doc))[0] == 0:
                 done.append(f"{res}/{doc['metadata']['name']}")
-    return f"namespace {NEW_NS}: {len(done)} object(s) copied from {OLD_NS}" + (f" ({', '.join(done)})" if done else "")
+    return (f"namespace {NEW_NS}: {len(done)} object(s) copied from {OLD_NS}" + (f" ({', '.join(done)})" if done else "")
+            + "; " + stop_old())
+
+
+def stop_old() -> str:
+    """Before the new agents are applied: the old ones stopped (two masters would act on one network) and the old namespace's
+    fixed ports given back (a NodePort is the cluster's, not a namespace's: the new Service could not take it). The old
+    namespace itself stays until cleanup, so its agents can be started again if the install stops here."""
+    rc, out = kubectl(["-n", OLD_NS, "get", "svc", "-o", "json"])
+    freed = []
+    for sv in (json.loads(out).get("items") or []) if rc == 0 and out.strip() else []:
+        if (sv.get("spec") or {}).get("type") in ("NodePort", "LoadBalancer"):
+            name = sv["metadata"]["name"]
+            if kubectl(["-n", OLD_NS, "delete", "svc", name, "--wait=true"])[0] == 0:
+                freed.append(name)
+    kubectl(["-n", OLD_NS, "scale", "deploy", "--all", "--replicas=0"])
+    return f"old agents stopped, ports freed: {', '.join(freed) or 'none'}"
+
 
 
 def units_naming(path: str, folder: str = "/etc/systemd/system") -> list[str]:

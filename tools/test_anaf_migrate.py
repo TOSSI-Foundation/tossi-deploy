@@ -75,6 +75,23 @@ def test_a_unit_naming_the_old_path_is_found_and_the_new_path_is_not_the_old():
         assert m.units_naming("/var/lib/tossi-an", d) == ["tossi-smo-deploy.service"]
 
 
+def test_the_old_agents_stop_and_their_fixed_ports_are_freed_before_the_new_ones_come():
+    import json
+    calls = []
+    svcs = {"items": [{"metadata": {"name": "master-agent"}, "spec": {"type": "NodePort", "ports": [{"nodePort": 30890}]}},
+                      {"metadata": {"name": "registry-center"}, "spec": {"type": "ClusterIP"}}]}
+    real = m.kubectl
+    m.kubectl = lambda args, stdin=None: (calls.append(args), (0, json.dumps(svcs) if args[-3:] == ["svc", "-o", "json"] else ""))[1]
+    try:
+        out = m.stop_old()
+    finally:
+        m.kubectl = real
+    assert ["-n", "tossi-an", "delete", "svc", "master-agent", "--wait=true"] in calls          # the NodePort goes
+    assert not any("registry-center" in a for a in calls)                                        # an inner Service stays
+    assert ["-n", "tossi-an", "scale", "deploy", "--all", "--replicas=0"] in calls               # no two masters
+    assert "master-agent" in out
+
+
 if __name__ == "__main__":
     for n, f in list(globals().items()):
         if n.startswith("test_"):
