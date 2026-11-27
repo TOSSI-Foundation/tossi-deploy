@@ -61,7 +61,12 @@ spec:
 ---
 apiVersion: apps/v1
 kind: Deployment
-metadata: { name: senf, namespace: {{ senf_ns }}, labels: { app: senf } }
+metadata:
+  name: senf
+  namespace: {{ senf_ns }}
+  labels: { app: senf }
+  # what it was deployed from (the deploy agent's stamp of its settings and image): a change rolls it out
+  annotations: { tossi.org/settings: "{{ senf_stamp | default('') }}" }
 spec:
   replicas: 1                      # one NF instance id; gNB associations end on one pod
   strategy: { type: Recreate }
