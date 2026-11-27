@@ -100,23 +100,23 @@ stringData:
   TOSSI_CORE_NAMESPACE: "{{ TossiANAF.core.namespace }}"
   TOSSI_ANAF_NAMESPACE: "{{ TossiANAF.namespace }}"
 ---
-# the NMS reads pods (only get/list, only these namespaces) to show the core and the agents without TOSSI Agents
+# the NMS reads pods (only get/list) to show the core and the agents without TOSSI Agents
 apiVersion: v1
 kind: ServiceAccount
 metadata: {name: nms, namespace: {{ ns }}}
-{% for rns in [TossiANAF.core.namespace, TossiANAF.namespace, ns] | unique %}
 ---
+# read pods, nothing else, so the pages show the core and the agents (namespaces that may not exist yet at install —
+# the core comes later — hence a ClusterRole, not a Role per namespace)
 apiVersion: rbac.authorization.k8s.io/v1
-kind: Role
-metadata: {name: tossi-nms-read, namespace: {{ rns }}}
+kind: ClusterRole
+metadata: {name: tossi-nms-read-pods}
 rules: [{apiGroups: [""], resources: [pods], verbs: [get, list]}]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
-kind: RoleBinding
-metadata: {name: tossi-nms-read, namespace: {{ rns }}}
-roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: tossi-nms-read}
+kind: ClusterRoleBinding
+metadata: {name: tossi-nms-read-pods}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: tossi-nms-read-pods}
 subjects: [{kind: ServiceAccount, name: nms, namespace: {{ ns }}}]
-{% endfor %}
 ---
 apiVersion: apps/v1
 kind: Deployment
