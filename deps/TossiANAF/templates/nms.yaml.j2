@@ -110,7 +110,7 @@ metadata: {name: nms, namespace: {{ ns }}}
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata: {name: tossi-nms-read-pods}
-rules: [{apiGroups: [""], resources: [pods], verbs: [get, list]}]
+rules: [{apiGroups: [""], resources: [pods, pods/log], verbs: [get, list]}]   # pods/log: the SenF view reads its status lines
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
