@@ -10,7 +10,7 @@
 # name docker.io/tossi is someone else's), the project's organisation later:
 # moving = this prefix here + pushing the same tags there.
 release:
-  version: 0.1.0-dev
+  version: 1.0.0   # the release: set from its GitHub release tag when one is cut
   # the modes the BESS UPF image runs: one image, every mode compiled in (CNDP since 2.6.3-f95cc48-allmodes)
   upf_modes: [af_packet, af_xdp, dpdk, cndp]
   # the deploy agent (TossiANAF's deploy_agent: plain Python on the host, it installs Kubernetes): ./tossi takes
