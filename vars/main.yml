@@ -81,6 +81,13 @@ core:
 nef:
   enabled: true        # TossiCore NEF (deps/nef)
 
+senf:                  # TossiCore SenF (deps/senf): the sensing function (TS 23.137), with the NEF's 3gpp-sensing API
+  enabled: true
+  plmn: {mcc: "001", mnc: "01"}   # the deploy agent sets the deployed core's PLMN
+  namespace: tossi-core  # the core's (its NRF and CA are there; the deploy agent sets the deployed one)
+  service_area: []      # the site's own (GAD shapes, TS 23.032); empty: it serves any area
+  afs: []               # the AFs the operator authorizes (TS 23.137 table 5.1.2-1); empty: every AF is refused
+
 mcx:                   # TossiCore MCX (deps/mcx): push-to-talk, messages, files and video for mission-critical users
   enabled: true        # also needs release.images.mcx
   plmn: {mcc: "001", mnc: "01"}   # its SIP domain is this PLMN's IMS domain; the deploy agent sets the deployed PLMN

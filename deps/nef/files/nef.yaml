@@ -38,6 +38,7 @@ data:
         - serviceName: 3gpp-cp-parameter-provisioning
         - serviceName: 3gpp-monitoring-event
         - serviceName: 3gpp-bdt
+        - serviceName: 3gpp-sensing     # the AF-facing sensing API (TS 29.522 5.49), relayed to the SenF
     logger:
       enable: true
       level: info

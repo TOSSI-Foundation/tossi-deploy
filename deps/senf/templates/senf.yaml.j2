@@ -1,0 +1,91 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+# TossiCore SenF (deps/senf): SBI HTTPS 29545 (NRF registration as SENF with senfInfo), Ns SCTP 38500 (Service senf-ns).
+# The PLMN is the deployed core's; the service area and the authorized AFs (TS 23.137 table 5.1.2-1) are the site's own.
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: senf-config, namespace: {{ senf_ns }} }
+data:
+  senfcfg.yaml: |
+    nfInstanceId: {{ senf.nf_instance_id | default(('tossi-senf-' ~ senf_ns ~ '-' ~ inventory_hostname) | to_uuid, true) }}
+    sbi:
+      scheme: https
+      bindAddress: 0.0.0.0
+      port: 29545
+      registerAddress: senf
+      tlsCert: /etc/senf/tls/tls.crt
+      tlsKey: /etc/senf/tls/tls.key
+      caBundle: /etc/senf/ca/ca.crt
+    nrf:
+      register: true
+      uri: https://nrf:29510
+      heartbeatSeconds: 10
+      plmnList:
+        - {mcc: "{{ senf.plmn.mcc }}", mnc: "{{ senf.plmn.mnc }}"}
+{% if senf.service_area | default([]) %}
+      serviceArea: {{ senf.service_area | to_json }}
+{% endif %}
+    sensing:
+      confidencePercent: 68
+      measurementIntervalMs: 1024
+      oneTimeRounds: 5
+    authorization:
+      suggestOnReject: true
+      geoidUndulation: 0
+      afs: {{ senf.afs | default([]) | to_json }}
+    source:
+      type: ns
+      ns:
+        bindAddress: 0.0.0.0
+        port: 38500
+        ppid: 0
+        senfName: tossi-senf
+    logging:
+      level: info
+---
+apiVersion: v1
+kind: Service
+metadata: { name: senf, namespace: {{ senf_ns }}, labels: { app: senf } }
+spec:
+  selector: { app: senf }
+  ports:
+    - { name: sbi, port: 29545, targetPort: 29545, protocol: TCP }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: senf-ns, namespace: {{ senf_ns }}, labels: { app: senf } }
+spec:
+  selector: { app: senf }
+  ports:
+    - { name: ns, port: 38500, targetPort: 38500, protocol: SCTP }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: senf, namespace: {{ senf_ns }}, labels: { app: senf } }
+spec:
+  replicas: 1                      # one NF instance id; gNB associations end on one pod
+  strategy: { type: Recreate }
+  selector: { matchLabels: { app: senf } }
+  template:
+    metadata: { labels: { app: senf } }
+    spec:
+      securityContext: { runAsNonRoot: true, runAsUser: 65532 }
+      containers:
+      - name: senf
+        image: {{ release.images.senf }}
+        imagePullPolicy: IfNotPresent
+        args: ["-config", "/etc/senf/senfcfg.yaml"]
+        ports:
+          - { name: sbi, containerPort: 29545 }
+          - { name: ns, containerPort: 38500, protocol: SCTP }
+        readinessProbe: { tcpSocket: { port: sbi }, periodSeconds: 5 }
+        securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+        resources: { requests: { cpu: 100m, memory: 64Mi }, limits: { memory: 256Mi } }
+        volumeMounts:
+          - { name: cfg,    mountPath: /etc/senf/senfcfg.yaml, subPath: senfcfg.yaml, readOnly: true }
+          - { name: tls,    mountPath: /etc/senf/tls, readOnly: true }
+          - { name: cacert, mountPath: /etc/senf/ca, readOnly: true }
+      volumes:
+        - { name: cfg,    configMap: { name: senf-config } }
+        - { name: tls,    secret: { secretName: senf-certs } }
+        - { name: cacert, secret: { secretName: 5g-control-plane-ca, items: [ { key: ca.crt, path: ca.crt } ] } }

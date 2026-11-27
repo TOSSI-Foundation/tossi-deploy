@@ -1,0 +1,122 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
+# TossiCore SenF (senf.enabled): the sensing function (TS 23.137), in the core's namespace with the image release.yaml
+# pins. Nothing about a server is assumed: the PLMN is the deployed core's (the deploy agent sets it), the service area
+# and the authorized AFs are the site's own (senf.service_area, senf.afs; none: it serves any area and refuses every AF
+# until the operator authorizes one), its certificate is issued from the core's live CA (a core reinstall mints a new
+# one: re-run), and gNBs reach Ns (SCTP 38500) at the address they reach the AMF's N2 at.
+- name: deploy TossiCore SenF
+  hosts: master_nodes[0]
+  gather_facts: false
+  vars:
+    senf_ns: "{{ senf.namespace | default('tossi-core', true) }}"
+    senf_work: /var/tmp/tossi-senf
+    kubectl: "kubectl -n {{ senf_ns }}"
+  tasks:
+    - name: the release pins the SenF's image
+      ansible.builtin.assert:
+        that: (release.images.senf | default('')) | length > 0
+        fail_msg: "release.yaml pins no SenF image (release.images.senf)"
+      when: senf.enabled | default(true) | bool
+      tags: install
+
+    - name: the deployed PLMN is known
+      ansible.builtin.assert:
+        that: (senf.plmn.mcc | default('')) | length == 3 and (senf.plmn.mnc | default('')) | length in [2, 3]
+        fail_msg: "no PLMN for the SenF (senf.plmn): the deploy agent sets the deployed core's"
+      when: senf.enabled | default(true) | bool
+      tags: install
+
+    - name: install (the work folder, with the CA key, is removed whatever happens)
+      when: senf.enabled | default(true) | bool
+      tags: install
+      block:
+        - name: a work folder only this user reads
+          ansible.builtin.file: {path: "{{ senf_work }}", state: directory, mode: "0700"}
+
+        # the core's CA: TossiCore mints a new one at every fresh install, so the certificate is issued from the live one
+        - name: the core's live CA
+          ansible.builtin.shell: |
+            set -o pipefail
+            {{ kubectl }} get secret 5g-control-plane-ca-private -o jsonpath='{.data.ca\.crt}' | base64 -d > {{ senf_work }}/ca.crt
+            {{ kubectl }} get secret 5g-control-plane-ca-private -o jsonpath='{.data.ca\.key}' | base64 -d > {{ senf_work }}/ca.key
+            test -s {{ senf_work }}/ca.crt && test -s {{ senf_work }}/ca.key
+          args: {executable: /bin/bash}
+          changed_when: false
+
+        - name: the certificate request settings
+          ansible.builtin.copy:
+            dest: "{{ senf_work }}/senf.cnf"
+            mode: "0600"
+            content: |
+              [req]
+              distinguished_name=dn
+              req_extensions=v3
+              prompt=no
+              [dn]
+              CN=senf
+              [v3]
+              basicConstraints=critical,CA:FALSE
+              keyUsage=critical,digitalSignature,keyEncipherment
+              extendedKeyUsage=serverAuth,clientAuth
+              subjectAltName=DNS:senf,DNS:senf.{{ senf_ns }},DNS:senf.{{ senf_ns }}.svc,DNS:senf.{{ senf_ns }}.svc.cluster.local
+
+        - name: the SenF's certificate, from the core's CA
+          ansible.builtin.shell: |
+            set -e
+            cd {{ senf_work }}
+            openssl genrsa -out senf.key 2048 2>/dev/null
+            openssl req -new -key senf.key -out senf.csr -config senf.cnf 2>/dev/null
+            openssl x509 -req -in senf.csr -CA ca.crt -CAkey ca.key -CAcreateserial -out senf.crt -days 3650 -sha256 \
+              -extfile senf.cnf -extensions v3 2>/dev/null
+            openssl verify -CAfile ca.crt senf.crt
+            {{ kubectl }} create secret tls senf-certs --cert=senf.crt --key=senf.key --dry-run=client -o yaml | {{ kubectl }} apply -f -
+          args: {executable: /bin/bash}
+          changed_when: true
+
+        - name: the SenF's manifests, with this core's PLMN and the site's area and AFs
+          ansible.builtin.template: {src: senf.yaml.j2, dest: "{{ senf_work }}/senf.yaml", mode: "0600"}
+
+        - name: apply them
+          ansible.builtin.command: "{{ kubectl }} apply -f {{ senf_work }}/senf.yaml"
+          changed_when: true
+
+        # gNBs outside the cluster reach Ns where they reach N2: the AMF's external address, when it has one
+        - name: the AMF's N2 address
+          ansible.builtin.command: "{{ kubectl }} get svc amf -o jsonpath={.spec.externalIPs[0]}"
+          register: amf_ext
+          changed_when: false
+          failed_when: false
+
+        - name: Ns at that address
+          ansible.builtin.command: >-
+            {{ kubectl }} patch svc senf-ns --type merge -p '{"spec":{"externalIPs":["{{ amf_ext.stdout }}"]}}'
+          changed_when: true
+          when: (amf_ext.stdout | default('')) | length > 0
+
+        - name: it rolls out with the new certificate and settings
+          ansible.builtin.shell: |
+            {{ kubectl }} rollout restart deployment/senf >/dev/null
+            {{ kubectl }} rollout status deployment/senf --timeout=180s
+          changed_when: true
+
+        - name: it is ready (registered in the NRF, or on local configuration)
+          ansible.builtin.shell: "{{ kubectl }} logs deploy/senf | grep -m1 'TossiCore SENF ready'"
+          register: ready
+          until: ready.rc == 0
+          retries: 30
+          delay: 2
+          changed_when: false
+
+      always:
+        - name: remove the work folder (the CA key was in it)
+          ansible.builtin.file: {path: "{{ senf_work }}", state: absent}
+
+
+    - name: remove the SenF
+      ansible.builtin.command: >-
+        {{ kubectl }} delete deployment/senf service/senf service/senf-ns configmap/senf-config secret/senf-certs
+        --ignore-not-found
+      changed_when: true
+      tags: uninstall

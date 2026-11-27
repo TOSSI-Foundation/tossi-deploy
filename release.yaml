@@ -58,7 +58,7 @@ release:
     ausf: docker.io/adityagairola23/ausf:3.1.2-021ccf5-levels-11180847   # from TOSSI-Foundation: log levels (events INFO, traffic DEBUG)
     # nrf 11-13: keeps an LMF's lmfInfo and default notification subscriptions: bundle/tossi-nrf-lmf-11130142.tar
     # (before: docker.io/tossi/nrf:3.1.3-16d74f4-logs-11041331)
-    nrf: docker.io/adityagairola23/nrf:3.1.3-6eebf18-levels-11180847   # from TOSSI-Foundation: log levels (events INFO, traffic DEBUG)
+    nrf: docker.io/adityagairola23/nrf:3.1.3-8e8aa4a-senf   # from TOSSI-Foundation: keeps senfInfo (the SenF)
     # TossiCore's LMF (TossiCore nfs/lmf, handover of 2026-11-12, TossiCore log format): Cell ID and NR E-CID
     # positioning: bundle/tossi-lmf-11130154.tar
     lmf: docker.io/adityagairola23/lmf:1.0.0-8ff02f7-levels-11180847   # from TOSSI-Foundation: log levels (events INFO, traffic DEBUG)
@@ -71,7 +71,8 @@ release:
     smf: docker.io/adityagairola23/smf:4.3.3-f87a43f-levels-11180847   # from TOSSI-Foundation: log levels (events INFO, traffic DEBUG)
     udm: docker.io/adityagairola23/udm:3.1.2-1f56d34-levels-11180847   # from TOSSI-Foundation: log levels (events INFO, traffic DEBUG)
     udr: docker.io/adityagairola23/udr:3.1.2-8cd4d79-levels-11180847   # from TOSSI-Foundation: log levels (events INFO, traffic DEBUG)
-    nef: docker.io/adityagairola23/nef:1.2.5-481b64a-levels-11180847   # from TOSSI-Foundation: log levels (events INFO, traffic DEBUG)
+    nef: docker.io/adityagairola23/nef:1.2.5-c57385c-senf   # from TOSSI-Foundation: 3gpp-sensing, relayed to the SenF
+    senf: docker.io/adityagairola23/senf:0.4.0-e4dcae0-senf   # TossiCore SenF (sensing, TS 23.137), tossi-senf e4dcae0
     # TossiCore's NWDAF (Tossi_core/nfs/nwdaf, delivery of 2026-11-01): NF_LOAD, SLICE_LOAD_LEVEL and NSI_LOAD_LEVEL
     # analytics, UEs per slice; the AMF and SMF above carry its event exposure (3-way merged, 2026-11-02)
     nwdaf: docker.io/adityagairola23/5gc-nwdaf:0.1.0-dev-a605e88-levels-11180847   # from TOSSI-Foundation: log levels (events INFO, traffic DEBUG)
