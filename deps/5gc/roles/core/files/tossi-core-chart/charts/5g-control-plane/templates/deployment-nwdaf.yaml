@@ -1,0 +1,171 @@
+{{/*
+# Copyright 2026 coRAN LABS Private Limited
+# Copyright 2024-present Intel Corporation
+# Copyright 2020-present Open Networking Foundation
+
+# SPDX-License-Identifier: Apache-2.0
+*/}}
+{{- if .Values.config.nwdaf.deploy }}
+{{- $image := printf "%s%s" .Values.images.repository .Values.images.tags.nwdaf }}
+{{- if .Values.config.nwdaf.image }}
+{{- $image = .Values.config.nwdaf.image }}
+{{- end }}
+{{- $probes := .Values.probes }}
+{{ tuple "nwdaf" . | include "5g-control-plane.service_account" }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nwdaf
+  labels:
+{{ tuple "nwdaf" . | include "5g-control-plane.metadata_labels" | indent 4 }}
+spec:
+  replicas: 1
+  # The NWDAF registers in the NRF under a stable NF instance ID and deregisters on
+  # SIGTERM. With a rolling update the old pod's deregistration would remove the new
+  # pod's registration, so the old pod is stopped before the new one starts.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+{{ tuple "nwdaf" . | include "5g-control-plane.metadata_labels" | indent 6 }}
+  template:
+    metadata:
+      labels:
+{{ tuple "nwdaf" . | include "5g-control-plane.metadata_labels" | indent 8 }}
+      annotations:
+    {{- tuple "nwdaf" . | include "5g-control-plane.certs_pod_annotations" | nindent 8 }}
+    {{- with .Values.config.nwdaf.podAnnotations }}
+    {{- toYaml . | nindent 8 }}
+    {{- end }}
+    spec:
+    {{- if and .Values.podSecurityContext (not .Values.config.coreDump.enabled) }}
+      securityContext:
+{{ toYaml .Values.podSecurityContext | indent 8 }}
+    {{- end }}
+      serviceAccountName: nwdaf
+    {{- if (.Values.config.nwdaf.resourceMetrics | default dict).enabled }}
+      # The resource-metrics adapter authenticates with the ServiceAccount token, which
+      # the chart's ServiceAccounts do not mount by default.
+      automountServiceAccountToken: true
+    {{- end }}
+    {{- if .Values.nodeSelectors.enabled }}
+      nodeSelector:
+        {{ .Values.nodeSelectors.label }}: {{ .Values.nodeSelectors.value | quote }}
+    {{- end }}
+    {{- if hasKey .Values.images "pullSecrets" }}
+      imagePullSecrets:
+{{ toYaml .Values.images.pullSecrets | indent 8 }}
+    {{- end }}
+      initContainers:
+      - name: wait-nwdaf-module
+        image: {{ .Values.images.repository }}{{ .Values.images.tags.init }}
+        imagePullPolicy: {{ .Values.images.pullPolicy }}
+        command: ['sh', '-c', 'until nslookup nwdaf; do echo waiting for nwdaf; sleep 4; done;']
+    {{ tuple "nwdaf" . | include "5g-control-plane.certs_init" | nindent 6 }}
+      {{ if .Values.config.coreDump.enabled }}
+{{ tuple "nwdaf" . | include "5g-control-plane.coredump_init" | nindent 6 }}
+      {{ end }}
+      containers:
+      - name: nwdaf
+        image: {{ $image }}
+        imagePullPolicy: {{ .Values.config.nwdaf.imagePullPolicy | default .Values.images.pullPolicy }}
+      {{ if .Values.config.coreDump.enabled }}
+        securityContext:
+          runAsUser: 0
+      {{ end }}
+        stdin: true
+        tty: true
+        command: ["/opt/nwdaf-run.sh"]
+        env:
+      {{- if eq .Values.config.GIN.mode "release" }}
+        - name: GIN_MODE
+          value: release
+      {{- end }}
+{{ tuple "nwdaf" . | include "5g-control-plane.certs_env" | indent 8 }}
+        - name: POD_IP
+          valueFrom:
+            fieldRef:
+              fieldPath: status.podIP
+        # The shared probes helper checks a TCP port only. The NWDAF serves its own
+        # health endpoints on the metrics port: /healthz never depends on a peer, and
+        # /readyz also requires the NRF registration (readiness.requireNrfRegistration).
+        # The startup probe keeps the TCP check on the SBI port.
+      {{- if $probes.startup.enabled }}
+        startupProbe:
+          tcpSocket:
+            port: {{ .Values.config.nwdaf.sbi.port }}
+          {{- toYaml (omit $probes.startup "enabled") | nindent 10 }}
+      {{- end }}
+      {{- if $probes.liveness.enabled }}
+        livenessProbe:
+          httpGet:
+            path: /healthz
+            port: {{ .Values.config.nwdaf.prometheus.port }}
+          {{- toYaml (omit $probes.liveness "enabled") | nindent 10 }}
+      {{- end }}
+      {{- if $probes.readiness.enabled }}
+        readinessProbe:
+          httpGet:
+            path: /readyz
+            port: {{ .Values.config.nwdaf.prometheus.port }}
+          {{- toYaml (omit $probes.readiness "enabled") | nindent 10 }}
+      {{- end }}
+      {{- if .Values.resources.enabled }}
+        resources:
+{{ toYaml .Values.resources.nwdaf | indent 10 }}
+      {{- end }}
+        volumeMounts:
+        - name: nf-config
+          mountPath: /opt
+      {{- if .Values.config.nwdaf.mongodbUrlSecret }}
+        - name: mongodb-url
+          mountPath: /etc/nwdaf/mongodb
+          readOnly: true
+      {{- end }}
+{{ tuple "nwdaf" . | include "5g-control-plane.certs_volume_mounts" | indent 8 }}
+      {{- if .Values.config.coreDump.enabled }}
+        - name: coredump
+          mountPath: /tmp/coredump
+      {{- end }}
+      volumes:
+      - name: nf-config
+        configMap:
+          name: nwdaf
+          defaultMode: 493
+    {{- with .Values.config.nwdaf.mongodbUrlSecret }}
+      # The MongoDB URL with credentials, read through mongodb.urlFile.
+      - name: mongodb-url
+        secret:
+          secretName: {{ . }}
+          defaultMode: 256
+          items:
+            - key: url
+              path: url
+    {{- end }}
+      - name: certs
+        emptyDir: {}
+      - name: certs-src
+        projected:
+          sources:
+            - secret:
+                name: nwdaf-certs
+                items:
+                  - key: tls.crt
+                    path: tls.crt
+                  - key: tls.key
+                    path: tls.key
+            - secret:
+                name: {{ include "5g-control-plane.shared-ca-secret-name" . }}
+                items:
+                  - key: ca.crt
+                    path: ca.crt
+    {{- if .Values.config.coreDump.enabled }}
+      - name: host-rootfs
+        hostPath:
+          path: /
+      - name: coredump
+        hostPath:
+          path: {{ .Values.config.coreDump.path }}
+    {{- end }}
+{{- end }}

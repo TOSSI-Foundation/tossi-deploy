@@ -1,0 +1,14 @@
+apiVersion: v2
+dependencies:
+- condition: mongodb.deploy
+  name: mongodb
+  repository: https://charts.bitnami.com/bitnami
+  version: 16.5.45
+- condition: kafka.deploy
+  name: kafka
+  repository: https://charts.bitnami.com/bitnami
+  version: 32.4.3
+description: TossiCore 5G control plane
+icon: https://guide.opencord.org/logos/cord.svg
+name: 5g-control-plane
+version: 4.2.8

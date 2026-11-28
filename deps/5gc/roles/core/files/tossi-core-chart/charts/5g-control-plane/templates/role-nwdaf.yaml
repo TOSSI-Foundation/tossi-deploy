@@ -1,0 +1,37 @@
+{{/*
+# Copyright 2026 coRAN LABS Private Limited
+
+# SPDX-License-Identifier: Apache-2.0
+*/}}
+{{- /* Optional resource metrics (resourceMetrics.enabled): read-only access to the
+       resource metrics API in this namespace, nothing else. Never a ClusterRole. */}}
+{{- if and .Values.config.nwdaf.deploy (.Values.config.nwdaf.resourceMetrics | default dict).enabled }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: nwdaf-resource-metrics
+  namespace: {{ .Release.Namespace }}
+  labels:
+{{ tuple "nwdaf" . | include "5g-control-plane.metadata_labels" | indent 4 }}
+rules:
+  - apiGroups: ["metrics.k8s.io"]
+    resources: ["pods"]
+    verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: nwdaf-resource-metrics
+  namespace: {{ .Release.Namespace }}
+  labels:
+{{ tuple "nwdaf" . | include "5g-control-plane.metadata_labels" | indent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: nwdaf-resource-metrics
+subjects:
+  - kind: ServiceAccount
+    name: nwdaf
+    namespace: {{ .Release.Namespace }}
+{{- end }}

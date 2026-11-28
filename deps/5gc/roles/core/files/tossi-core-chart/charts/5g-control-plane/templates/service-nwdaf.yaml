@@ -1,0 +1,41 @@
+{{/*
+# Copyright 2026 coRAN LABS Private Limited
+# Copyright 2020-present Open Networking Foundation
+
+# SPDX-License-Identifier: Apache-2.0
+*/}}
+
+{{- if .Values.config.nwdaf.deploy }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: nwdaf
+  labels:
+{{ tuple "nwdaf" . | include "5g-control-plane.metadata_labels" | indent 4 }}
+spec:
+  type: {{ .Values.config.nwdaf.serviceType }}
+{{- if .Values.config.nwdaf.externalIp }}
+  externalIPs:
+    - {{ .Values.config.nwdaf.externalIp }}
+{{- end }}
+  selector:
+{{ tuple "nwdaf" . | include "5g-control-plane.metadata_labels" | indent 4 }}
+  ports:
+  - name: prometheus-exporter
+    port: {{ .Values.config.nwdaf.prometheus.port }}
+    protocol: TCP
+{{- if eq .Values.config.nwdaf.serviceType "NodePort" }}
+{{- if .Values.config.nwdaf.prometheus.nodePort }}
+    nodePort: {{ .Values.config.nwdaf.prometheus.nodePort }}
+{{- end }}
+{{- end }}
+  - name: sbi
+    port: {{ .Values.config.nwdaf.sbi.port }}
+    protocol: TCP
+{{- if eq .Values.config.nwdaf.serviceType "NodePort" }}
+{{- if .Values.config.nwdaf.sbi.nodePort }}
+    nodePort: {{ .Values.config.nwdaf.sbi.nodePort }}
+{{- end }}
+{{- end }}
+{{- end }}

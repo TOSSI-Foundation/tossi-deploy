@@ -307,63 +307,30 @@
 
 # The chart goes in without Helm's --wait: Helm would sit silent until its timeout for a pod that can never start.
 # Each workload is waited for after it, in the order they depend on each other, and is shown as it becomes ready.
-# TossiCore's patches to the published chart, each to exactly the package it was written for:
-# - the NWDAF's objects (Tossi_core/nfs/nwdaf deploy/helm/patches/v5.0.0, copied to files/nwdaf-v5.0.0), NWDAF on;
-# - the LMF's objects (files/lmf-v5.0.0: new templates only, so it goes with or without the others), LMF on;
-# - the UPF pod's gateway pin (files/upf-v5.0.0), when BESS takes whole ports (AF_XDP, CNDP): BESS reads every frame
-#   on them, the gateways' ARP replies too, so the pod's kernel cannot learn their MAC; the host plan measured it
-#   (core.upf.gateway_mac) and the pod's arping sidecar pins it. Every other user plane leaves the chart as published.
+# TossiCore's chart (files/tossi-core-chart) carries, each off unless its setting turns it on:
+# - the NWDAF's objects (config.nwdaf.deploy) and the LMF's (config.lmf.deploy);
+# - the UPF pod's gateway pin, when BESS takes whole ports (AF_XDP, CNDP): BESS reads every frame on them, the
+#   gateways' ARP replies too, so the pod's kernel cannot learn their MAC; the host plan measured it
+#   (core.upf.gateway_mac) and the pod's arping sidecar pins it.
 - set_fact:
     core_upf_gateway_pin: "{{ (core.upf.type | default('bess')) == 'bess' and (core.upf.gateway_mac | default('')) | length > 0 }}"
 
-- name: the core chart with TossiCore's patches
-  when: inventory_hostname in groups['master_nodes'] and (core_nwdaf_on | bool or core_lmf_on | bool or
-    core_upf_gateway_pin | bool)
+- name: TossiCore's chart on the server (deps/5gc/roles/core/files/tossi-core-chart)
+  when: inventory_hostname in groups['master_nodes'] and not core.helm.local_charts
   block:
-    - name: TossiCore's chart patches are for sd-core 5.0.0 only
-      ansible.builtin.assert:
-        that: not core.helm.local_charts and core.helm.chart_version | string == '5.0.0'
-        fail_msg: "TossiCore's chart patches (NWDAF, LMF, UPF gateway pin) are for the published sd-core 5.0.0 (this
-          release asks for {{ core.helm.chart_version }}{{ ', local charts' if core.helm.local_charts else '' }}): set
-          core.nwdaf.enabled and core.lmf.enabled false and run the user plane as AF_PACKET or DPDK"
+    - name: the previous copy removed
+      ansible.builtin.file:
+        path: /tmp/tossi-charts/tossi-core
+        state: absent
 
-    - name: the NWDAF patches on the server
-      when: core_nwdaf_on | bool
+    - name: the chart copied
       ansible.builtin.copy:
-        src: nwdaf-v5.0.0/
-        dest: /tmp/tossi-charts/nwdaf-patches/
-
-    - name: the LMF patches on the server
-      when: core_lmf_on | bool
-      ansible.builtin.copy:
-        src: lmf-v5.0.0/
-        dest: /tmp/tossi-charts/lmf-patches/
-
-    - name: the UPF patches on the server
-      when: core_upf_gateway_pin | bool
-      ansible.builtin.copy:
-        src: upf-v5.0.0/
-        dest: /tmp/tossi-charts/upf-patches/
-
-    - name: the chart pulled, checked and patched
-      ansible.builtin.shell: |
-        set -e
-        d=/tmp/tossi-charts/nwdaf; rm -rf $d; mkdir -p $d; cd $d
-        helm pull {{ core.helm.chart_ref }} --version {{ core.helm.chart_version }}
-        echo "{{ core.nwdaf.chart_sha256 }}  sd-core-{{ core.helm.chart_version }}.tgz" | sha256sum -c --quiet
-        tar xzf sd-core-{{ core.helm.chart_version }}.tgz
-        cd sd-core/charts
-        {% if core_nwdaf_on | bool %}for p in /tmp/tossi-charts/nwdaf-patches/*.patch; do patch -p1 -s --forward < $p; done{% endif %}
-
-        {% if core_lmf_on | bool %}for p in /tmp/tossi-charts/lmf-patches/*.patch; do patch -p1 -s --forward < $p; done{% endif %}
-
-        {% if core_upf_gateway_pin | bool %}for p in /tmp/tossi-charts/upf-patches/*.patch; do patch -p1 -s --forward < $p; done{% endif %}
-
-      args: {executable: /bin/bash}
-      changed_when: false
+        src: tossi-core-chart/
+        dest: /tmp/tossi-charts/tossi-core/
+        mode: preserve
 
     - set_fact:
-        core_chart_patched: /tmp/tossi-charts/nwdaf/sd-core
+        core_chart_patched: /tmp/tossi-charts/tossi-core
 
 # Render helm-diff server-side so `lookup` works on upgrade (Helm 3.13+).
 - name: deploy tossi 5gc

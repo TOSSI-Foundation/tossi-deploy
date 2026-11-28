@@ -1,0 +1,11 @@
+5g-control-plane:
+  enable5G: true
+  kafka:
+    deploy: false
+    persistence:
+      enabled: false
+    zookeeper:
+      persistence:
+        enabled: false
+tossi-user-plane:
+  enable: true

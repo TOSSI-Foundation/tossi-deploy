@@ -140,6 +140,13 @@
   with_dict: "{{ core.upf.additional_upfs}}"
   when: inventory_hostname in groups['master_nodes']
 
+- name: the bundled bess-upf chart on the server
+  ansible.builtin.copy:
+    src: "{{ role_path }}/../core/files/tossi-core-chart/charts/bess-upf/"
+    dest: /tmp/tossi-charts/bess-upf/
+    mode: preserve
+  when: inventory_hostname in groups['master_nodes'] and core.upf.helm.chart_ref == '/tmp/tossi-charts/bess-upf'
+
 - name: update helm dependencies
   command:
     argv:

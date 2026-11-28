@@ -1,0 +1,15 @@
+apiVersion: v2
+name: tossi-core
+description: TossiCore, the TOSSI 5G core (control plane, NWDAF, LMF and the BESS user plane)
+type: application
+version: 1.0.0
+dependencies:
+- condition: 5g-control-plane.enable5G
+  name: 5g-control-plane
+  repository: file://charts/5g-control-plane
+  version: 4.2.8
+- alias: tossi-user-plane
+  condition: tossi-user-plane.enable
+  name: bess-upf
+  repository: file://charts/bess-upf
+  version: 2.0.0

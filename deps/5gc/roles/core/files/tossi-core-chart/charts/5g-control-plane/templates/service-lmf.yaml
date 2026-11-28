@@ -1,0 +1,27 @@
+{{/*
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+*/}}
+{{- $lmf := .Values.config.lmf | default dict }}
+{{- if $lmf.deploy }}
+{{- $sbi := $lmf.sbi | default dict }}
+{{- $type := $lmf.serviceType | default "ClusterIP" }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: lmf
+  labels:
+{{ tuple "lmf" . | include "5g-control-plane.metadata_labels" | indent 4 }}
+spec:
+  type: {{ $type }}
+  selector:
+{{ tuple "lmf" . | include "5g-control-plane.metadata_labels" | indent 4 }}
+  ports:
+  - name: sbi
+    port: {{ int ($sbi.port | default 29572) }}
+    protocol: TCP
+{{- if and (eq $type "NodePort") $sbi.nodePort }}
+    nodePort: {{ $sbi.nodePort }}
+{{- end }}
+{{- end }}

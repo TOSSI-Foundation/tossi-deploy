@@ -1,0 +1,9 @@
+dependencies:
+- name: mongodb
+  repository: https://charts.bitnami.com/bitnami
+  version: 16.5.45
+- name: kafka
+  repository: https://charts.bitnami.com/bitnami
+  version: 32.4.3
+digest: sha256:996383aaa6f7e35adcc5f4527e7077dc2a038409c4cf23a9e6a7689e5b5605e4
+generated: "2026-10-01T04:31:49.747252026Z"

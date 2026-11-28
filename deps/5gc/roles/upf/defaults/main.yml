@@ -5,8 +5,8 @@ core:
 
   upf:
     helm:
-      local_charts: false
-      chart_ref: oci://ghcr.io/omec-project/bess-upf
+      local_charts: true
+      chart_ref: /tmp/tossi-charts/bess-upf   # the bundled chart's bess-upf
       chart_version: 2.0.0
     values_file: "roles/upf/templates/upf-5g-values.yaml"
     additional_upfs:

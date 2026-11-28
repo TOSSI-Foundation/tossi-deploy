@@ -144,7 +144,7 @@ NMS Deploy page, on this server or any connected one.
 
 ### Network functions
 
-All in the `tossi-core` namespace, from the SD-Core 5.0.0 chart (`oci://ghcr.io/omec-project/sd-core`) with TOSSI's
+All in the `tossi-core` namespace, from TossiCore's own chart (`deps/5gc/roles/core/files/tossi-core-chart`) with TOSSI's
 images and patches (`deps/5gc/roles/core/files/`).
 
 | NF | What it does here | TOSSI additions |
@@ -507,8 +507,8 @@ deploy agent discovers the core, AMF, node and bind address on each cluster; any
 The image is picked from `radio.mode` × `image.variant` (rfsim, sionna, SDR, commercial, ACC100, GPU PRACH, GPU inline).
 Images need an x86-64-v4 (AVX-512) CPU.
 
-Core profiles: `oai-cn5g`, `sd-core`, `open5gs` (and TossiCore through the core ↔ RAN link). Inter-gNB handover needs
-NGAP Path Switch (SD-Core or Open5GS).
+Core profiles: `oai-cn5g`, `tossicore`, `open5gs` (and TossiCore through the core ↔ RAN link). Inter-gNB handover needs
+NGAP Path Switch (TossiCore or Open5GS).
 
 ### gNB features the dashboard relies on
 

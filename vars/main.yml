@@ -27,17 +27,15 @@ core:
   ran_subnet: "172.20.0.0/16"    # set to empty string to get subnet from 'data_iface'
   helm:
     local_charts: false      # set chart_ref to local path name if true
-    chart_ref: oci://ghcr.io/omec-project/sd-core
-    chart_version: 5.0.0
+    chart_ref: tossi-core   # the bundled chart (files/tossi-core-chart)
+    chart_version: 1.0.0
     ready_timeout: 300       # seconds each workload has to become ready (the images are already on the server)
   nwdaf:                     # TossiCore's NWDAF (Tossi_core/nfs/nwdaf): NF_LOAD + SLICE_LOAD_LEVEL analytics
-    enabled: true            # also needs release.images.nwdaf; off = the chart exactly as published
-    # the published chart its patches were written for (deploy/helm/patches/v5.0.0): another package is refused
-    chart_sha256: 92212f853f147e29feb6d6b8125a1cac608d98e3bb7a924c467023c8b998f596
+    enabled: true            # also needs release.images.nwdaf; off = no NWDAF objects
     nf_load_cpus: 2          # an NF's load = its CPU use as a share of this many CPUs (the NFs run without limits)
     # slices: set by the deploy agent (the deployed slice and the PDU sessions it is sized for)
   lmf:                       # TossiCore's LMF (TossiCore nfs/lmf): UE positioning for the AMF (Cell ID, NR E-CID)
-    enabled: true            # also needs release.images.lmf; off = no LMF in the chart (files/lmf-v5.0.0)
+    enabled: true            # also needs release.images.lmf; off = no LMF objects
     # its NF instance ID: the AMF gives the gNB this ID as the NGAP Routing ID of the LMF's NRPPa messages and finds
     # the LMF by it, so it must stay the same across redeploys. Empty: made from this server's machine ID (the same on
     # every deploy here, different on every other server); set it only to keep an ID from elsewhere
@@ -99,7 +97,7 @@ mcx:                   # TossiCore MCX (deps/mcx): push-to-talk, messages, files
 gnbsim:
   docker:
     container:
-      image: ghcr.io/omec-project/5gc-gnbsim:rel-2.3.2
+      image: docker.io/adityagairola23/gnbsim:2.3.2
       prefix: gnbsim
       count: 1
     network:

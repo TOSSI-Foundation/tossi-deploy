@@ -1,0 +1,5 @@
+apiVersion: v2
+description: TossiCore user plane (BESS)
+icon: https://guide.opencord.org/logos/cord.svg
+name: bess-upf
+version: 2.0.0

@@ -108,8 +108,4 @@ release:
     # the core's message bus and database (Bitnami charts; their images moved to bitnamilegacy in 2025)
     kafka: docker.io/bitnamilegacy/kafka:4.0.0-debian-12-r10
     core_mongodb: docker.io/bitnamilegacy/mongodb:8.0.13-debian-12-r0
-    # Helpers that are not part of TossiCore yet (config and test)
-    simapp: ghcr.io/omec-project/simapp:rel-1.9.4
-    metricfunc: ghcr.io/omec-project/metricfunc:rel-2.1.2
-    sctplb: ghcr.io/omec-project/sctplb:rel-1.9.2
-    cni: ghcr.io/omec-project/aether-cni:rel-1.4.1
+    cni: docker.io/adityagairola23/aether-cni:1.4.1

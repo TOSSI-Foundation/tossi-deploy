@@ -15,8 +15,8 @@ core:
 
   helm:
     local_charts: false
-    chart_ref: oci://ghcr.io/omec-project/sd-core
-    chart_version: 5.0.0 # Ignored if using local charts (local_charts: true)
+    chart_ref: tossi-core   # the bundled chart (files/tossi-core-chart)
+    chart_version: 1.0.0 # Ignored if using local charts (local_charts: true)
 
   upf:
     access_subnet: "192.168.252.1/24"  # access subnet & gateway

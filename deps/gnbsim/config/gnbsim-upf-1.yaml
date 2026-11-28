@@ -85,7 +85,7 @@ configuration:
         "1": "UE-INITIATED-DEREGISTRATION-PROCEDURE 1"
 
 
-  # See https://github.com/omec-project/gnbsim
+  # gnbsim: a gNB and UE simulator for testing the core
   #   for a description of the supported profiles
   # Parameters documented above (in comments on Custom Profile)
   # Profile 2 (pdusessest) typically enabled by default

@@ -1,0 +1,66 @@
+{{/*
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+*/}}
+{{- /* TossiCore's LMF (config.lmf.deploy, off by default). Its defaults live here, not in values.yaml, so this
+       patch adds files only and applies with or without the chart's other patches. */}}
+{{- $lmf := .Values.config.lmf | default dict }}
+{{- if $lmf.deploy }}
+{{- $port := int ((($lmf.sbi | default dict).port) | default 29572) }}
+{{- $cfgFiles := $lmf.cfgFiles | default dict }}
+{{- $cfg := index $cfgFiles "lmfcfg.yaml" | default dict }}
+
+{{- /* The AMF gives the gNB this ID as the NGAP Routing ID of every NRPPa message (TS 38.413 9.3.3.13), and
+       finds the LMF in the NRF by it: a new random ID at each start would strand the gNB's answers. */}}
+{{- if not (index $cfg "nfInstanceId") }}
+{{- fail "config.lmf.cfgFiles.lmfcfg.yaml nfInstanceId is required: a fixed UUID (the AMF's NGAP Routing ID for this LMF)" }}
+{{- end }}
+{{- if not (index $cfg "plmnList") }}
+{{- fail "config.lmf.cfgFiles.lmfcfg.yaml plmnList is required: the core's PLMN(s), sent to the NRF in the LMF's profile" }}
+{{- end }}
+{{- if not (hasKey $cfg "nrfUri") }}
+{{- $_ := set $cfg "nrfUri" "https://nrf:29510" }}
+{{- end }}
+
+{{- if not (hasKey $cfg "sbi") }}
+{{- $_ := set $cfg "sbi" dict }}
+{{- end }}
+{{- $sbi := index $cfg "sbi" }}
+{{- /* The Service and the probes use this port, so the LMF must listen on it. */}}
+{{- if not (hasKey $sbi "port") }}
+{{- $_ := set $sbi "port" $port }}
+{{- else if ne (int (index $sbi "port")) $port }}
+{{- fail "lmfcfg.yaml sbi.port differs from config.lmf.sbi.port; remove it or make them equal" }}
+{{- end }}
+{{- if not (hasKey $sbi "scheme") }}
+{{- $_ := set $sbi "scheme" "https" }}
+{{- end }}
+{{- if not (hasKey $sbi "bindAddress") }}
+{{- $_ := set $sbi "bindAddress" "0.0.0.0" }}
+{{- end }}
+{{- /* The name the LMF registers in the NRF: the full Service name, one of the names in its certificate
+       (5g-control-plane.ensure-leaf-cert), so the AMF's calls to it verify. */}}
+{{- if not (hasKey $sbi "registerAddress") }}
+{{- $clusterDomain := include "5g-control-plane.cluster-domain" . | trim }}
+{{- $fqdn := printf "lmf.%s.svc" .Release.Namespace }}
+{{- if $clusterDomain }}
+{{- $fqdn = printf "%s.%s" $fqdn $clusterDomain }}
+{{- end }}
+{{- $_ := set $sbi "registerAddress" $fqdn }}
+{{- end }}
+{{- /* Its own certificate (lmf-certs) and the shared CA it checks the NRF and the AMF against, where
+       5g-control-plane.certs_init puts them. */}}
+{{- if not (hasKey $sbi "tls") }}
+{{- $_ := set $sbi "tls" (dict "pem" "/var/run/certs/tls.crt" "key" "/var/run/certs/tls.key" "ca" "/var/run/certs/ca.crt") }}
+{{- end }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: lmf
+  labels:
+{{ tuple "lmf" . | include "5g-control-plane.metadata_labels" | indent 4 }}
+data:
+  lmfcfg.yaml: |-
+{{ toYaml $cfg | indent 4 }}
+{{- end }}

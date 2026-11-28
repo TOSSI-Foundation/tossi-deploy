@@ -3,8 +3,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-# Override values for omec-user-plane Helm Chart
-# https://github.com/omec-project/sdcore-helm-charts/blob/main/bess-upf/values.yaml
+# Values for the bess-upf chart (the bundled tossi-core chart's)
 enable: true
 resources:
   enabled: false
