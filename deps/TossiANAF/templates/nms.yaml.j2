@@ -96,6 +96,7 @@ stringData:
   TOSSI_NMS_JWT_SECRET: "{{ sec.TOSSI_NMS_JWT_SECRET }}"
   # TossiCore log lines in colour in this pod's log (kubectl logs)
   TOSSI_LOG_COLOR: "always"
+  TOSSI_CORE_NAMESPACE: "{{ TossiANAF.core.namespace }}"   # where the core NFs publish their KPIs (the NMS reads /metrics there)
 ---
 apiVersion: apps/v1
 kind: Deployment
