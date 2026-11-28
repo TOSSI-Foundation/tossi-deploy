@@ -98,6 +98,34 @@ stringData:
   TOSSI_LOG_COLOR: "always"
   TOSSI_CORE_NAMESPACE: "{{ TossiANAF.core.namespace }}"   # where the core NFs publish their KPIs (the NMS reads /metrics there)
 ---
+# the NMS's read-only view of the cluster (the UNMS team's, operator 2026-11-28 "merge as they made it"): list pods,
+# services, deployments and the like, and GET through the proxy of these SMO / Near-RT RIC services only. Nothing written.
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: tossi-nms, namespace: {{ ns }}}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: {name: tossi-nms-reader}
+rules:
+  - apiGroups: [""]
+    resources: ["namespaces", "nodes", "pods", "services", "events"]
+    verbs: ["list"]
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["list"]
+  - apiGroups: [""]
+    resources: ["services/proxy"]
+    resourceNames: [policymanagementservice:8081, rappmanager:8080, informationservice:9082, service-ricplt-e2mgr-http:3800,
+                    service-ricplt-appmgr-http:8080, service-ricplt-alarmmanager-http:8080, r4-infrastructure-prometheus-server:80]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: {name: tossi-nms-reader}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: tossi-nms-reader}
+subjects: [{kind: ServiceAccount, name: tossi-nms, namespace: {{ ns }}}]
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata: {name: nms, namespace: {{ ns }}, labels: {app: nms}}
@@ -107,6 +135,7 @@ spec:
   template:
     metadata: {labels: {app: nms}}
     spec:
+      serviceAccountName: tossi-nms        # the read-only cluster view above
       nodeSelector: {node-role.kubernetes.io/control-plane: ""}
       tolerations: [{key: node-role.kubernetes.io/control-plane, operator: Exists, effect: NoSchedule}]
       containers:
