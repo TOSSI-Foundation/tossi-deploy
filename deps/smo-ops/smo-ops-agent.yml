@@ -78,21 +78,23 @@
           ExecStart=/usr/bin/python3 -m smo_ops_agent
           Restart=on-failure
           RestartSec=5
-          [Install]
-          WantedBy=multi-user.target
       register: ops_unit
       tags: install
 
-    - name: running on the release's agent
+    # not started here (operator 2026-11-28: "each stack its own agents"): the SMO deploy agent starts it with its SMO and
+    # stops it when the SMO is gone; one that runs (an SMO is up) takes the release's agent now
+    - name: started with an SMO, not here
       ansible.builtin.systemd:
         name: tossi-smo-ops
-        enabled: true
+        enabled: false
         daemon_reload: true
-        state: "{{ 'restarted' if (ops_pkg.changed or ops_unit.changed) else 'started' }}"
       tags: install
 
-    - name: answering
-      ansible.builtin.wait_for: {host: "{{ core.amf.ip }}", port: 8101, timeout: 60}
+    - name: a running SMO ops agent takes the release's agent
+      ansible.builtin.shell: if systemctl is-active -q tossi-smo-ops; then systemctl restart tossi-smo-ops; echo restarted; fi
+      register: smo_ops_restart
+      changed_when: "'restarted' in smo_ops_restart.stdout"
+      when: ops_pkg.changed or ops_unit.changed
       tags: install
 
     - name: stopped and removed (its state in {{ var }} stays)
