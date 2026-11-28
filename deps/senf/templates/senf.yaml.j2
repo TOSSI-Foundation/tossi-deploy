@@ -50,6 +50,7 @@ spec:
   selector: { app: senf }
   ports:
     - { name: sbi, port: 29545, targetPort: 29545, protocol: TCP }
+    - { name: prometheus-exporter, port: 9089, targetPort: 9089, protocol: TCP }   # its KPIs (/metrics), as the AMF's
 ---
 apiVersion: v1
 kind: Service
@@ -85,6 +86,7 @@ spec:
             value: always
         ports:
           - { name: sbi, containerPort: 29545 }
+          - { name: metrics, containerPort: 9089 }
           - { name: ns, containerPort: 38500, protocol: SCTP }
         readinessProbe: { tcpSocket: { port: sbi }, periodSeconds: 5 }
         securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
