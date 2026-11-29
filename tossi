@@ -190,7 +190,7 @@ deploy_agent() {
 	EnvironmentFile=/etc/tossi/deploy.env
 	Environment=$env TOSSI_DEPLOY_ADDR=$node_ip:8095 HOME=/root
 	ExecStart=/usr/bin/python3 -m deploy_agent.api
-	Restart=on-failure
+	Restart=always
 	RestartSec=5
 	[Install]
 	WantedBy=multi-user.target
