@@ -11,7 +11,7 @@
 # NMS (TOSSI SMO, Deploy), as they deploy TossiCore. It also reads the Near-RT RICs the RIC deploy agent (deps/ric) reports and puts them
 # into the PMS configuration of the SMO.
 #   tag install     installs or updates it      tag uninstall   stops and removes it (its state stays; the SMO is not removed)
-- name: TOSSI SMO deploy agent
+- name: TOSSI SMO deploy agent (on when used)
   hosts: master_nodes[0]
   gather_facts: false
   become: true

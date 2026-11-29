@@ -11,7 +11,7 @@
 # is involved. Its token comes from /etc/tossi/secrets.env (made here when missing; never shown). It does not install the RIC:
 # the operator does that from the NMS (TOSSI NRT RIC, Deploy), as they deploy TossiCore.
 #   tag install     installs or updates it      tag uninstall   stops and removes it (its state stays; the RIC is not removed)
-- name: TOSSI Near-RT RIC deploy agent
+- name: TOSSI Near-RT RIC deploy agent (on when used)
   hosts: master_nodes[0]
   gather_facts: false
   become: true

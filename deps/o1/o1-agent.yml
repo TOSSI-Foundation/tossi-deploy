@@ -17,7 +17,7 @@
 # Settings: release.o1.adapter_image / release.o1.netconf_image in release.yaml (the two images), and in vars/local.yml o1_agent.sdnc_password
 # (the SMO's SDNC login, written to the 0600 env file only when that file has none yet; otherwise edit /etc/tossi/o1-agent.env) and
 # o1_agent.ves_host (an address of this server that the RANs' clusters can reach, default the node address).
-- name: TOSSI O1 integration agent
+- name: TOSSI O1 integration agent (on when used)
   hosts: master_nodes[0]
   gather_facts: false
   become: true

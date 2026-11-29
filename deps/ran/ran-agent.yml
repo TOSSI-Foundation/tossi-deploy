@@ -6,7 +6,7 @@
 # charts with kubectl and helm, on the clusters in its kubeconfig (one context per server: this one first, the others
 # as the deploy agent reaches them). Its token comes from /etc/tossi/secrets.env (made here when missing; never shown).
 #   tag install     installs or updates it      tag uninstall   stops and removes it (its state stays)
-- name: TOSSI RAN deploy agent
+- name: TOSSI RAN deploy agent (on when used)
   hosts: master_nodes[0]
   gather_facts: false
   become: true
