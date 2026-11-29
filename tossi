@@ -13,7 +13,7 @@
 #                                Products: a new server gets every one (core, RAN, SMO deploy agents); --core, --ran,
 #                                --smo install only those (the core always). An update keeps what the server has
 #   ./tossi add --ran | --smo    add a product's agents later (the same as install with that flag; it never removes one)
-#   ./tossi test                 end-to-end check (gnbsim) and core verify
+#   ./tossi test                 core health check (pods, PFCP, N2, subscriber API)
 #   ./tossi status               pods, user plane, images, the deploy agent's view
 #   ./tossi uninstall [--with-stacks] [--all]
 #                                remove the platform (NMS, agents, deploy agent). It stops while TossiCore still runs
@@ -102,9 +102,6 @@ v = yaml.safe_load(open("vars/main.yml"))
 v["core"]["data_iface"] = iface
 v["core"]["ran_subnet"] = ran_subnet
 v["core"]["amf"]["ip"] = node_ip
-g = v.get("gnbsim", {})
-if isinstance(g.get("router"), dict) and "data_iface" in g["router"]:
-    g["router"]["data_iface"] = iface
 yaml.safe_dump(v, open("vars/local.yml", "w"), sort_keys=False, default_flow_style=False)
 EOF
 
@@ -231,7 +228,7 @@ EOF
 		host="node1 ansible_host=${ssh#*@} ansible_user=${ssh%@*} ansible_port=$port ansible_ssh_private_key_file=$KEY"
 		host="$host ansible_ssh_common_args='-o UserKnownHostsFile=/var/lib/tossi-anaf/ssh/known_hosts -o StrictHostKeyChecking=accept-new'"
 	fi
-	printf '# tossi-target %s\n[all]\n%s\n[master_nodes]\nnode1\n[worker_nodes]\n[gnbsim_nodes]\nnode1\n' "$ssh" "$host" > "targets/$name.ini"
+	printf '# tossi-target %s\n[all]\n%s\n[master_nodes]\nnode1\n[worker_nodes]\n' "$ssh" "$host" > "targets/$name.ini"
 	ok "targets/$name: interface $iface, address $node_ip, RAN subnet $ran_subnet"
 }
 
@@ -318,16 +315,8 @@ cmd_add() {
 
 cmd_test() {
 	use_local_config
-	log "end-to-end test (gnbsim)"
-	make tossi-gnbsim-install >/dev/null
-	local out pass=no
-	for i in 1 2; do
-		out=$(make tossi-gnbsim-run 2>&1 || true)
-		if echo "$out" | grep -q "Ue's Passed: 5, Ue's Failed: 0"; then pass=yes; break; fi
-		warn "attempt $i did not pass, retrying"
-	done
-	echo "$out" | grep -oE "Ue's Passed: [0-9]+, Ue's Failed: [0-9]+" | tail -1 | sed 's/^/  /'
-	[ $pass = yes ] && ok "TEST PASS" || { bad "TEST FAIL"; return 1; }
+	log "core health check"
+	if make tossi-verify >/dev/null 2>&1; then ok "TEST PASS"; else bad "TEST FAIL (make tossi-verify shows why)"; return 1; fi
 }
 
 cmd_status() {

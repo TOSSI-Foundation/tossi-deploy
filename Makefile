@@ -4,7 +4,6 @@ export ROOT_DIR ?= $(PWD)
 export TOSSI_ROOT_DIR ?= $(ROOT_DIR)
 
 export 5GC_ROOT_DIR ?= $(TOSSI_ROOT_DIR)/deps/5gc
-export GNBSIM_ROOT_DIR ?= $(TOSSI_ROOT_DIR)/deps/gnbsim
 export K8S_ROOT_DIR ?= $(TOSSI_ROOT_DIR)/deps/k8s
 
 export ANSIBLE_NAME ?= ansible-tossi
@@ -25,12 +24,10 @@ tossi-k8s-install: k8s-install
 tossi-k8s-uninstall: k8s-uninstall
 tossi-5gc-install: 5gc-install
 tossi-5gc-uninstall: 5gc-uninstall
-tossi-gnbsim-install: gnbsim-install
-tossi-gnbsim-uninstall: gnbsim-uninstall
 
 #### Shortcut for QuickStart Only ####
-tossi-install: k8s-install 5gc-install gnbsim-install
-tossi-uninstall: gnbsim-uninstall 5gc-uninstall k8s-uninstall
+tossi-install: k8s-install 5gc-install
+tossi-uninstall: 5gc-uninstall k8s-uninstall
 
 #### TossiCore (used by ./tossi) ####
 tossi-images:
@@ -127,7 +124,6 @@ TossiANAF-uninstall:
 
 #### Other Useful Targets ####
 tossi-5gc-reset: 5gc-core-reset
-tossi-gnbsim-run: gnbsim-simulator-run
 tossi-add-upfs: 5gc-upf-install
 tossi-remove-upfs: 5gc-upf-uninstall
 
@@ -135,10 +131,6 @@ tossi-remove-upfs: 5gc-upf-uninstall
 
 #	5gc-install: 5gc-router-install 5gc-core-install
 #	5gc-uninstall: 5gc-core-uninstall 5gc-router-uninstall
-
-## run gnbsim-docker-install before running setup
-#	gnbsim-install: gnbsim-docker-router-install gnbsim-docker-start
-#	gnbsim-uninstall:  gnbsim-docker-stop gnbsim-docker-router-uninstall
 
 
 ###  Provision k8s ####
@@ -154,21 +146,7 @@ tossi-remove-upfs: 5gc-upf-uninstall
 #	5gc-core-uninstall
 #	5gc-core-reset
 
-### Provision and run gnbsim ###
-# 	gnbsim-docker-install
-# 	gnbsim-docker-uninstall
-
-# 	gnbsim-docker-router-install
-# 	gnbsim-docker-router-uninstall
-
-# 	gnbsim-docker-start
-# 	gnbsim-docker-stop
-
-# 	gnbsim-simulator-start
-
-
 
 #include at the end so rules are not overwritten
 include $(K8S_ROOT_DIR)/Makefile
-include $(GNBSIM_ROOT_DIR)/Makefile
 include $(5GC_ROOT_DIR)/Makefile

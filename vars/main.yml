@@ -94,26 +94,6 @@ mcx:                   # TossiCore MCX (deps/mcx): push-to-talk, messages, files
   # a TossiCore MCX started by hand on this server is found by itself: its data is taken over once, then it is stopped
   sip_trusted: []      # the S-CSCFs whose requests it takes on 5070 (the IMS path); empty: this server's address
 
-gnbsim:
-  docker:
-    container:
-      image: docker.io/adityagairola23/gnbsim:2.3.2
-      prefix: gnbsim
-      count: 1
-    network:
-      macvlan:
-        name: gnbnet
-
-  router:
-    data_iface: eth0
-    macvlan:
-      subnet_prefix: "172.20"
-
-  servers:
-    0:
-      - "deps/gnbsim/config/gnbsim-default.yaml"
-
-# TossiANAF: the agents that watch, diagnose and repair TossiCore (installed by the deploy agent's `agents` step)
 TossiANAF:
   namespace: tossi-anaf
   freeze: "off"           # on: the agents watch and diagnose but change nothing; off: the infra agent repairs

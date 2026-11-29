@@ -15,9 +15,9 @@ and share repeated shell logic through helper scripts under
 1. **Checkout repository**: Clones the repository onto the runner
 1. **Set up Python**: Installs Python and creates a virtual environment with Ansible, then exports the virtualenv bin directory to later workflow steps
 1. **Configure tossi-deploy**: Generates a local ``hosts.ini`` via a shared helper script, configures ``vars/main.yml``, and validates connectivity
-1. **Install TOSSI**: Installs Kubernetes, 5GC core, and gNBsim
-1. **Inspect Installed Components**: Captures pod and container status before starting traffic generation
-1. **Run gNBsim**: Executes the gNBsim test with retry logic (2 attempts)
+1. **Install TOSSI**: Installs Kubernetes and the 5G core
+1. **Inspect Installed Components**: Captures pod status
+1. **Check the core**: runs `make tossi-verify` (pods, PFCP, N2, subscriber API)
 1. **Validate Results**: Checks that tests passed using the same validation pattern as Jenkins
 1. **Retrieve Logs**: Collects workload output, the effective ``vars/main.yml`` used for the deployment, and shared 5GC logs using the helper scripts in ``.github/scripts``
 1. **Archive Artifacts**: Uploads logs as workflow artifacts

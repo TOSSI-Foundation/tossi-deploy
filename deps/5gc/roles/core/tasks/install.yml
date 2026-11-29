@@ -371,7 +371,7 @@
   changed_when: "'replaced:' in core_replaced.stdout"
   when: inventory_hostname in groups['master_nodes']
 
-# app!=ue: the gnbsim/UE-simulator pods that can share this namespace are not part of the core
+# app!=ue: the UE-simulator pods that can share this namespace are not part of the core
 - name: the core's workloads
   ansible.builtin.command: >-
     kubectl --kubeconfig {{ ansible_env.HOME }}/.kube/config -n tossi-core get deploy,sts -l app!=ue -o name

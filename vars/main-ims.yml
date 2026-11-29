@@ -45,21 +45,3 @@ core:
     pcscf_ip: "10.76.28.113"
     ue_ip_pool_ims: "192.168.200.0/24"
 
-gnbsim:
-  docker:
-    container:
-      image: docker.io/adityagairola23/gnbsim:2.3.2
-      prefix: gnbsim
-      count: 1
-    network:
-      macvlan:
-        name: gnbnet
-
-  router:
-    data_iface: ens18
-    macvlan:
-      subnet_prefix: "172.20"
-
-  servers:
-    0:
-      - "deps/gnbsim/config/gnbsim-default.yaml"

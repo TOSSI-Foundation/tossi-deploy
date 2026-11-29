@@ -11,16 +11,15 @@ From a role's `tasks/start.yml` (or equivalent), include the specific check
 you want and pass the role its inputs:
 
 ```yaml
-- name: Preflight | Docker CPU availability for gnbsim
+- name: Preflight | Docker CPU availability for a test container
   ansible.builtin.include_role:
     name: preflight
     tasks_from: docker_cpu
   vars:
-    preflight_label: "gnbsim"
-    preflight_min_cpus: "{{ gnbsim.docker.preflight.min_cpus }}"
-    preflight_probe_image: "{{ gnbsim.docker.preflight.probe_image }}"
-    preflight_enabled: "{{ gnbsim.docker.preflight.enabled }}"
-  when: inventory_hostname in groups['gnbsim_nodes']
+    preflight_label: "test container"
+    preflight_min_cpus: 4
+    preflight_enabled: true
+  when: inventory_hostname in groups['master_nodes']
 ```
 
 Inputs are validated against `meta/argument_specs.yml` at include time, so a

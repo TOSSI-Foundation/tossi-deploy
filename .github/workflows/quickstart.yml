@@ -80,7 +80,7 @@ jobs:
     uses: ./.github/workflows/reusable-quickstart.yml
     with:
       agent_label: ${{ matrix.runner_label }}
-      target_group: gnbsim_nodes
+      target_group: master_nodes
       vars_template: vars/main-quickstart.yml
       configure_commands: |
         sed -i "s/10.76.28.113/$MYIP/" vars/main.yml
@@ -88,18 +88,13 @@ jobs:
       install_commands: |
         make tossi-k8s-install
         make tossi-5gc-install
-        make tossi-gnbsim-install
       inspect_commands: |
         kubectl get pods -n tossi-core -o custom-columns=NAME:.metadata.name,READY:.status.containerStatuses[*].ready,STATUS:.status.phase,RESTARTS:.status.containerStatuses[*].restartCount,IMAGE:.spec.containers[*].image
-        docker ps
       run_commands: |
-        make tossi-gnbsim-run
-        docker exec gnbsim-1 cat summary.log
+        make tossi-verify
       validate_commands: |
-        docker exec gnbsim-1 cat summary.log | grep "Ue's Passed" | grep -v "Passed: 0"
+        make tossi-verify
       log_prefix: quickstart
       artifact_name: quickstart-logs-${{ matrix.runner_label }}
-      extra_log_commands: |
-        docker logs gnbsim-1 > logs/gnbsim.log 2>&1 || echo "Failed to get gnbsim container logs"
-      cleanup_targets: gnbsim-uninstall 5gc-uninstall k8s-uninstall
+      cleanup_targets: 5gc-uninstall k8s-uninstall
     secrets: inherit

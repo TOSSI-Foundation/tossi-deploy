@@ -126,7 +126,7 @@
   with_dict: "{{ core.upf.additional_upfs}}"
   when: inventory_hostname in groups['master_nodes']
 
-- name: copy config files to gnbsim host
+- name: the values file of each extra UPF
   template:
     src: "{{ ROOT_DIR }}/{{ core.upf.values_file }}"
     dest: /tmp/upf-{{ item.key }}.yaml
@@ -176,7 +176,7 @@
   with_dict: "{{ core.upf.additional_upfs}}"
   when: inventory_hostname in groups['master_nodes']
 
-- name: configure route for upf traffic on gnbsim node
+- name: route each extra UPF's UE pool via its core address
   command:
     argv:
       - ip

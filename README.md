@@ -64,7 +64,6 @@ Point a gNB at the AMF address printed on the last line.
 ```bash
 ./tossi install --upf eupf     # eBPF user plane instead of BESS
 ./tossi install --no-nef       # skip the NEF
-./tossi install --no-test      # skip the gnbsim end-to-end test
 ```
 
 The installer detects the network settings of the machine it runs on. Override
@@ -112,7 +111,7 @@ user plane in place.
 | Command | What it does |
 |---|---|
 | `./tossi install [options]` | Install or update everything (see above) |
-| `./tossi test` | Run the gnbsim end-to-end test again |
+| `./tossi test` | Check the core again (pods, PFCP, N2, subscriber API) |
 | `./tossi status` | Show the release, the user plane and every pod with its image |
 | `./tossi uninstall` | Remove the core, keep Kubernetes |
 | `./tossi uninstall --all` | Remove the core and Kubernetes |
@@ -170,7 +169,7 @@ shipped. Settings you may want to change:
 | `nef.enabled` | NEF on or off (same as `--no-nef`) |
 | `proxy`, `airgapped` | HTTP proxy and offline apt settings, see below |
 
-Other deployment layouts (external gNB, separate gnbsim servers, multiple UPFs,
+Other deployment layouts (external gNB, multiple UPFs,
 SR-IOV/DPDK, IMS DNN) are in `vars/main-*.yml`, described in
 [vars/README.md](vars/README.md). These run through `make` targets
 (`make tossi-k8s-install`, `make tossi-5gc-install`, ...) and `hosts.ini`.
@@ -185,7 +184,7 @@ proxy:
   no_proxy: "localhost,127.0.0.1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,10.42.0.0/16,10.43.0.0/16,.svc,.svc.cluster.local,.cluster.local"
 ```
 
-The proxy is applied to Ansible downloads, Docker on the gnbsim host and the containerd
+The proxy is applied to Ansible downloads, Docker and the containerd
 container runtime.
 
 ### Without upstream apt mirrors
@@ -209,7 +208,6 @@ This skips every `apt update`. The required packages must already be installed.
 | `deps/k8s` | kubeadm (Calico, Multus) and Helm |
 | `deps/5gc` | Core chart values, host networking (router role), BESS UPF and eUPF |
 | `deps/nef` | NEF deployment |
-| `deps/gnbsim` | gnbsim, used by `./tossi test` |
 | `deps/common` | Shared preflight checks |
 
 ## Notes

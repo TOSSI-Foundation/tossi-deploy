@@ -8,10 +8,9 @@ The other files are blueprints for layouts that run through the `make`
 targets and `hosts.ini` instead of `./tossi`. Copy one over `main.yml` and edit
 it for your site:
 
-* `main-quickstart.yml`: gnbsim runs on the same server as the core.
+* `main-quickstart.yml`: everything on one server.
   Equivalent to `main.yml` without the TOSSI additions (NEF, eUPF).
 
-* `main-gnbsim.yml`: gnbsim runs on one or more servers separate from the core.
 
 * `main-gNB.yml`: the core works with an external 5G radio (gNB).
 

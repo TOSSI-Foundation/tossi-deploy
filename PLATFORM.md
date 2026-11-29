@@ -251,7 +251,7 @@ differs from the running one, the new code must import in a separate process fir
 - `verify-core.yml` (`make tossi-verify`): node Ready; every `tossi-core` pod Ready; UPF ↔ SMF PFCP association
   (recycles `upf-0` on the pfcp-agent "datapath down" startup race); no restarting pods; AMF N2 exposed on the node
   address; NMS provisioning API answers; NEF registered with the NRF.
-- `./tossi test`: the gnbsim end-to-end test (5 simulated UEs register, set up a session and ping).
+- `./tossi test`: the core health check (pods ready, UPF-SMF PFCP, AMF N2, subscriber API).
 
 ---
 

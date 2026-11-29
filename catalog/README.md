@@ -107,5 +107,4 @@ The current catalog covers:
 
 - `k8s`
 - `5gc`
-- `gnbsim`
 - `cluster`
