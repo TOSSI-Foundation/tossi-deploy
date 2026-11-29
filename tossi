@@ -133,6 +133,7 @@ secrets() {
 		add TOSSI_SMO_DEPLOY_TOKEN "$(openssl rand -hex 32)"
 		add TOSSI_RIC_DEPLOY_TOKEN "$(openssl rand -hex 32)"
 		add TOSSI_XAPP_DEPLOY_TOKEN "$(openssl rand -hex 32)"
+		add TOSSI_SWITCH_TOKEN "$(openssl rand -hex 32)"
 		add TOSSI_O1_TOKEN "$(grep -s ^TOSSI_O1_TOKEN= /etc/tossi/o1-agent.env | cut -d= -f2- | grep . || openssl rand -hex 32)"
 		add TOSSI_RAN_LIVE_TOKEN "$(openssl rand -hex 32)"
 		add TOSSI_RAN_AGENTS_TOKEN "$(openssl rand -hex 32)"

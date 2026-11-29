@@ -75,6 +75,9 @@ stringData:
   # the TOSSI Near-RT RIC deploy agent (deps/ric): the TOSSI NRT RIC pages, through /api/ric
   TOSSI_RIC_URL: "http://{{ core.amf.ip }}:8102"
   TOSSI_RIC_TOKEN: "{{ sec.TOSSI_RIC_DEPLOY_TOKEN | default('') }}"
+  # the TOSSI switch (deps/switch): every agent and TOSSI service on / off, through /api/switch; not an agent (Q137)
+  TOSSI_SWITCH_URL: "http://{{ core.amf.ip }}:8099"
+  TOSSI_SWITCH_TOKEN: "{{ sec.TOSSI_SWITCH_TOKEN | default('') }}"
   # the TOSSI xApp deploy agent (deps/ric, tossi-xapp-deploy): the Intelligent RAN Apps xApps page, through /api/xapp
   TOSSI_XAPP_URL: "http://{{ core.amf.ip }}:8104"
   TOSSI_XAPP_TOKEN: "{{ sec.TOSSI_XAPP_DEPLOY_TOKEN | default('') }}"
