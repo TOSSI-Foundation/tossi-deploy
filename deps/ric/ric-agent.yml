@@ -19,6 +19,7 @@
     home: /opt/tossi/ric-agent
     var: /var/lib/tossi/ric-agent
     addr: "{{ core.amf.ip }}:8102"           # the server's address: the NMS pod and the SMO agent reach it there, as the deploy agents'
+    xapp_addr: "{{ core.amf.ip }}:8104"      # the xApp deploy agent (any xApp from its descriptor; 2026-11-29)
     ric: "{{ release.ric | default({}) }}"
   tasks:
     - name: its token (made once, kept; not shown)
@@ -28,6 +29,10 @@
         # the masters token (the agents), to read the servers it lists
         { grep '^TOSSI_RIC_DEPLOY_TOKEN=' $f; sed -n 's/^TOSSIANAF_AGENT_TOKEN=/TOSSI_RIC_MASTER_TOKEN=/p' $f; echo 'TOSSI_RIC_AGENT_ADDR={{ addr }}'; } > /etc/tossi/ric-deploy.env
         chmod 600 /etc/tossi/ric-deploy.env
+        # the xApp deploy agent: its own token; the masters token to read the servers it lists
+        grep -q '^TOSSI_XAPP_DEPLOY_TOKEN=' $f || echo "TOSSI_XAPP_DEPLOY_TOKEN=$(openssl rand -hex 32)" >> $f
+        { grep '^TOSSI_XAPP_DEPLOY_TOKEN=' $f; sed -n 's/^TOSSIANAF_AGENT_TOKEN=/TOSSI_RIC_MASTER_TOKEN=/p' $f; echo 'TOSSI_XAPP_AGENT_ADDR={{ xapp_addr }}'; } > /etc/tossi/xapp-deploy.env
+        chmod 600 /etc/tossi/xapp-deploy.env
       no_log: true
       changed_when: false
       tags: install
@@ -89,6 +94,43 @@
       ansible.builtin.wait_for: {host: "{{ core.amf.ip }}", port: 8102, timeout: 60}
       tags: install
 
+    # the xApp deploy agent (operator 2026-11-29): any xApp from its descriptor, on a RIC of this server's RIC agent. The same
+    # package and Python environment, its own service, port and token; it reads the RIC agent's state, never writes it
+    - name: the xApp deploy agent's service
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/tossi-xapp-deploy.service
+        mode: "0644"
+        content: |
+          [Unit]
+          Description=TOSSI xApp deploy agent (the NMS xApps page's API, token required)
+          After=network-online.target tossi-ric-deploy.service
+          [Service]
+          EnvironmentFile=/etc/tossi/xapp-deploy.env
+          Environment=TOSSI_RIC_VAR={{ var }} TOSSI_RIC_DEP_DIR={{ home }}/ric-dep KUBECONFIG=/etc/kubernetes/admin.conf HOME=/root PYTHONUNBUFFERED=1
+          Environment=TOSSI_RIC_MASTER_URL=http://127.0.0.1:30890 TOSSI_RIC_SSH_DIR=/var/lib/tossi-anaf/ssh
+          # the only registry/account an xApp image may come from (TOSSI: our Docker Hub)
+          Environment=TOSSI_XAPP_REGISTRY={{ release.xapp_registry | default('docker.io/adityagairola23') }}
+          WorkingDirectory={{ home }}/ric-agent
+          ExecStart={{ home }}/venv/bin/python -m ric_agent xapps
+          Restart=on-failure
+          RestartSec=5
+          [Install]
+          WantedBy=multi-user.target
+      register: xapp_unit
+      tags: install
+
+    - name: the xApp deploy agent running on the release's code
+      ansible.builtin.systemd:
+        name: tossi-xapp-deploy
+        enabled: true
+        daemon_reload: true
+        state: "{{ 'restarted' if (ric_pkg.changed or ric_venv.changed or xapp_unit.changed) else 'started' }}"
+      tags: install
+
+    - name: the xApp deploy agent answering
+      ansible.builtin.wait_for: {host: "{{ core.amf.ip }}", port: 8104, timeout: 60}
+      tags: install
+
     # the RIC ops agent: the repairs of the RICs this agent deployed (A1 policy types, RMR routes). Laid down here and never
     # started here: the deploy agent starts it with its first RIC and stops it with the last (operator 2026-11-28: "each
     # stack its own agents")
@@ -122,7 +164,8 @@
       ansible.builtin.shell: |
         systemctl disable --now tossi-ric-deploy 2>/dev/null || true
         systemctl stop tossi-ric-ops 2>/dev/null || true
-        rm -f /etc/systemd/system/tossi-ric-deploy.service /etc/systemd/system/tossi-ric-ops.service; systemctl daemon-reload
+        systemctl disable --now tossi-xapp-deploy 2>/dev/null || true
+        rm -f /etc/systemd/system/tossi-ric-deploy.service /etc/systemd/system/tossi-ric-ops.service /etc/systemd/system/tossi-xapp-deploy.service; systemctl daemon-reload
         rm -rf {{ home }}/ric-agent {{ home }}/venv
       changed_when: true
       tags: uninstall
