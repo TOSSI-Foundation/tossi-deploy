@@ -17,8 +17,8 @@ release:
   # bundle/tossi-deploy-agent.tar.gz only when its checksum is this one, else downloads url ({version} filled in) and
   # checks it the same way (tools/deploy_agent_source.py); deploy/bundle.sh writes version and sha256 when it makes it
   deploy_agent:
-    version: "1.0-20261128-1518"   # + the SMO deploy and ops agents in ./tossi install; + Kubernetes only on a server (the RAN Server card's Install Kubernetes), never beside an RKE2/K3s; passwordless-sudo reason (RAN team); ./tossi install: one line per step
-    sha256: ab2d232f6f266220807d18037a1acf80ac5ff935c71acc0a607564fe88ac8686
+    version: "1.0-20261129-0617"   # + the SMO deploy and ops agents in ./tossi install; + Kubernetes only on a server (the RAN Server card's Install Kubernetes), never beside an RKE2/K3s; passwordless-sudo reason (RAN team); ./tossi install: one line per step
+    sha256: 9248e8b3959a836236922d157bd92f6cfff53a290a158172219b255cc17eb589
     url: ""   # empty until TossiANAF is on GitHub: https://github.com/<org>/TossiANAF/releases/download/{version}/tossi-deploy-agent.tar.gz
   # TOSSI RAN, AI studio: the image the RAN deploy agent trains AI-RAN models with (OCUDU's ml/ trainers, tossi-ran-helm
   # images/tossi-ran-ml). Not in images: no install pre-pulls its 1.3 GB, the agent pulls it onto the training node itself.
@@ -54,35 +54,35 @@ release:
     # amf 11-13: LCS for the LMF (Namf_Location ProvidePositioningInfo, LPP over NAS, NRPPa over NGAP, non-UE N2 transfer
     # and subscriptions) on top of smsnas: bundle/tossi-amf-lmf-11130142.tar
     # (before: docker.io/tossi/amf:3.3.2-edcb4bb-smsnas-11111431, bundle/tossi-amf-smsnas-11111431.tar)
-    amf: docker.io/adityagairola23/amf:3.3.2-b8f129b-levels-11180847   # from TOSSI-Foundation: log levels (events INFO, traffic DEBUG)
-    ausf: docker.io/adityagairola23/ausf:3.1.2-021ccf5-levels-11180847   # from TOSSI-Foundation: log levels (events INFO, traffic DEBUG)
+    amf: docker.io/adityagairola23/amf:3.3.2-14596a1-tossi   # from TOSSI-Foundation: log levels (events INFO, traffic DEBUG)
+    ausf: docker.io/adityagairola23/ausf:3.1.2-d490042-tossi   # from TOSSI-Foundation: log levels (events INFO, traffic DEBUG)
     # nrf 11-13: keeps an LMF's lmfInfo and default notification subscriptions: bundle/tossi-nrf-lmf-11130142.tar
     # (before: docker.io/tossi/nrf:3.1.3-16d74f4-logs-11041331)
-    nrf: docker.io/adityagairola23/nrf:3.1.3-8e8aa4a-senf   # from TOSSI-Foundation: keeps senfInfo (the SenF)
+    nrf: docker.io/adityagairola23/nrf:3.1.3-fe7e619-tossi   # from TOSSI-Foundation: keeps senfInfo (the SenF)
     # TossiCore's LMF (TossiCore nfs/lmf, handover of 2026-11-12, TossiCore log format): Cell ID and NR E-CID
     # positioning: bundle/tossi-lmf-11130154.tar
     lmf: docker.io/adityagairola23/lmf:1.0.0-8ff02f7-levels-11180847   # from TOSSI-Foundation: log levels (events INFO, traffic DEBUG)
     # TossiCore MCX (TossiCore nfs/mcx, deps/mcx): MCPTT, MCData, MCVideo + IdMS; N5 by the UE's address, PCF checked
     # against the core's CA: bundle/tossi-mcx-11130302.tar
     mcx: docker.io/adityagairola23/mcx:0.1.0-c43b352-levels-11180847   # from TOSSI-Foundation: log levels (events INFO, traffic DEBUG)
-    nssf: docker.io/adityagairola23/nssf:3.1.2-290d936-levels-11180847   # from TOSSI-Foundation: log levels (events INFO, traffic DEBUG)
+    nssf: docker.io/adityagairola23/nssf:3.1.2-a7268dd-tossi   # from TOSSI-Foundation: log levels (events INFO, traffic DEBUG)
     # pcf 11-12: mission critical QoS (an app session naming an MCPTT ID: voice 5QI 65 GBR, video 67 GBR, signalling 69, ARP 1; GBR rates for every GBR 5QI) on top of inplace: bundle/tossi-pcf-mcqos-11120552.tar
-    pcf: docker.io/adityagairola23/pcf:3.2.2-2132313-levels-11180847   # from TOSSI-Foundation: log levels (events INFO, traffic DEBUG)
-    smf: docker.io/adityagairola23/smf:4.3.3-f87a43f-levels-11180847   # from TOSSI-Foundation: log levels (events INFO, traffic DEBUG)
-    udm: docker.io/adityagairola23/udm:3.1.2-1f56d34-levels-11180847   # from TOSSI-Foundation: log levels (events INFO, traffic DEBUG)
-    udr: docker.io/adityagairola23/udr:3.1.2-8cd4d79-levels-11180847   # from TOSSI-Foundation: log levels (events INFO, traffic DEBUG)
-    nef: docker.io/adityagairola23/nef:1.2.5-c57385c-senf   # from TOSSI-Foundation: 3gpp-sensing, relayed to the SenF
+    pcf: docker.io/adityagairola23/pcf:3.2.2-1da60c7-tossi   # from TOSSI-Foundation: log levels (events INFO, traffic DEBUG)
+    smf: docker.io/adityagairola23/smf:4.3.3-ef5abcd-tossi   # from TOSSI-Foundation: log levels (events INFO, traffic DEBUG)
+    udm: docker.io/adityagairola23/udm:3.1.2-343ed07-tossi   # from TOSSI-Foundation: log levels (events INFO, traffic DEBUG)
+    udr: docker.io/adityagairola23/udr:3.1.2-b0ec22e-tossi   # from TOSSI-Foundation: log levels (events INFO, traffic DEBUG)
+    nef: docker.io/adityagairola23/nef:1.2.5-dde021b-tossi   # from TOSSI-Foundation: 3gpp-sensing, relayed to the SenF
     senf: docker.io/adityagairola23/senf:0.4.0-d418a50-senf   # TossiCore SenF (sensing, TS 23.137), tossi-senf e4dcae0
     senf_af: docker.io/adityagairola23/senf-af:0.4.0-a39de2c   # the test AF (tossi-senf tools/af): the Sensing page runs it beside the SenF
     # TossiCore's NWDAF (Tossi_core/nfs/nwdaf, delivery of 2026-11-01): NF_LOAD, SLICE_LOAD_LEVEL and NSI_LOAD_LEVEL
     # analytics, UEs per slice; the AMF and SMF above carry its event exposure (3-way merged, 2026-11-02)
-    nwdaf: docker.io/adityagairola23/5gc-nwdaf:0.1.0-dev-a605e88-levels-11180847   # from TOSSI-Foundation: log levels (events INFO, traffic DEBUG)
+    nwdaf: docker.io/adityagairola23/5gc-nwdaf:0.1.0-5684f87-tossi   # from TOSSI-Foundation: log levels (events INFO, traffic DEBUG)
     pod_init: docker.io/adityagairola23/pod-init:1.3.1-6412aad
     upf_bess: docker.io/adityagairola23/upf-bess:2.6.3-f95cc48-logs-11041331
     upf_pfcp: docker.io/adityagairola23/upf-pfcp:2.6.3-f95cc48-slice-11060351
     # ready, not pinned: upf-pfcp:2.6.3-f95cc48-nwdaf2-11020825 (+ NRF registration, Nupf_EventExposure for the NWDAF;
     # bundle/tossi-nwdaf2-11020840.tar) - pin it once the BESS UPF path with the NWDAF is tested
-    eupf: docker.io/adityagairola23/eupf:0a235f9-logs-11041331
+    eupf: docker.io/adityagairola23/eupf:1.0.0-4dd0c95-tossi
     # TOSSI NMS: configuration server for the NFs (/nfconfig on 5001), subscribers, dashboard
     # r24 (11-13): r23 (Deploy form from the deployed core's answers, SIM keys kept in the tab, no TossiCore chip, mcx DNN
     # removed) + the RAN team's NMS merged (TossiRAN deploy via Helm, UE pods, ISAC, AI studio, scenarios) + the RAN
@@ -90,15 +90,15 @@ release:
     # (before: r23 1.8.5-20261113-r23, r22 1.8.5-20261106-r22)
     # r25 (11-13): r24 + the RAN proxy's layer-agents route (/api/ran/agents* -> TOSSI_RAN_AGENTS_URL, its token) and the
     # live backend's token (TOSSI_RAN_LIVE_TOKEN): bundle/nms-1.8.5-20261113-r25.tar (before: r24)
-    webui: docker.io/adityagairola23/nms:0.1.90   # 0.1.37 + Sidebar: O1 under TOSSI SMO; 0.1.36 + SMO agents: plain state line, no badges; 0.1.35 + Agents: RAN in three columns, SMO agents as a tree, MDO names every domain; 0.1.33 + Deploy off until the servers are looked at; 0.1.32 + TOSSI NRT RIC and TOSSI O1 pages, SMO on any server (server cards), 4 agent proxies; 0.1.31 + TOSSI SMO pages (SMO team: deploy, ops agent, rApps); 0.1.30 + Agents: MDO on top, a MAO heading each domain, shared services; 0.1.29 + Agents: MDO and MAO at the top, every part opens its panel; 0.1.28 + RAN team: NTN stack picker, logs per container (FAPI split DU); 0.1.27 + Agents page: the master as MDO and MAO, agent tiers; server boxes the same height
+    webui: docker.io/adityagairola23/nms:0.1.91   # 0.1.37 + Sidebar: O1 under TOSSI SMO; 0.1.36 + SMO agents: plain state line, no badges; 0.1.35 + Agents: RAN in three columns, SMO agents as a tree, MDO names every domain; 0.1.33 + Deploy off until the servers are looked at; 0.1.32 + TOSSI NRT RIC and TOSSI O1 pages, SMO on any server (server cards), 4 agent proxies; 0.1.31 + TOSSI SMO pages (SMO team: deploy, ops agent, rApps); 0.1.30 + Agents: MDO on top, a MAO heading each domain, shared services; 0.1.29 + Agents: MDO and MAO at the top, every part opens its panel; 0.1.28 + RAN team: NTN stack picker, logs per container (FAPI split DU); 0.1.27 + Agents page: the master as MDO and MAO, agent tiers; server boxes the same height
     # the TOSSI RAN services beside the platform (deps/ran ran-services): the RAN pages' live data (frontend/live) and the
     # RAN layer agents (ran-agents), reaching each gNB through its cluster's API: bundle/ran-services-11130634.tar
     ran_services: docker.io/adityagairola23/ran-services:0.1.7-dapp   # dApps (ran-live /api/dapps, ran-agents dApp tools) on the ANAF names; from the same merge as NMS 0.1.21 (RAN team's 0.1.4-ai data lake and logs) (was 0.1.5-11170616)
     tossikb: docker.io/adityagairola23/tossikb:0.1.0-11140504   # TossiKB server (the team's telco-kb REST API, code inside); its knowledge comes as packs (deploy_agent/kb_local.py)
     # TossiANAF: the agents that watch, diagnose and repair TossiCore, and their A2A-T registry and orchestration
-    TossiANAF_agents: docker.io/adityagairola23/tossi-anaf-agents:1.0-20261128-1518   # deploy agent: ric-agent + o1-agent platform steps; MDO: SMO domain + bridge, RAN lead; deploy agent: the SMO agents in the platform install; MDO on top, a MAO per domain, shared services; MAO: Action Coordinator, Agent Manager; MDO/MAO views for the panels; MDO + MAO views, agent tiers, TMF921 intent door; + every replaced LMF config kept (lmf-backup/); deploy agent: the LMF follows the connected gNBs (cells, NTN satellites at every new epoch); judge-named roots get model time; NRF heartbeats from the NRF's store; OCUDU-style config reading
-    registry_center: docker.io/adityagairola23/tossi-anaf-registry:0.1
-    orchestration_center: docker.io/adityagairola23/tossi-anaf-orchestration:0.7
+    TossiANAF_agents: docker.io/adityagairola23/tossi-anaf-agents:1.0-20261129-0617   # deploy agent: ric-agent + o1-agent platform steps; MDO: SMO domain + bridge, RAN lead; deploy agent: the SMO agents in the platform install; MDO on top, a MAO per domain, shared services; MAO: Action Coordinator, Agent Manager; MDO/MAO views for the panels; MDO + MAO views, agent tiers, TMF921 intent door; + every replaced LMF config kept (lmf-backup/); deploy agent: the LMF follows the connected gNBs (cells, NTN satellites at every new epoch); judge-named roots get model time; NRF heartbeats from the NRF's store; OCUDU-style config reading
+    registry_center: docker.io/adityagairola23/tossi-anaf-registry:0.2
+    orchestration_center: docker.io/adityagairola23/tossi-anaf-orchestration:0.8
     # the agents' learning memory: the embedding server (bge-m3 on CPU)
     tei: ghcr.io/huggingface/text-embeddings-inference:cpu-1.7
     # the metrics the agents' KPIs read (Prometheus 3.5 LTS)
@@ -108,4 +108,4 @@ release:
     # the core's message bus and database (Bitnami charts; their images moved to bitnamilegacy in 2025)
     kafka: docker.io/bitnamilegacy/kafka:4.0.0-debian-12-r10
     core_mongodb: docker.io/bitnamilegacy/mongodb:8.0.13-debian-12-r0
-    cni: docker.io/adityagairola23/aether-cni:1.4.1
+    cni: docker.io/adityagairola23/tossi-sriov-cni:1.0.0

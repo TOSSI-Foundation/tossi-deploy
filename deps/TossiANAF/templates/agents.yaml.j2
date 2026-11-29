@@ -288,7 +288,7 @@ data:
   TOSSIANAF_OCUDU_CU_COMMANDS: "log"
   TOSSIANAF_OCUDU_DU_COMMANDS: "log,tx_gain,rx_gain"
 ---
-# the A2A-T spine (upstream components: their settings keep their upstream names, OPENAN_*)
+# the A2A-T spine (upstream components: their settings are TOSSI_*)
 apiVersion: apps/v1
 kind: Deployment
 metadata: {name: tossi-anaf-registry, namespace: {{ ns }}, labels: {app: tossi-anaf-registry}}
@@ -308,7 +308,7 @@ spec:
                 {name: REGISTRY_ENABLE_HTTPS, value: "false"}, {name: REGISTRY_VERIFY_CLIENT, value: "false"},
                 {name: REGISTRY_OWNER_ISOLATION_ENABLED, value: "false"}, {name: REGISTRY_AGENT_APPROVAL_ENABLED, value: "false"},
                 {name: REGISTRY_SIGNATURE_VALIDATION_ENABLED, value: "false"}, {name: REGISTRY_FORWARDED_ALLOW_IPS, value: "*"},
-                {name: PYTHONUNBUFFERED, value: "1"}, {{ token("OPENAN_REGISTRY_TOKEN", "TOSSIANAF_AGENT_TOKEN") }}]
+                {name: PYTHONUNBUFFERED, value: "1"}, {{ token("TOSSI_REGISTRY_TOKEN", "TOSSIANAF_AGENT_TOKEN") }}]
 ---
 apiVersion: v1
 kind: Service
@@ -346,7 +346,7 @@ spec:
                 {name: LLM_CHAT_URL, value: "{{ TossiANAF.llm.url ~ '/chat/completions' }}"},
                 {name: LLM_CHAT_MODEL, value: "{{ TossiANAF.llm.model }}"}, {name: LLM_CHAT_API_KEY, value: "{{ TossiANAF.llm.api_key }}"},
 {% endif %}
-                {{ token("OPENAN_AGENT_TOKEN", "TOSSIANAF_AGENT_TOKEN") }}, {{ token("OPENAN_OPERATOR_TOKEN", "TOSSIANAF_OPERATOR_TOKEN") }}]
+                {{ token("TOSSI_AGENT_TOKEN", "TOSSIANAF_AGENT_TOKEN") }}, {{ token("TOSSI_OPERATOR_TOKEN", "TOSSIANAF_OPERATOR_TOKEN") }}]
           # the model chosen on the AI model page (the master keeps LLM_CHAT_* there); set at install, the values above win
           envFrom: [{secretRef: {name: tossi-anaf-models, optional: true}}]
           volumeMounts:
