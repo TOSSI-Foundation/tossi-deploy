@@ -88,16 +88,26 @@
       register: o1_unit
       tags: install
 
+    # Q125 (operator 2026-11-29): a domain's agents run only when they are used: kept on (and updated) when they ran
+    # before this install, else laid down off; the NMS toggle, the network builder or the domain's deploy turns it on
+    - name: was tossi-o1-agent on before this install
+      ansible.builtin.command: systemctl is-active tossi-o1-agent
+      register: o1_was_on
+      changed_when: false
+      failed_when: false
+      tags: install
+
     - name: running on the release's agent
       ansible.builtin.systemd:
         name: tossi-o1-agent
-        enabled: true
+        enabled: "{{ o1_was_on.stdout == 'active' }}"
         daemon_reload: true
-        state: "{{ 'restarted' if (o1_pkg.changed or o1_unit.changed or o1_takeover.changed) else 'started' }}"
+        state: "{{ ('restarted' if (o1_pkg.changed or o1_unit.changed or o1_takeover.changed) else 'started') if o1_was_on.stdout == 'active' else 'stopped' }}"
       tags: install
 
     - name: answering
       ansible.builtin.wait_for: {host: "{{ core.amf.ip }}", port: 8098, timeout: 60}
+      when: o1_was_on.stdout == 'active'
       tags: install
 
     - name: stopped and removed (its state in {{ var }} stays, and so does every RAN it connected)

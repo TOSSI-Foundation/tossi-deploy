@@ -96,16 +96,26 @@
       register: smo_unit
       tags: install
 
+    # Q125 (operator 2026-11-29): a domain's agents run only when they are used: kept on (and updated) when they ran
+    # before this install, else laid down off; the NMS toggle, the network builder or the domain's deploy turns it on
+    - name: was tossi-smo-deploy on before this install
+      ansible.builtin.command: systemctl is-active tossi-smo-deploy
+      register: smo_was_on
+      changed_when: false
+      failed_when: false
+      tags: install
+
     - name: running on the release's agent
       ansible.builtin.systemd:
         name: tossi-smo-deploy
-        enabled: true
+        enabled: "{{ smo_was_on.stdout == 'active' }}"
         daemon_reload: true
-        state: "{{ 'restarted' if (smo_pkg.changed or smo_venv.changed or smo_unit.changed) else 'started' }}"
+        state: "{{ ('restarted' if (smo_pkg.changed or smo_venv.changed or smo_unit.changed) else 'started') if smo_was_on.stdout == 'active' else 'stopped' }}"
       tags: install
 
     - name: answering
       ansible.builtin.wait_for: {host: "{{ core.amf.ip }}", port: 8097, timeout: 60}
+      when: smo_was_on.stdout == 'active'
       tags: install
 
     - name: stopped and removed (its state in {{ var }} stays, and so does an SMO it installed)

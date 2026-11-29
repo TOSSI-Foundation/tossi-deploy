@@ -82,16 +82,26 @@
       register: ric_unit
       tags: install
 
+    # Q125 (operator 2026-11-29): a domain's agents run only when they are used: kept on (and updated) when they ran
+    # before this install, else laid down off; the NMS toggle, the network builder or the domain's deploy turns it on
+    - name: was tossi-ric-deploy on before this install
+      ansible.builtin.command: systemctl is-active tossi-ric-deploy
+      register: ric_was_on
+      changed_when: false
+      failed_when: false
+      tags: install
+
     - name: running on the release's agent
       ansible.builtin.systemd:
         name: tossi-ric-deploy
-        enabled: true
+        enabled: "{{ ric_was_on.stdout == 'active' }}"
         daemon_reload: true
-        state: "{{ 'restarted' if (ric_pkg.changed or ric_venv.changed or ric_unit.changed) else 'started' }}"
+        state: "{{ ('restarted' if (ric_pkg.changed or ric_venv.changed or ric_unit.changed) else 'started') if ric_was_on.stdout == 'active' else 'stopped' }}"
       tags: install
 
     - name: answering
       ansible.builtin.wait_for: {host: "{{ core.amf.ip }}", port: 8102, timeout: 60}
+      when: ric_was_on.stdout == 'active'
       tags: install
 
     # the xApp deploy agent (operator 2026-11-29): any xApp from its descriptor, on a RIC of this server's RIC agent. The same
@@ -119,16 +129,26 @@
       register: xapp_unit
       tags: install
 
+    # Q125 (operator 2026-11-29): a domain's agents run only when they are used: kept on (and updated) when they ran
+    # before this install, else laid down off; the NMS toggle, the network builder or the domain's deploy turns it on
+    - name: was tossi-xapp-deploy on before this install
+      ansible.builtin.command: systemctl is-active tossi-xapp-deploy
+      register: xapp_was_on
+      changed_when: false
+      failed_when: false
+      tags: install
+
     - name: the xApp deploy agent running on the release's code
       ansible.builtin.systemd:
         name: tossi-xapp-deploy
-        enabled: true
+        enabled: "{{ xapp_was_on.stdout == 'active' }}"
         daemon_reload: true
-        state: "{{ 'restarted' if (ric_pkg.changed or ric_venv.changed or xapp_unit.changed) else 'started' }}"
+        state: "{{ ('restarted' if (ric_pkg.changed or ric_venv.changed or xapp_unit.changed) else 'started') if xapp_was_on.stdout == 'active' else 'stopped' }}"
       tags: install
 
     - name: the xApp deploy agent answering
       ansible.builtin.wait_for: {host: "{{ core.amf.ip }}", port: 8104, timeout: 60}
+      when: xapp_was_on.stdout == 'active'
       tags: install
 
     # the RIC ops agent: the repairs of the RICs this agent deployed (A1 policy types, RMR routes). Laid down here and never
