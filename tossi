@@ -133,7 +133,7 @@ secrets() {
 		add TOSSI_SMO_DEPLOY_TOKEN "$(openssl rand -hex 32)"
 		add TOSSI_RIC_DEPLOY_TOKEN "$(openssl rand -hex 32)"
 		add TOSSI_XAPP_DEPLOY_TOKEN "$(openssl rand -hex 32)"
-		add TOSSI_SWITCH_TOKEN "$(openssl rand -hex 32)"
+		add TOSSI_AGENT_CONTROL_TOKEN "$(openssl rand -hex 32)"
 		add TOSSI_O1_TOKEN "$(grep -s ^TOSSI_O1_TOKEN= /etc/tossi/o1-agent.env | cut -d= -f2- | grep . || openssl rand -hex 32)"
 		add TOSSI_RAN_LIVE_TOKEN "$(openssl rand -hex 32)"
 		add TOSSI_RAN_AGENTS_TOKEN "$(openssl rand -hex 32)"
@@ -305,7 +305,9 @@ cmd_install() {
 	nms=$(sudo sed -n 's/.*address: "\(.*\)"}$/\1/p' /etc/tossi/TossiCore.yaml)    # /etc/tossi is root's
 	log "ready in $(((SECONDS - t0) / 60)) min $(((SECONDS - t0) % 60)) s"
 	echo "  NMS:  http://$nms:5000"
-	echo "  Open it and create your account: the first one is the admin. Then deploy TossiCore from Deploy."
+	# one ending for every product (Q172, operator 2026-11-30): the network is set up on the NMS's Deploy page
+	echo "  Next: open the NMS and create your account (the first one is the admin)."
+	echo "        Then set up your network from its Deploy page."
 }
 # a product's agents on a server installed before (the choice only grows: the deploy agent keeps it)
 cmd_add() {
