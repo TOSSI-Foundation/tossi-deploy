@@ -118,8 +118,9 @@
           EnvironmentFile=/etc/tossi/xapp-deploy.env
           Environment=TOSSI_RIC_VAR={{ var }} TOSSI_RIC_DEP_DIR={{ home }}/ric-dep KUBECONFIG=/etc/kubernetes/admin.conf HOME=/root PYTHONUNBUFFERED=1
           Environment=TOSSI_RIC_MASTER_URL=http://127.0.0.1:30890 TOSSI_RIC_SSH_DIR=/var/lib/tossi-anaf/ssh
-          # the only registry/account an xApp image may come from (TOSSI: our Docker Hub)
-          Environment=TOSSI_XAPP_REGISTRY={{ release.xapp_registry | default('docker.io/adityagairola23') }}
+          # a user's own xApp (Bring your own xApp) may come from any registry; a site that allows only one sets
+          # release.xapp_registry (e.g. docker.io/myorg). Empty = any.
+          Environment=TOSSI_XAPP_REGISTRY={{ release.xapp_registry | default('') }}
           WorkingDirectory={{ home }}/ric-agent
           ExecStart={{ home }}/venv/bin/python -m ric_agent xapps
           Restart=on-failure
