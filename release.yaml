@@ -18,7 +18,7 @@ release:
   # checks it the same way (tools/deploy_agent_source.py); deploy/bundle.sh writes version and sha256 when it makes it
   deploy_agent:
     version: "1.0-20261129-0617"   # + the SMO deploy and ops agents in ./tossi install; + Kubernetes only on a server (the RAN Server card's Install Kubernetes), never beside an RKE2/K3s; passwordless-sudo reason (RAN team); ./tossi install: one line per step
-    sha256: 9167a68599feea0db2f5303028aa8afbd217cac79e8d5778e9f63c2be28fafcc
+    sha256: d595a6a6562055fbb7ebb63bf3212614fc85332a4d3ab35854d74bcc09691208
     url: ""   # empty until TossiANAF is on GitHub: https://github.com/<org>/TossiANAF/releases/download/{version}/tossi-deploy-agent.tar.gz
   # TOSSI RAN, AI studio: the image the RAN deploy agent trains AI-RAN models with (OCUDU's ml/ trainers, tossi-ran-helm
   # images/tossi-ran-ml). Not in images: no install pre-pulls its 1.3 GB, the agent pulls it onto the training node itself.
@@ -90,7 +90,7 @@ release:
     # (before: r23 1.8.5-20261113-r23, r22 1.8.5-20261106-r22)
     # r25 (11-13): r24 + the RAN proxy's layer-agents route (/api/ran/agents* -> TOSSI_RAN_AGENTS_URL, its token) and the
     # live backend's token (TOSSI_RAN_LIVE_TOKEN): bundle/nms-1.8.5-20261113-r25.tar (before: r24)
-    webui: docker.io/adityagairola23/nms:0.1.100   # 0.1.92 + xApps page and xApp deploy agent, Overview stack boxes, core Deploy live agent state, no A1 editor; 0.1.37 + Sidebar: O1 under TOSSI SMO; 0.1.36 + SMO agents: plain state line, no badges; 0.1.35 + Agents: RAN in three columns, SMO agents as a tree, MDO names every domain; 0.1.33 + Deploy off until the servers are looked at; 0.1.32 + TOSSI NRT RIC and TOSSI O1 pages, SMO on any server (server cards), 4 agent proxies; 0.1.31 + TOSSI SMO pages (SMO team: deploy, ops agent, rApps); 0.1.30 + Agents: MDO on top, a MAO heading each domain, shared services; 0.1.29 + Agents: MDO and MAO at the top, every part opens its panel; 0.1.28 + RAN team: NTN stack picker, logs per container (FAPI split DU); 0.1.27 + Agents page: the master as MDO and MAO, agent tiers; server boxes the same height
+    webui: docker.io/adityagairola23/nms:0.1.101   # 0.1.92 + xApps page and xApp deploy agent, Overview stack boxes, core Deploy live agent state, no A1 editor; 0.1.37 + Sidebar: O1 under TOSSI SMO; 0.1.36 + SMO agents: plain state line, no badges; 0.1.35 + Agents: RAN in three columns, SMO agents as a tree, MDO names every domain; 0.1.33 + Deploy off until the servers are looked at; 0.1.32 + TOSSI NRT RIC and TOSSI O1 pages, SMO on any server (server cards), 4 agent proxies; 0.1.31 + TOSSI SMO pages (SMO team: deploy, ops agent, rApps); 0.1.30 + Agents: MDO on top, a MAO heading each domain, shared services; 0.1.29 + Agents: MDO and MAO at the top, every part opens its panel; 0.1.28 + RAN team: NTN stack picker, logs per container (FAPI split DU); 0.1.27 + Agents page: the master as MDO and MAO, agent tiers; server boxes the same height
     # the TOSSI RAN services beside the platform (deps/ran ran-services): the RAN pages' live data (frontend/live) and the
     # RAN layer agents (ran-agents), reaching each gNB through its cluster's API: bundle/ran-services-11130634.tar
     ran_services: docker.io/adityagairola23/ran-services:0.1.7-dapp   # dApps (ran-live /api/dapps, ran-agents dApp tools) on the ANAF names; from the same merge as NMS 0.1.21 (RAN team's 0.1.4-ai data lake and logs) (was 0.1.5-11170616)
