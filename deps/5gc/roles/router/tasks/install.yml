@@ -449,12 +449,23 @@
     - data_iface_networkd_managed
   become: true
 
+# a server that has iptables never asks apt (the Ubuntu archive may not answer: live 2026-11-30)
+- name: check iptables is there
+  ansible.builtin.command: sh -c "command -v iptables"
+  register: router_iptables_check
+  changed_when: false
+  failed_when: false
+  when: inventory_hostname in groups['master_nodes']
+
 - name: install iptables package
   apt:
     name: iptables
     state: present
     update_cache: "{{ not (airgapped.enabled | default(false) | bool) }}"
-  when: inventory_hostname in groups['master_nodes']
+    cache_valid_time: 3600
+  when:
+    - inventory_hostname in groups['master_nodes']
+    - router_iptables_check.rc | default(1) != 0
   become: true
   environment: "{{ proxy_env | combine({'DEBIAN_FRONTEND': 'noninteractive'}) }}"
 
