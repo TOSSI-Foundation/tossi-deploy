@@ -13,7 +13,7 @@ DEPLOYS = {"items": [
 ]}
 NMS = {"items": [{"kind": "Deployment", "metadata": {"name": "ran-agents"}, "spec": {"replicas": 0}, "status": {}},
                  {"kind": "Deployment", "metadata": {"name": "nms"}, "spec": {"replicas": 1}, "status": {"readyReplicas": 1}}]}
-UNITS = "tossi-deploy.service loaded active running X\ntossi-ran-deploy.service loaded inactive dead Y\n"
+UNITS = "tossi-deploy.service loaded active running X\ntossi-ran-deploy.service loaded inactive dead Y\ntossi-upf-net.service loaded active exited Z\n"
 
 
 def fake(calls):
@@ -61,3 +61,9 @@ def test_only_tossi_things_are_switched(monkeypatch):
     assert sw.act("kube-system/coredns", "stop")[0] == 404          # a namespace it does not switch
     assert sw.act("tossi-nms/nms", "stop")[0] == 404                # the NMS itself: not switched here
     assert sw.act("tossi-deploy.service", "delete")[0] == 400
+
+
+def test_the_upf_host_network_is_never_offered(monkeypatch):
+    monkeypatch.setattr(sw, "_run", fake([]))
+    assert "tossi-upf-net.service" not in [s["name"] for s in sw.listing()["services"]]
+    assert sw.act("tossi-upf-net.service", "stop")[0] == 404

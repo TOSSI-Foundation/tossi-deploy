@@ -32,6 +32,8 @@ ADMINS = ("/etc/kubernetes/admin.conf", "/etc/rancher/rke2/rke2.yaml", "/etc/ran
 ACTIONS = ("start", "stop", "restart")
 FLEET = "agents.tossi.org/fleet-hash"   # the MDO fleet's annotation on the Deployments it manages (TossiANAF_core.names)
 _SERVICE = re.compile(r"^tossi-[a-z0-9.-]{1,60}\.service$")
+# TOSSI services that are not agents: never switched here (tossi-upf-net is the UPF's host network: off = no user plane)
+SKIP = {x for x in os.getenv("TOSSI_SWITCH_SKIP", "tossi-upf-net.service").split(",") if x}
 _DEPLOY = re.compile(r"^[a-z0-9-]{1,63}/[a-z0-9][a-z0-9.-]{0,62}$")
 
 
@@ -94,7 +96,7 @@ def listing() -> dict:
     rc, txt = _run(["systemctl", "list-units", "tossi-*.service", "--all", "--no-legend", "--plain"])
     for line in (txt or "").splitlines() if rc == 0 else []:
         f = line.split()
-        if len(f) >= 4 and _SERVICE.match(f[0]):
+        if len(f) >= 4 and _SERVICE.match(f[0]) and f[0] not in SKIP:
             out["services"].append({"name": f[0], "kind": "service", "on": f[2] in ("active", "activating"),
                                     "state": {"active": "running", "inactive": "off", "failed": "failed"}.get(f[2], f[2]),
                                     "why": "it stopped with an error" if f[2] == "failed" else ""})
