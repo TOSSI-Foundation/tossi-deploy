@@ -1,9 +1,21 @@
 ---
 
+# kubernetes.core needs the python kubernetes module. A server that has it never asks apt (live 2026-11-30: the Ubuntu
+# archive did not answer, the refresh of apt's package list failed and the core deploy stopped, the module was there).
+- name: check the kubernetes python module (kubernetes.core needs it)
+  ansible.builtin.command: python3 -c "import kubernetes"
+  register: python_kubernetes_check
+  changed_when: false
+  failed_when: false
+  when: inventory_hostname in groups['master_nodes']
+
 - name: install kubernetes.core python prerequisite (python3-kubernetes)
   ansible.builtin.apt:
     name: python3-kubernetes
     state: present
     update_cache: "{{ not (airgapped.enabled | default(false) | bool) }}"
-  when: inventory_hostname in groups['master_nodes']
+    cache_valid_time: 3600
+  when:
+    - inventory_hostname in groups['master_nodes']
+    - python_kubernetes_check.rc | default(1) != 0
   become: true
