@@ -14,6 +14,10 @@
     home: /opt/tossi/switch
     port: 8099
   tasks:
+    - name: its folder
+      ansible.builtin.file: {path: "{{ home }}", state: directory, mode: "0755"}
+      tags: install
+
     - name: its program
       ansible.builtin.copy: {src: files/tossi_switch.py, dest: "{{ home }}/tossi_switch.py", mode: "0755"}
       tags: install
