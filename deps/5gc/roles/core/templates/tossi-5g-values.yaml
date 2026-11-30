@@ -209,7 +209,8 @@ global:
 {% if core.pcscf | default('') %}
             # SMS over NAS (TS 23.502 4.13.3): setu's SMSF runs with the IMS, on the P-CSCF's server. The NRF is asked
             # first; this is the fallback. No SMSF there = the phone is told "SMS not allowed" and uses SMS over IMS.
-            smsfUri: http://{{ ansible_default_ipv4.address if core.pcscf == 'host' else core.pcscf }}:29540
+            # SETU on its own server (core.setu, Q176), else with the P-CSCF
+            smsfUri: http://{{ core.setu if core.setu | default('') else (ansible_default_ipv4.address if core.pcscf == 'host' else core.pcscf) }}:29540
 {% endif %}
 {% if core_nwdaf_on | default(false) | bool %}
             enableNfLoadReport: true          # its load in each NRF heart-beat: the NWDAF's NF_LOAD
