@@ -51,7 +51,31 @@
       failed_when: false
       tags: install
 
-    # an IMS started by hand on this server (tossi-ims-up.sh: docker containers) holds the same ports: never two
+    # Q183 (operator 2026-11-30: "my IMS and SETU run by my deploy agent"): an IMS started by hand on this server (our own
+    # tossi-ims-up.sh: docker containers with these names) is taken over: stopped and removed, then ours is deployed. Its
+    # state is a cache (registrations: phones register again); its configs on disk are kept. Anything else on the ports
+    # is never touched: the step stops and says what holds them.
+    - name: an IMS started by hand here (our docker containers)
+      ansible.builtin.shell: >-
+        command -v docker >/dev/null || exit 0;
+        docker ps -a --format '{{ '{{' }}.Names{{ '}}' }}' | grep -xE 'pcscf|icscf|scscf|setu|rtpengine|kam-mysql' || true
+      register: ims_hand
+      changed_when: false
+      become: true
+      tags: install
+
+    - name: the hand-run IMS stopped (ours takes over)
+      ansible.builtin.command: "docker rm -f {{ ims_hand.stdout_lines | join(' ') }}"
+      when: ims_ours.rc != 0 and ims_hand.stdout_lines | length > 0
+      become: true
+      tags: install
+
+    - name: its ports are let go
+      ansible.builtin.pause: {seconds: 3}
+      when: ims_ours.rc != 0 and ims_hand.stdout_lines | length > 0
+      tags: install
+
+    # never two IMS on one server: what still holds the ports is not ours
     - name: the IMS ports are free (or ours)
       ansible.builtin.shell: "ss -lntuH | grep -E ':({{ ims_ports | join('|') }})\\b' || true"
       register: ims_busy
@@ -64,7 +88,7 @@
         that: ims_ours.rc == 0 or ims_busy.stdout | length == 0
         fail_msg: >-
           Another IMS (or MySQL) holds the IMS ports on this server ({{ ims_busy.stdout_lines | map('regex_replace', '\s+', ' ') | list | join('; ') }}).
-          An IMS started by hand stops with: tossi-ims-up.sh down
+          It is not an IMS this deploy knows (not ours, not our hand-run one): stop it, or choose Another IMS instead.
       tags: install
 
     - name: the core's PCF, UDR and AMF
