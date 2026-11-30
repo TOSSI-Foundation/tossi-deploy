@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  cdp (C Diameter Peer) config for the Kamailio P-CSCF.
+  It dials the rx-n5-gateway as its Rx "PCRF" peer (application 16777236).
+  Referenced from the P-CSCF kamailio.cfg:  modparam("cdp","config_file","/etc/kamailio/pcscf/diameter-pcscf.xml")
+  The Peer FQDN must resolve to the rx-n5-gateway host (DNS or /etc/hosts).
+-->
+<DiameterPeer
+    FQDN="pcscf.__IMS_DOMAIN__"
+    Realm="__IMS_DOMAIN__"
+    Vendor_Id="10415"
+    Product_Name="CDiameterPeer"
+    AcceptUnknownPeers="1"
+    DropUnknownOnDisconnect="1"
+    Tc="30"
+    Workers="4"
+    QueueLength="32"
+    ConnectTimeout="5"
+    TransactionTimeout="5"
+    SessionsHashSize="128"
+    DefaultAuthSessionTimeout="60"
+    MaxAuthSessionTimeout="300">
+
+    <Peer FQDN="rxgw.__IMS_DOMAIN__" Realm="__IMS_DOMAIN__" port="3868"/>
+    <Acceptor port="3871" bind="__IMS_ADDR__"/>
+
+    <Auth id="16777236" vendor="10415"/>   <!-- Rx -->
+    <SupportedVendor vendor="10415"/>
+
+    <Realm name="__IMS_DOMAIN__">
+        <Route FQDN="rxgw.__IMS_DOMAIN__" metric="1"/>
+    </Realm>
+    <DefaultRoute FQDN="rxgw.__IMS_DOMAIN__" metric="1"/>
+</DiameterPeer>

@@ -1,0 +1,21 @@
+{
+  "plmn": {"mcc": "{{ ims.plmn.mcc }}", "mnc": "{{ '%02d' | format(ims.plmn.mnc | int) if (ims.plmn.mnc | string | length) < 3 else ims.plmn.mnc }}"},
+  "core": "sdcore",
+  "sdcore": {
+    "pcf": "https://pcf.{{ core_ns }}.svc.cluster.local:29507",
+    "udr": "https://udr.{{ core_ns }}.svc.cluster.local:29504",
+    "amf": "https://amf.{{ core_ns }}.svc.cluster.local:29518",
+    "insecure": true,
+    "notifURI": "http://{{ ims_addr }}:7777/notif",
+    "notifListen": ":7777"
+  },
+  "rx": {"listen": ":3868", "hostIP": "{{ ims_addr }}", "strict": false, "walPath": "/var/lib/setu/rx-grants.wal"},
+  "cx": {
+    "listen": ":3869", "hostIP": "{{ ims_addr }}", "scscf": "sip:{{ ims_addr }}:6060", "admin": ":9102",
+    "appServers": [
+      {"serverName": "sip:{{ ims_addr }}:5070", "method": "REGISTER", "sessionCase": 0, "priority": 10, "defaultHandling": 0},
+      {"serverName": "sip:{{ ims_addr }}:5070", "requestURI": "^sip:(mcptt|mcdata|mcvideo)@", "sessionCase": 0, "priority": 20, "defaultHandling": 1}
+    ]
+  },
+  "sms": {"listen": "127.0.0.1:8090", "scscf": "{{ ims_addr }}:6060", "selfIP": "{{ ims_addr }}", "mtOrder": "ims-first"}
+}

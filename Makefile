@@ -72,11 +72,11 @@ tossi-ric-agent-install:
 tossi-ric-agent-uninstall:
 	ansible-playbook -i $(HOSTS_INI_FILE) $(TOSSI_ROOT_DIR)/deps/ric/ric-agent.yml --tags uninstall \
 		--extra-vars "ROOT_DIR=$(ROOT_DIR)" --extra-vars $(EXTRA_VARS)
-tossi-switch-install:
-	ansible-playbook -i $(HOSTS_INI_FILE) $(TOSSI_ROOT_DIR)/deps/switch/switch.yml --tags install \
+tossi-agent-control-install:
+	ansible-playbook -i $(HOSTS_INI_FILE) $(TOSSI_ROOT_DIR)/deps/agent-control/agent-control.yml --tags install \
 		--extra-vars "ROOT_DIR=$(ROOT_DIR)" --extra-vars $(EXTRA_VARS)
-tossi-switch-uninstall:
-	ansible-playbook -i $(HOSTS_INI_FILE) $(TOSSI_ROOT_DIR)/deps/switch/switch.yml --tags uninstall \
+tossi-agent-control-uninstall:
+	ansible-playbook -i $(HOSTS_INI_FILE) $(TOSSI_ROOT_DIR)/deps/agent-control/agent-control.yml --tags uninstall \
 		--extra-vars "ROOT_DIR=$(ROOT_DIR)" --extra-vars $(EXTRA_VARS)
 tossi-o1-agent-install:
 	ansible-playbook -i $(HOSTS_INI_FILE) $(TOSSI_ROOT_DIR)/deps/o1/o1-agent.yml --tags install \
@@ -89,6 +89,12 @@ tossi-ran-services-install:
 		--extra-vars "ROOT_DIR=$(ROOT_DIR)" --extra-vars $(EXTRA_VARS)
 tossi-ran-services-uninstall:
 	ansible-playbook -i $(HOSTS_INI_FILE) $(TOSSI_ROOT_DIR)/deps/ran/ran-services.yml --tags uninstall \
+		--extra-vars "ROOT_DIR=$(ROOT_DIR)" --extra-vars $(EXTRA_VARS)
+tossi-ims-install:
+	ansible-playbook -i $(HOSTS_INI_FILE) $(TOSSI_ROOT_DIR)/deps/ims/ims.yml --tags install \
+		--extra-vars "ROOT_DIR=$(ROOT_DIR)" --extra-vars $(EXTRA_VARS)
+tossi-ims-uninstall:
+	ansible-playbook -i $(HOSTS_INI_FILE) $(TOSSI_ROOT_DIR)/deps/ims/ims.yml --tags uninstall \
 		--extra-vars "ROOT_DIR=$(ROOT_DIR)" --extra-vars $(EXTRA_VARS)
 tossi-mcx-install:
 	ansible-playbook -i $(HOSTS_INI_FILE) $(TOSSI_ROOT_DIR)/deps/mcx/mcx.yml --tags install \

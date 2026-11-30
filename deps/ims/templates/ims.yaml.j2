@@ -1,0 +1,151 @@
+# our IMS (deps/ims/ims.yml renders this): Kamailio P/I/S-CSCF, SETU, rtpengine, MySQL on {{ ims_node }} ({{ ims_addr }})
+{% set udr_url = 'https://udr.' ~ core_ns ~ '.svc.cluster.local:29504' %}
+{% set fill = {'__IMS_ADDR__': ims_addr, '__IMS_DOMAIN__': ims_domain, '__DB_PASS__': db_pass, '__UDR_URL__': udr_url} %}
+{% for cscf in ['pcscf', 'icscf', 'scscf'] %}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: {{ cscf }}-cfg, namespace: {{ ims_ns }}}
+data:
+{% for f in ims_cfg.files | map(attribute='path') | select('match', (cfg_root ~ '/' ~ cscf ~ '/') | regex_escape) | sort %}
+{%   set rel = f | regex_replace('^' ~ (cfg_root ~ '/' ~ cscf ~ '/') | regex_escape, '') %}
+{%   set text = namespace(t=lookup('ansible.builtin.file', f, rstrip=false)) %}
+{%   for k, v in fill.items() %}{% set text.t = text.t | replace(k, v) %}{% endfor %}
+  {{ rel | replace('/', '--') }}: {{ text.t | to_json }}
+{% endfor %}
+{% endfor %}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: setu-cfg, namespace: {{ ims_ns }}}
+data:
+  setu.json: {{ lookup('ansible.builtin.template', 'setu.json.j2', convert_data=False) | to_json }}
+---
+# MySQL for the CSCFs: its databases, users and tables made at its first start from one SQL file (written by an init
+# container from Kamailio's own schema files); its data lives with the pod
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: ims-mysql, namespace: {{ ims_ns }}}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: ims-mysql}}
+  template:
+    metadata: {labels: {app: ims-mysql}}
+    spec:
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      nodeName: {{ ims_node }}
+      initContainers:
+        - name: schema
+          image: {{ release.images.kamailio_ims }}
+          env: [{name: PW, valueFrom: {secretKeyRef: {name: ims-db, key: password}}}]
+          command: [sh, -c]
+          args:
+            - |
+              set -e; S=/usr/share/kamailio/mysql; O=/initdb/ims.sql
+              {
+              for db in pcscf scscf icscf; do
+                echo "CREATE DATABASE IF NOT EXISTS $db;"
+                echo "CREATE USER IF NOT EXISTS '$db'@'%' IDENTIFIED WITH mysql_native_password BY '$PW';"
+                echo "GRANT ALL ON $db.* TO '$db'@'%';"
+                echo "USE $db; CREATE TABLE IF NOT EXISTS version (table_name VARCHAR(32) NOT NULL, table_version INT UNSIGNED DEFAULT 0 NOT NULL, UNIQUE KEY version_t_name_idx (table_name));"
+              done
+              for x in 'pcscf ims_usrloc_pcscf' 'pcscf ims_dialog' 'pcscf usrloc' 'pcscf dispatcher' 'scscf ims_usrloc_scscf' 'scscf domain' 'scscf ims_dialog' 'scscf presence' 'icscf ims_icscf' 'icscf dispatcher'; do
+                set -- $x; echo "USE $1;"; cat "$S/$2-create.sql"; echo
+              done
+              echo "USE scscf; INSERT INTO domain (domain) VALUES ('{{ ims_domain }}');"
+              echo "USE icscf; INSERT INTO nds_trusted_domains (trusted_domain) VALUES ('{{ ims_domain }}');"
+              echo "INSERT INTO s_cscf (name, s_cscf_uri) VALUES ('scscf1','sip:{{ ims_addr }}:6060');"
+              echo "FLUSH PRIVILEGES;"
+              } > $O
+          volumeMounts: [{name: initdb, mountPath: /initdb}]
+      containers:
+        - name: mysql
+          image: {{ release.images.ims_mysql }}
+          env:
+            - {name: MYSQL_ROOT_PASSWORD, valueFrom: {secretKeyRef: {name: ims-db, key: password}}}
+            - {name: MYSQL_ROOT_HOST, value: "127.0.0.1"}
+          args: ["--bind-address=127.0.0.1"]
+          readinessProbe:
+            exec: {command: [sh, -c, 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" --protocol=TCP -h127.0.0.1 -e "SELECT 1 FROM icscf.s_cscf"']}
+            periodSeconds: 5
+          volumeMounts: [{name: initdb, mountPath: /docker-entrypoint-initdb.d}, {name: data, mountPath: /var/lib/mysql}]
+      volumes: [{name: initdb, emptyDir: {}}, {name: data, emptyDir: {}}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: rtpengine, namespace: {{ ims_ns }}}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: rtpengine}}
+  template:
+    metadata: {labels: {app: rtpengine}}
+    spec:
+      hostNetwork: true
+      nodeName: {{ ims_node }}
+      containers:
+        - name: rtpengine
+          image: {{ release.images.rtpengine }}
+          command: [/usr/local/bin/rtpengine]
+          args: ["--interface={{ ims_addr }}", "--listen-ng=127.0.0.1:2223", "--table=-1", "--port-min=30000", "--port-max=30100", "--foreground", "--log-level=6"]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: setu, namespace: {{ ims_ns }}}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: setu}}
+  template:
+    metadata: {labels: {app: setu}}
+    spec:
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      nodeName: {{ ims_node }}
+      containers:
+        - name: setu
+          image: {{ release.images.setu }}
+          args: ["-config", "/etc/setu/setu.json", "-apps", "rx,cx,sms"]
+          volumeMounts: [{name: cfg, mountPath: /etc/setu}, {name: wal, mountPath: /var/lib/setu}]
+      volumes: [{name: cfg, configMap: {name: setu-cfg}}, {name: wal, emptyDir: {}}]
+{% for cscf, run in [('scscf', 'kamailio_scscf'), ('icscf', 'kamailio_icscf'), ('pcscf', 'kamailio_pcscf')] %}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ cscf }}
+  namespace: {{ ims_ns }}
+  # the deploy agent's step check: the blueprint this IMS was deployed from
+  annotations: {tossi.org/blueprint: "{{ ims_blueprint | default('') }}"}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: {{ cscf }}}}
+  template:
+    metadata: {labels: {app: {{ cscf }}}}
+    spec:
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      nodeName: {{ ims_node }}
+      hostAliases:
+        - ip: "{{ ims_addr }}"
+          hostnames: ["{{ ims_domain }}", "hss.{{ ims_domain }}", "scscf.{{ ims_domain }}", "icscf.{{ ims_domain }}", "pcscf.{{ ims_domain }}", "rxgw.{{ ims_domain }}", "trf.{{ ims_domain }}"]
+      containers:
+        - name: {{ cscf }}
+          image: {{ release.images.kamailio_ims }}
+          command: [sh, -c, "mkdir -p /var/run/kamailio /var/run/{{ run }}; exec kamailio -f /cfg/kamailio.cfg -DD -E"]
+{% if cscf == 'pcscf' %}
+          securityContext: {capabilities: {add: [NET_ADMIN]}}
+{% endif %}
+          volumeMounts: [{name: cfg, mountPath: /cfg}]
+      volumes:
+        - name: cfg
+          configMap:
+            name: {{ cscf }}-cfg
+            items:
+{% for f in ims_cfg.files | map(attribute='path') | select('match', (cfg_root ~ '/' ~ cscf ~ '/') | regex_escape) | sort %}
+{%   set rel = f | regex_replace('^' ~ (cfg_root ~ '/' ~ cscf ~ '/') | regex_escape, '') %}
+              - {key: "{{ rel | replace('/', '--') }}", path: "{{ rel }}"}
+{% endfor %}
+{% endfor %}

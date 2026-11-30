@@ -1,0 +1,161 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
+# Our IMS (ims.enabled, Q177): Kamailio P-CSCF / I-CSCF / S-CSCF, SETU (the IMS <-> 5G core bridge: Rx -> N5 to the PCF,
+# Cx -> the UDR, SMS) and rtpengine, with the CSCFs' MySQL, on the core's server, in the namespace tossi-ims. They use the
+# server's network (phones reach the P-CSCF at its address; SETU's Diameter ports are the CSCFs' peers). Found here, never
+# assumed: the address (this server's default route's), the IMS domain (the core's PLMN, TS 23.003), the core's PCF, UDR and
+# AMF (by their Service names in the core's namespace). The CSCFs' database password is made once and kept in a Secret.
+- name: deploy our IMS (Kamailio + SETU)
+  hosts: master_nodes[0]
+  gather_facts: true
+  gather_subset: [network]
+  vars:
+    ims_ns: tossi-ims
+    core_ns: "{{ ims.core_namespace | default('tossi-core', true) }}"
+    kubectl: "kubectl --kubeconfig {{ ansible_env.HOME }}/.kube/config"
+    ims_ports: [5060, 4060, 6060, 3868, 3869, 2223, 3306]
+  tasks:
+    - name: the release pins every IMS image
+      ansible.builtin.assert:
+        that: (release.images[item] | default('')) | length > 0
+        fail_msg: "release.yaml pins no {{ item }} image (release.images.{{ item }})"
+      loop: [kamailio_ims, setu, rtpengine, ims_mysql]
+      tags: install
+
+    - name: its address and domain
+      ansible.builtin.set_fact:
+        ims_addr: "{{ ims.address | default('', true) or ansible_default_ipv4.address }}"
+        ims_domain: "{{ 'ims.mnc%03d.mcc%s.3gppnetwork.org' | format(ims.plmn.mnc | int, ims.plmn.mcc) }}"
+      tags: install
+
+    # the pods use this server's network: they go on its node (a node's name is not always the host name: "node1")
+    - name: this server's node
+      ansible.builtin.shell: >-
+        {{ kubectl }} get nodes -o jsonpath='{range .items[*]}{.metadata.name} {.status.addresses[?(@.type=="InternalIP")].address}{"\n"}{end}'
+        | awk '$2 == "{{ ims_addr }}" {print $1}'
+      register: ims_nodeout
+      changed_when: false
+      failed_when: ims_nodeout.stdout | length == 0
+      tags: install
+
+    - name: the node
+      ansible.builtin.set_fact:
+        ims_node: "{{ ims_nodeout.stdout_lines[0] }}"
+      tags: install
+
+    - name: is it running already (ours, in {{ ims_ns }})
+      ansible.builtin.command: "{{ kubectl }} -n {{ ims_ns }} get deploy pcscf -o name"
+      register: ims_ours
+      changed_when: false
+      failed_when: false
+      tags: install
+
+    # an IMS started by hand on this server (tossi-ims-up.sh: docker containers) holds the same ports: never two
+    - name: the IMS ports are free (or ours)
+      ansible.builtin.shell: "ss -lntuH | grep -E ':({{ ims_ports | join('|') }})\\b' || true"
+      register: ims_busy
+      changed_when: false
+      become: true
+      tags: install
+
+    - name: no other IMS here
+      ansible.builtin.assert:
+        that: ims_ours.rc == 0 or ims_busy.stdout | length == 0
+        fail_msg: >-
+          Another IMS (or MySQL) holds the IMS ports on this server ({{ ims_busy.stdout_lines | map('regex_replace', '\s+', ' ') | list | join('; ') }}).
+          An IMS started by hand stops with: tossi-ims-up.sh down
+      tags: install
+
+    - name: the core's PCF, UDR and AMF
+      ansible.builtin.command: "{{ kubectl }} -n {{ core_ns }} get svc pcf udr amf -o name"
+      changed_when: false
+      tags: install
+
+    - name: the namespace
+      ansible.builtin.command: "{{ kubectl }} create namespace {{ ims_ns }}"
+      register: ims_nsout
+      changed_when: ims_nsout.rc == 0
+      failed_when: ims_nsout.rc != 0 and 'AlreadyExists' not in ims_nsout.stderr
+      tags: install
+
+    - name: the database password (made once)
+      ansible.builtin.command: "{{ kubectl }} -n {{ ims_ns }} get secret ims-db -o jsonpath={.data.password}"
+      register: ims_pw
+      changed_when: false
+      failed_when: false
+      no_log: true
+      tags: install
+
+    - name: a new password when there is none
+      ansible.builtin.command: >-
+        {{ kubectl }} -n {{ ims_ns }} create secret generic ims-db
+        --from-literal=password={{ lookup('ansible.builtin.password', '/dev/null', chars=['ascii_letters', 'digits'], length=24) }}
+      when: ims_pw.rc != 0 or not ims_pw.stdout
+      no_log: true
+      tags: install
+
+    - name: the password
+      ansible.builtin.command: "{{ kubectl }} -n {{ ims_ns }} get secret ims-db -o jsonpath={.data.password}"
+      register: ims_pw
+      changed_when: false
+      no_log: true
+      tags: install
+
+    - name: the Kamailio configs (the release's, filled in for this server)
+      ansible.builtin.find:
+        paths: "{{ playbook_dir }}/files/kamailio"
+        recurse: true
+        file_type: file
+      delegate_to: localhost
+      register: ims_cfg
+      tags: install
+
+    - name: the IMS (rendered)
+      ansible.builtin.template:
+        src: ims.yaml.j2
+        dest: /tmp/tossi-ims.yaml
+        mode: "0600"
+      vars:
+        db_pass: "{{ ims_pw.stdout | b64decode }}"
+        cfg_root: "{{ playbook_dir }}/files/kamailio"
+      no_log: true
+      tags: install
+
+    - name: the IMS (applied)
+      ansible.builtin.command: "{{ kubectl }} apply -f /tmp/tossi-ims.yaml"
+      register: ims_apply
+      changed_when: "'configured' in ims_apply.stdout or 'created' in ims_apply.stdout"
+      tags: install
+
+    - name: the rendered file goes (it holds the password)
+      ansible.builtin.file: {path: /tmp/tossi-ims.yaml, state: absent}
+      tags: install
+
+    # a changed config is a new pod: the CSCFs read their config at start
+    - name: the CSCFs and SETU take a changed config
+      ansible.builtin.command: "{{ kubectl }} -n {{ ims_ns }} rollout restart deploy/setu deploy/scscf deploy/icscf deploy/pcscf"
+      when: ims_ours.rc == 0 and ims_apply is changed
+      tags: install
+
+    - name: every IMS part runs
+      ansible.builtin.command: "{{ kubectl }} -n {{ ims_ns }} rollout status deploy/{{ item }} --timeout=300s"
+      loop: [ims-mysql, rtpengine, setu, scscf, icscf, pcscf]
+      changed_when: false
+      tags: install
+
+    # done = the CSCFs' Diameter links to SETU (Rx from the P-CSCF, Cx from the I- and S-CSCF)
+    - name: the CSCFs are connected to SETU (3 Diameter links)
+      ansible.builtin.shell: "ss -tnH state established '( sport = :3868 or sport = :3869 )' | wc -l"
+      register: ims_peers
+      until: ims_peers.stdout | int >= 3
+      retries: 36
+      delay: 5
+      changed_when: false
+      become: true
+      tags: install
+
+    - name: our IMS removed
+      ansible.builtin.command: "{{ kubectl }} delete namespace {{ ims_ns }} --ignore-not-found --wait=true --timeout=180s"
+      changed_when: true
+      tags: uninstall

@@ -65,6 +65,12 @@ release:
     # TossiCore MCX (TossiCore nfs/mcx, deps/mcx): MCPTT, MCData, MCVideo + IdMS; N5 by the UE's address, PCF checked
     # against the core's CA: bundle/tossi-mcx-11130302.tar
     mcx: docker.io/adityagairola23/mcx:0.1.0-c43b352-levels-11180847   # from TOSSI-Foundation: log levels (events INFO, traffic DEBUG)
+    # our IMS (deps/ims, Q177, optional): Kamailio P/I/S-CSCF with the patched ims_auth (UDR auth for the core), SETU (the
+    # IMS to 5G core bridge, from coranlabs/setu 42ab33a), rtpengine and the CSCF MySQL - all on our hub, pinned
+    kamailio_ims: docker.io/adityagairola23/kamailio-ims:6.1.3
+    setu: docker.io/adityagairola23/setu:0.1.0-42ab33a
+    rtpengine: docker.io/adityagairola23/rtpengine:9.4.0.0
+    ims_mysql: docker.io/adityagairola23/mysql:8.0
     nssf: docker.io/adityagairola23/nssf:3.1.2-a7268dd-tossi   # from TOSSI-Foundation: log levels (events INFO, traffic DEBUG)
     # pcf 11-12: mission critical QoS (an app session naming an MCPTT ID: voice 5QI 65 GBR, video 67 GBR, signalling 69, ARP 1; GBR rates for every GBR 5QI) on top of inplace: bundle/tossi-pcf-mcqos-11120552.tar
     pcf: docker.io/adityagairola23/pcf:3.2.2-1da60c7-tossi   # from TOSSI-Foundation: log levels (events INFO, traffic DEBUG)
