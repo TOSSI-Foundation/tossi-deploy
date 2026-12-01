@@ -221,6 +221,4 @@ This skips every `apt update`. The required packages must already be installed.
 
 ## License
 
-Apache-2.0, see [LICENSE](LICENSE). tossi-deploy is based on
-[Aether OnRamp](https://github.com/opennetworkinglab/aether-onramp); upstream
-copyright notices are kept in the files they came with.
+Apache-2.0, see [LICENSE](LICENSE).
