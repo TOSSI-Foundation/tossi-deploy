@@ -1,0 +1,9 @@
+TOSSI-DEPLOY
+Copyright 2026 TOSSI Foundation
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This product includes software derived from Aether OnRamp
+(https://github.com/opennetworkinglab/aether-onramp), Copyright Open Networking Foundation, Intel Corporation and
+The Linux Foundation, licensed under the Apache License, Version 2.0. The upstream copyright notices are kept in the
+files they came with.
