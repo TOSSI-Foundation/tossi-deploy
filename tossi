@@ -349,11 +349,17 @@ deployed_stacks() {
 }
 
 cmd_uninstall() {
-	local all=no stacks=no s
+	local all=no stacks=no s used=no
+	# a Kubernetes that was here before TOSSI and that TOSSI only used (/etc/tossi/k8s.json): it stays, always
+	sudo grep -q '"mode": "use"' /etc/tossi/k8s.json 2>/dev/null && used=yes
 	for a in "$@"; do
 		case "$a" in --all) all=yes ;; --with-stacks) stacks=yes ;; *) die "unknown option $a" ;; esac
 	done
-	log "removing the TOSSI NMS and agents from this server$([ $all = yes ] && echo ", with Kubernetes")"
+	if [ $all = yes ] && [ $used = yes ]; then
+		log "removing the TOSSI NMS and agents from this server, and what TOSSI added to its Kubernetes (the cluster stays)"
+	else
+		log "removing the TOSSI NMS and agents from this server$([ $all = yes ] && echo ", with Kubernetes")"
+	fi
 	if command -v tossi-core >/dev/null; then
 		local left
 		left=$(deployed_stacks | tr '\n' ' ')
@@ -364,8 +370,9 @@ cmd_uninstall() {
 			echo "  TossiCore on $s …"
 			if [ "$s" = host ]; then quiet sudo -E tossi-core destroy --yes; else quiet sudo -E tossi-core destroy --yes --target "$s"; fi
 		done
-		# with --all the cluster goes, and the NMS and agents with it; without, they are removed from the cluster
-		if [ $all = no ]; then
+		# with --all TOSSI's own cluster goes, and the NMS and agents with it; otherwise (or on a cluster TOSSI only used,
+		# which stays) they are removed from the cluster
+		if [ $all = no ] || [ $used = yes ]; then
 			echo "  NMS and agents …"
 			quiet sudo -E tossi-core destroy --yes --platform
 		fi
@@ -375,12 +382,16 @@ cmd_uninstall() {
 		echo "  deploy agent: removed"
 	fi
 	if [ $all = yes ]; then
-		echo "  Kubernetes, its network and settings …"
+		if [ $used = yes ]; then echo "  What TOSSI added to this server's Kubernetes …"; else echo "  Kubernetes, its network and settings …"; fi
 		[ -f targets/host.ini ] || quiet ./tossi target host local
 		quiet sudo -E ./tossi make --target host k8s-uninstall
 		sudo rm -rf /etc/tossi /var/lib/tossi /var/lib/tossi-anaf
 		sudo rm -rf targets vars/local.yml hosts.local.ini        # targets/ is the deploy agent's (root)
-		echo "  Kubernetes and the TOSSI settings: removed (Ansible stays, for the next install)"
+		if [ $used = yes ]; then
+			echo "  What TOSSI added to this server's Kubernetes and the TOSSI settings: removed (the cluster itself stays)"
+		else
+			echo "  Kubernetes and the TOSSI settings: removed (Ansible stays, for the next install)"
+		fi
 	fi
 	log "done"
 }
