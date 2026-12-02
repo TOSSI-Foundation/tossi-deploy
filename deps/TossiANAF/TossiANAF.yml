@@ -261,6 +261,14 @@
       become: true
       tags: uninstall
 
+    # everything in the agents' namespace is TOSSI's; it is made before the NMS (which keeps a Role there), so an install
+    # that stopped before the agents step leaves it with no agents.yaml to remove it by (live 2026-12-02)
+    - name: the agents' namespace
+      ansible.builtin.command: "{{ kubectl }} delete namespace {{ TossiANAF.namespace }} --ignore-not-found --wait=false"
+      changed_when: true
+      become: true
+      tags: uninstall
+
     # ---- the metrics the agents' KPIs read: a Prometheus scraping every `prometheus-exporter` port ----
     - name: the metrics manifest
       ansible.builtin.template: {src: templates/monitoring.yaml.j2, dest: "{{ manifests }}/monitoring.yaml", mode: "0600"}
