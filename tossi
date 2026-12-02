@@ -21,6 +21,7 @@
 #                                on a server; --with-stacks removes those first. --all also removes Kubernetes here
 #   ./tossi bundle               save the TOSSI images to bundle/ for offline installs
 #   ./tossi preflight            check this host only
+#   ./tossi fetch                the release files a clone does not hold (deploy agent, agents), from Docker Hub
 #   ./tossi target <name> <user@address|local> [port]   the release's inventory for a server (the deploy agent uses it)
 #   ./tossi make [--target <name>] <step> [vars.json ...]   one release step on this machine or that server
 #   ./tossi version
@@ -143,6 +144,14 @@ secrets() {
 		add ORCH_ACCESS_PASSWORD "$(openssl rand -hex 16)"
 		add TOSSI_NMS_JWT_SECRET "$(openssl rand -hex 32)"
 		chmod 600 $f'
+}
+
+# ---------------------------------------------------------------- release files
+# What each release adds and a clone of this repository does not hold (the deploy agent, the agents' code): one image on
+# Docker Hub, release.yaml's release_files, fetched once per release (tools/fetch_release.py, no Docker needed).
+release_files() {
+	python3 "$ROOT/tools/fetch_release.py" "$ROOT" ||
+		die "the release's files could not be fetched (said above): this server must reach Docker Hub (registry-1.docker.io)"
 }
 
 # ---------------------------------------------------------------- deploy agent
@@ -290,6 +299,7 @@ cmd_install() {
 	done
 	local t0=$SECONDS
 	log "installing the TOSSI NMS and agents on this server ($(version))"
+	release_files
 	QUIET=1 preflight bess
 	host_tools
 	configure
@@ -398,6 +408,7 @@ target) shift; cmd_target "$@" ;;
 uninstall) shift; cmd_uninstall "$@" ;;
 bundle) cmd_bundle ;;
 preflight) shift; preflight "${1:-bess}" ;;
+fetch) release_files ;;
 version) version ;;
 *) sed -n '5,/^# Settings/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac

@@ -35,3 +35,7 @@ __pycache__/
 /ric/
 # the TOSSI O1 integration agent (nms185's o1-agent), copied in for a release as o1/o1-agent: kept there
 /o1/
+
+# the release's files fetched from Docker Hub (tools/fetch_release.py): which image put them, its work folder
+.release-files
+.release-*/
