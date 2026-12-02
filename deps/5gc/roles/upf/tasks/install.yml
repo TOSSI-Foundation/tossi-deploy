@@ -157,7 +157,8 @@
   when: inventory_hostname in groups['master_nodes'] and core.upf.helm.local_charts
 
 - set_fact:
-    upf_helm_requires_repo_update: "{{ (not core.upf.helm.local_charts) and not (core.upf.helm.chart_ref is match('^oci://')) }}"
+    # as the core's: only a chart from a Helm repository ('repo/chart') needs `helm repo update`
+    upf_helm_requires_repo_update: "{{ (not core.upf.helm.local_charts) and ('/' in core.upf.helm.chart_ref) and not (core.upf.helm.chart_ref is match('^oci://')) }}"
   when: inventory_hostname in groups['master_nodes']
 
 - name: deploy upf

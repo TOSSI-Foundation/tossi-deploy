@@ -173,7 +173,9 @@
   when: inventory_hostname in groups['master_nodes'] and core.helm.local_charts
 
 - set_fact:
-    core_helm_requires_repo_update: "{{ (not core.helm.local_charts) and not (core.helm.chart_ref is match('^oci://')) }}"
+    # only a chart from a Helm repository ('repo/chart') needs its repositories refreshed; the bundled chart does not, and
+    # `helm repo update` fails on a server that never added a repository (live 2026-12-02, a fresh server)
+    core_helm_requires_repo_update: "{{ (not core.helm.local_charts) and ('/' in core.helm.chart_ref) and not (core.helm.chart_ref is match('^oci://')) }}"
   when: inventory_hostname in groups['master_nodes']
 
 - name: copy local_charts to /tmp/tossi-charts
