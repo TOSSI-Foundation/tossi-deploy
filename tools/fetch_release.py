@@ -129,14 +129,15 @@ def main(argv: list[str]) -> int:
     force = "--force" in argv
     ref = pinned(root)
     if not ref:
-        print("release.yaml pins no release_files: the files here are used as they are")
+        print("  Release files: none pinned, the files here are used as they are")
         return 0
+    shown = ref.split("@")[0].rsplit("/", 1)[-1]          # tossi-platform:1.0.0 (the digest is for checking, not for reading)
     stamp = os.path.join(root, STAMP)
     have = open(stamp).read().strip() if os.path.exists(stamp) else ""
     if not force and have == ref and all(os.path.exists(os.path.join(root, p)) for p in PARTS):
-        print(f"release files: already in place ({ref})")
+        print(f"  Release files ({shown}): already in place")
         return 0
-    print(f"release files: {ref} from its registry")
+    print(f"  Release files ({shown}) … downloading", flush=True)
     registry, repo, tag, digest = split(ref)
     try:
         auth = token(registry, repo)
@@ -160,11 +161,11 @@ def main(argv: list[str]) -> int:
                     os.unlink(dest)
                 os.replace(os.path.join(got, p), dest)
     except (urllib.error.URLError, OSError, ValueError, KeyError, tarfile.TarError) as e:
-        print(f"release files: could not fetch {ref}: {e}", file=sys.stderr)
+        print(f"  Release files ({shown}): could not be downloaded: {e}", file=sys.stderr)
         return 1
     with open(stamp, "w") as f:
         f.write(ref + "\n")
-    print(f"release files: in place ({', '.join(PARTS)})")
+    print(f"  Release files ({shown}): done")
     return 0
 
 
