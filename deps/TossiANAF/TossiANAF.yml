@@ -29,7 +29,7 @@
     - name: the TOSSI RAN, SMO, Near-RT RIC and O1 agents' tokens (made once on an install from before them; not shown)
       ansible.builtin.shell: |
         umask 077; f=/etc/tossi/secrets.env
-        for k in TOSSI_RAN_DEPLOY_TOKEN TOSSI_RAN_LIVE_TOKEN TOSSI_RAN_AGENTS_TOKEN TOSSI_SMO_DEPLOY_TOKEN TOSSI_SMO_OPS_TOKEN TOSSI_RIC_DEPLOY_TOKEN TOSSI_XAPP_DEPLOY_TOKEN TOSSI_SWITCH_TOKEN; do
+        for k in TOSSI_RAN_DEPLOY_TOKEN TOSSI_RAN_LIVE_TOKEN TOSSI_RAN_AGENTS_TOKEN TOSSI_SMO_DEPLOY_TOKEN TOSSI_SMO_OPS_TOKEN TOSSI_RIC_DEPLOY_TOKEN TOSSI_XAPP_DEPLOY_TOKEN TOSSI_AGENT_CONTROL_TOKEN; do
           grep -q "^$k=" $f || echo "$k=$(openssl rand -hex 32)" >> $f
         done
         # the O1 agent token: one that o1-agent/start.sh already made is adopted (the agent keeps running on it), else a new one

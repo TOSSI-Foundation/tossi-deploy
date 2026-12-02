@@ -1,63 +1,76 @@
 # SPDX-FileCopyrightText: 2026 TOSSI Foundation
 # SPDX-License-Identifier: Apache-2.0
 
-# The TOSSI switch (Q137, operator 2026-11-29: "the agents' on/off must not depend on an agent"): the NMS turns every TOSSI
-# agent and service of this server on and off through it, the core deploy agent included. It is not an agent: systemd
-# listens on its port and runs files/tossi_switch.py once per request (socket activation, Accept=yes), so nothing runs
-# between requests. Its token is TOSSI_SWITCH_TOKEN in /etc/tossi/secrets.env (the NMS gets the same one).
+# TOSSI Agent Control (Q137/Q140): the NMS turns the deploy agents (systemd services of this server, the core deploy agent
+# included) on and off through it; the TOSSI Agents (Kubernetes) the NMS turns on and off itself. It is not an agent:
+# systemd listens on its port and runs files/tossi_agent_control.py once per request (socket activation, Accept=yes), so
+# nothing runs between requests. Its token is TOSSI_AGENT_CONTROL_TOKEN in /etc/tossi/secrets.env (the NMS gets the same).
 #   tag install     installs or updates it      tag uninstall   removes it
-- name: TOSSI switch (agents on and off)
+- name: TOSSI Agent Control
   hosts: master_nodes[0]
   gather_facts: false
   become: true
   vars:
-    home: /opt/tossi/switch
+    home: /opt/tossi/agent-control
     port: 8099
   tasks:
+    - name: the earlier name (tossi-switch, 11-29) removed
+      ansible.builtin.shell: |
+        if [ -e /etc/systemd/system/tossi-switch.socket ]; then
+          systemctl disable --now tossi-switch.socket 2>/dev/null || true
+          rm -f /etc/systemd/system/tossi-switch.socket /etc/systemd/system/tossi-switch@.service /etc/tossi/switch.env
+          rm -rf /opt/tossi/switch
+          systemctl daemon-reload
+          echo removed
+        fi
+      register: old_name
+      changed_when: "'removed' in old_name.stdout"
+      tags: install
+
     - name: its folder
       ansible.builtin.file: {path: "{{ home }}", state: directory, mode: "0755"}
       tags: install
 
     - name: its program
-      ansible.builtin.copy: {src: files/tossi_switch.py, dest: "{{ home }}/tossi_switch.py", mode: "0755"}
+      ansible.builtin.copy: {src: files/tossi_agent_control.py, dest: "{{ home }}/tossi_agent_control.py", mode: "0755"}
       tags: install
 
     - name: its token (the one in the secrets, which the NMS gets)
       ansible.builtin.shell: |
         set -e
         f=/etc/tossi/secrets.env
-        grep -q '^TOSSI_SWITCH_TOKEN=' $f || echo "TOSSI_SWITCH_TOKEN=$(openssl rand -hex 32)" >> $f
-        grep '^TOSSI_SWITCH_TOKEN=' $f > /etc/tossi/switch.env
-        chmod 600 /etc/tossi/switch.env
+        grep -q '^TOSSI_AGENT_CONTROL_TOKEN=' $f || echo "TOSSI_AGENT_CONTROL_TOKEN=$(openssl rand -hex 32)" >> $f
+        grep '^TOSSI_AGENT_CONTROL_TOKEN=' $f > /etc/tossi/agent-control.env
+        chmod 600 /etc/tossi/agent-control.env
       changed_when: false
       tags: install
 
     - name: systemd listens on its port
       ansible.builtin.copy:
-        dest: /etc/systemd/system/tossi-switch.socket
+        dest: /etc/systemd/system/tossi-agent-control.socket
         mode: "0644"
         content: |
           [Unit]
-          Description=TOSSI switch: turns the TOSSI agents on and off for the NMS (token required)
+          Description=TOSSI Agent Control: the deploy agents on and off for the NMS (token required)
           [Socket]
           ListenStream={{ core.amf.ip }}:{{ port }}
           Accept=yes
           MaxConnections=16
           [Install]
           WantedBy=sockets.target
-      register: sw_socket
+      register: ac_socket
       tags: install
 
     - name: one run per request
       ansible.builtin.copy:
-        dest: /etc/systemd/system/tossi-switch@.service
+        dest: /etc/systemd/system/tossi-agent-control@.service
         mode: "0644"
         content: |
           [Unit]
-          Description=TOSSI switch request
+          Description=TOSSI Agent Control request
           [Service]
-          EnvironmentFile=/etc/tossi/switch.env
-          ExecStart=/usr/bin/python3 -I {{ home }}/tossi_switch.py
+          EnvironmentFile=/etc/tossi/agent-control.env
+          ExecStart=/usr/bin/python3 -I {{ home }}/tossi_agent_control.py
           StandardInput=socket
           StandardOutput=journal
           StandardError=journal
@@ -66,10 +79,10 @@
 
     - name: listening
       ansible.builtin.systemd:
-        name: tossi-switch.socket
+        name: tossi-agent-control.socket
         enabled: true
         daemon_reload: true
-        state: "{{ 'restarted' if sw_socket.changed else 'started' }}"
+        state: "{{ 'restarted' if ac_socket.changed else 'started' }}"
       tags: install
 
     - name: answering
@@ -78,8 +91,8 @@
 
     - name: removed
       ansible.builtin.shell: |
-        systemctl disable --now tossi-switch.socket 2>/dev/null || true
-        rm -f /etc/systemd/system/tossi-switch.socket /etc/systemd/system/tossi-switch@.service /etc/tossi/switch.env
+        systemctl disable --now tossi-agent-control.socket 2>/dev/null || true
+        rm -f /etc/systemd/system/tossi-agent-control.socket /etc/systemd/system/tossi-agent-control@.service /etc/tossi/agent-control.env
         rm -rf {{ home }}
         systemctl daemon-reload
       tags: uninstall

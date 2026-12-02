@@ -75,9 +75,11 @@ stringData:
   # the TOSSI Near-RT RIC deploy agent (deps/ric): the TOSSI NRT RIC pages, through /api/ric
   TOSSI_RIC_URL: "http://{{ core.amf.ip }}:8102"
   TOSSI_RIC_TOKEN: "{{ sec.TOSSI_RIC_DEPLOY_TOKEN | default('') }}"
-  # the TOSSI switch (deps/switch): every agent and TOSSI service on / off, through /api/switch; not an agent (Q137)
-  TOSSI_SWITCH_URL: "http://{{ core.amf.ip }}:8099"
-  TOSSI_SWITCH_TOKEN: "{{ sec.TOSSI_SWITCH_TOKEN | default('') }}"
+  # TOSSI Agent Control (deps/agent-control): the deploy agents (systemd) on / off; the NMS does the TOSSI Agents (Kubernetes)
+  # itself, in their namespace (Q140)
+  TOSSI_AGENT_CONTROL_URL: "http://{{ core.amf.ip }}:8099"
+  TOSSI_AGENT_CONTROL_TOKEN: "{{ sec.TOSSI_AGENT_CONTROL_TOKEN | default('') }}"
+  TOSSI_AGENTS_NAMESPACE: "{{ TossiANAF.namespace }}"
   # the TOSSI xApp deploy agent (deps/ric, tossi-xapp-deploy): the Intelligent RAN Apps xApps page, through /api/xapp
   TOSSI_XAPP_URL: "http://{{ core.amf.ip }}:8104"
   TOSSI_XAPP_TOKEN: "{{ sec.TOSSI_XAPP_DEPLOY_TOKEN | default('') }}"
@@ -130,6 +132,49 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
 metadata: {name: tossi-nms-reader}
 roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: tossi-nms-reader}
+subjects: [{kind: ServiceAccount, name: tossi-nms, namespace: {{ ns }}}]
+---
+# the NMS turns the TOSSI Agents on and off itself (Agents > Control, Q140): scale and restart their Deployments, in their
+# namespace only; in its own namespace only the RAN layer agents' Deployment. Nothing else is written.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: tossi-nms-agent-control, namespace: {{ TossiANAF.namespace }}}
+rules:
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "list", "patch"]
+  - apiGroups: ["apps"]
+    resources: ["deployments/scale"]
+    verbs: ["get", "patch", "update"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: tossi-nms-agent-control, namespace: {{ TossiANAF.namespace }}}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: tossi-nms-agent-control}
+subjects: [{kind: ServiceAccount, name: tossi-nms, namespace: {{ ns }}}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: tossi-nms-ran-agents-control, namespace: {{ ns }}}
+rules:
+  - apiGroups: ["apps"]
+    resources: ["deployments", "deployments/scale"]
+    resourceNames: ["ran-agents"]
+    verbs: ["get", "patch", "update"]
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["list"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: tossi-nms-ran-agents-control, namespace: {{ ns }}}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: tossi-nms-ran-agents-control}
 subjects: [{kind: ServiceAccount, name: tossi-nms, namespace: {{ ns }}}]
 ---
 apiVersion: apps/v1
