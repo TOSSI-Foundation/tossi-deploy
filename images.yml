@@ -12,8 +12,6 @@
   gather_facts: false
   become: true
   vars:
-    ctr: "ctr --address /run/containerd/containerd.sock -n k8s.io"
-    crictl: "crictl --runtime-endpoint unix:///run/containerd/containerd.sock"
     bundle_dir: "{{ ROOT_DIR }}/bundle"
     copy_dir: /var/tmp/tossi-bundle              # on another server, the bundles are copied here for the import
     on_this_server: "{{ ansible_connection | default('ssh') == 'local' }}"
@@ -24,6 +22,37 @@
       {{ (platform | select('in', release.images) | map('extract', release.images) | list)
          if (image_set | default('all')) == 'platform' else (release.images.values() | list) }}
   tasks:
+    # the cluster's own containerd: its socket and its tools, wherever its Kubernetes keeps them (kubeadm / containerd's
+    # package: /run/containerd and ctr on the PATH; Canonical Kubernetes: its snap's ctr; RKE2, K3s: /run/k3s/containerd;
+    # MicroK8s: its snap's socket). Live 2026-12-02: a snap k8s server had no ctr on the PATH
+    - name: the cluster's containerd (socket and tools)
+      ansible.builtin.shell: |
+        sock=; ctr=
+        for s in /run/containerd/containerd.sock /run/k3s/containerd/containerd.sock /var/snap/microk8s/common/run/containerd.sock; do
+          if [ -S "$s" ]; then sock=$s; break; fi
+        done
+        for c in "$(command -v ctr)" /snap/k8s/current/bin/ctr /var/lib/rancher/rke2/bin/ctr /snap/microk8s/current/bin/ctr /usr/local/bin/k3s; do
+          if [ -n "$c" ] && [ -x "$c" ]; then ctr=$c; break; fi
+        done
+        [ "$ctr" = /usr/local/bin/k3s ] && ctr="$ctr ctr"
+        cri=$(command -v crictl || { [ -x /var/lib/rancher/rke2/bin/crictl ] && echo /var/lib/rancher/rke2/bin/crictl; } || true)
+        echo "$sock|$ctr|$cri"
+      register: runtime
+      changed_when: false
+
+    - name: no containerd found to load the images into
+      ansible.builtin.fail:
+        msg: >-
+          this server's Kubernetes runtime was not found (no containerd socket in /run/containerd, /run/k3s/containerd or
+          MicroK8s, or no ctr): the release's images cannot be loaded
+      when: (runtime.stdout.split('|')[0] | trim) == '' or (runtime.stdout.split('|')[1] | trim) == ''
+
+    - name: its tools, on its socket
+      ansible.builtin.set_fact:
+        ctr: "{{ runtime.stdout.split('|')[1] | trim }} --address {{ runtime.stdout.split('|')[0] | trim }} -n k8s.io"
+        crictl: "{{ runtime.stdout.split('|')[2] | trim }} --runtime-endpoint unix://{{ runtime.stdout.split('|')[0] | trim }}"
+        has_crictl: "{{ (runtime.stdout.split('|')[2] | trim) != '' }}"
+
     - name: list images already in the runtime
       ansible.builtin.shell: "{{ ctr }} images ls -q"
       register: present
@@ -38,7 +67,7 @@
     # fails too, its other images are left to the bundle instead of hanging on each one.
     - name: pull the missing images from their registries (the release's exact versions)
       ansible.builtin.shell: |
-        if command -v crictl >/dev/null; then pull="{{ crictl }} pull"; else pull="{{ ctr }} images pull"; fi
+        if {{ 'true' if has_crictl else 'false' }}; then pull="{{ crictl }} pull"; else pull="{{ ctr }} images pull"; fi
         declare -A state
         for img in {{ missing | map('quote') | join(' ') }}; do
           case "$img" in */*) first=${img%%/*} ;; *) first= ;; esac   # mongo:7 has no registry part
