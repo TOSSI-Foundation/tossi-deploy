@@ -6,7 +6,7 @@
 #   the exact image (name:tag) already present -> keep (tags are never reused: same tag = this release's image)
 #   otherwise pull that exact version from its registry
 #   only what could not be pulled (an offline site) -> import from bundle/*.tar (the bundles that hold it)
-# image_set=platform: only what the NMS and the agents run (a core's images go to the server that runs it).
+# image_set=platform: only what the NMS and the agents run; otherwise (a core deploy) every image but the platform's.
 - name: load TossiCore images
   hosts: master_nodes
   gather_facts: false
@@ -18,9 +18,13 @@
     # every image the platform's steps run (the RAN services too: live 2026-11-13 their image was never loaded, so
     # their pods could not start); a release that has no such image simply has nothing to load for it
     platform: [webui, mongodb, TossiANAF_agents, registry_center, orchestration_center, prometheus, tei, ran_services]
+    # what only the platform runs (the NMS's own MongoDB, the agents and their services): a core deploy never needs it
+    # (live 2026-12-02: a first core deploy pulled all 33 images, 3.4 GB, 1.4 GB of them the platform's)
+    platform_only: [mongodb, TossiANAF_agents, registry_center, orchestration_center, prometheus, tei, ran_services]
     wanted: >-
       {{ (platform | select('in', release.images) | map('extract', release.images) | list)
-         if (image_set | default('all')) == 'platform' else (release.images.values() | list) }}
+         if (image_set | default('core')) == 'platform'
+         else (release.images | dict2items | rejectattr('key', 'in', platform_only) | map(attribute='value') | list) }}
   tasks:
     # the cluster's own containerd: its socket and its tools, wherever its Kubernetes keeps them (kubeadm / containerd's
     # package: /run/containerd and ctr on the PATH; Canonical Kubernetes: its snap's ctr; RKE2, K3s: /run/k3s/containerd;
