@@ -11,5 +11,21 @@
 
   environment: "{{ proxy_env }}"
 
+  # another Kubernetes was already on this server and the operator chose "use" (the deploy agent's k8s_other.py wrote
+  # /etc/tossi/k8s.json): TOSSI goes on that cluster (role existing) and never installs kubeadm beside it
+  pre_tasks:
+    - name: the operator's choice about a Kubernetes already here
+      slurp: {src: /etc/tossi/k8s.json}
+      register: k8s_choice_raw
+      failed_when: false
+      become: true
+      tags: [install, uninstall]
+    - name: which cluster TOSSI uses
+      set_fact:
+        k8s_choice: "{{ k8s_choice_raw.content | default('e30=') | b64decode | from_json }}"
+        k8s_use: "{{ (k8s_choice_raw.content | default('e30=') | b64decode | from_json).get('mode') == 'use' }}"
+      tags: [install, uninstall]
+
   roles:
-    - kubeadm
+    - {role: kubeadm, when: not k8s_use}
+    - {role: existing, when: k8s_use}

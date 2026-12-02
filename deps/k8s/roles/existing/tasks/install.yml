@@ -1,0 +1,225 @@
+---
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
+# TOSSI on a Kubernetes that was already on this server (the operator chose "use": /etc/tossi/k8s.json, written by the
+# deploy agent's k8s_other.py after its safety checks). Nothing of that cluster is replaced and its own parts (its
+# network plugin, its Multus and their settings) are left as they are. Only what TOSSI needs is added, and each addition
+# is recorded in /etc/tossi/k8s-added.json, so the uninstall removes exactly that and never the cluster:
+#   kubectl (when this server has none), the admin kubeconfig where TOSSI's steps read it, the NodePort range that holds
+#   the NMS's port 5000 (existing NodePorts stay valid; the API server restarts once), Multus and the CNI plugins the
+#   UPF's interfaces need (when missing).
+
+- name: what TOSSI added to this cluster before
+  slurp: {src: /etc/tossi/k8s-added.json}
+  register: ek_added_raw
+  failed_when: false
+  become: true
+
+- name: the cluster's own kubectl, and the record so far
+  set_fact:
+    ek_own: "{{ k8s_choice.kubectl }}"
+    ek_k: kubectl --kubeconfig /etc/kubernetes/admin.conf
+    ek_added: "{{ ek_added_raw.content | default('e30=') | b64decode | from_json }}"
+
+- name: its nodes are Ready
+  command: "{{ ek_own }} get nodes --no-headers"
+  register: ek_nodes
+  changed_when: false
+  failed_when: ek_nodes.rc != 0 or (ek_nodes.stdout_lines | select('search', ' NotReady') | list | length > 0)
+  become: true
+
+- name: its version
+  command: "{{ ek_own }} version -o json"
+  register: ek_ver
+  changed_when: false
+  become: true
+
+- name: the version and this server's architecture
+  set_fact:
+    ek_version: "{{ (ek_ver.stdout | from_json).serverVersion.gitVersion | regex_replace('\\+.*$', '') }}"
+    ek_arch: "{{ {'x86_64': 'amd64', 'aarch64': 'arm64'}[ansible_architecture] | default('amd64') }}"
+
+- name: kubectl on this server
+  shell: command -v kubectl || true
+  register: ek_has_kubectl
+  changed_when: false
+
+- name: kubectl of the cluster's version (this server has none)
+  get_url:
+    url: "https://dl.k8s.io/release/{{ ek_version }}/bin/linux/{{ ek_arch }}/kubectl"
+    checksum: "sha256:https://dl.k8s.io/release/{{ ek_version }}/bin/linux/{{ ek_arch }}/kubectl.sha256"
+    dest: /usr/local/bin/kubectl
+    mode: "0755"
+  register: ek_kubectl_new
+  when: ek_has_kubectl.stdout | trim == ''
+  become: true
+
+- name: recorded (kubectl)
+  set_fact: {ek_added: "{{ ek_added | combine({'kubectl': true}) }}"}
+  when: ek_kubectl_new is changed
+
+- name: the admin kubeconfig where TOSSI's steps read it
+  stat: {path: /etc/kubernetes/admin.conf}
+  register: ek_admin
+  become: true
+
+- name: the admin kubeconfig, from the cluster's own
+  when: not ek_admin.stat.exists
+  become: true
+  block:
+    - name: its folder
+      file: {path: /etc/kubernetes, state: directory, mode: "0700"}
+    - name: the kubeconfig (MicroK8s gives it on request)
+      shell: >
+        umask 077 && {{ 'microk8s config' if k8s_choice.kind == 'microk8s' else 'cat ' + k8s_choice.kubeconfig }}
+        > /etc/kubernetes/admin.conf
+    - name: recorded (admin kubeconfig)
+      set_fact: {ek_added: "{{ ek_added | combine({'admin_conf': true}) }}"}
+
+- name: root's kubeconfig (the deploy agent's kubectl reads it)
+  stat: {path: /root/.kube/config}
+  register: ek_root
+  become: true
+
+- name: root's kubeconfig, the admin one
+  when: not ek_root.stat.exists
+  become: true
+  block:
+    - name: its folder
+      file: {path: /root/.kube, state: directory, mode: "0700"}
+    - name: the kubeconfig
+      copy: {src: /etc/kubernetes/admin.conf, dest: /root/.kube/config, remote_src: true, mode: "0600"}
+    - name: recorded (root kubeconfig)
+      set_fact: {ek_added: "{{ ek_added | combine({'root_conf': true}) }}"}
+
+- name: does the cluster take NodePort 5000 (the NMS's port)
+  command: >
+    {{ ek_k }} -n default create service nodeport tossi-nodeport-probe --tcp=5000:5000 --node-port=5000
+    --dry-run=server -o name
+  register: ek_np
+  changed_when: false
+  failed_when: false
+  become: true
+
+- name: its NodePort range widened to hold 5000
+  when: ek_np.rc != 0
+  become: true
+  block:
+    - name: the API server's settings file (Canonical Kubernetes, MicroK8s)
+      set_fact:
+        ek_args: "{{ {'canonical-k8s': '/var/snap/k8s/common/args/kube-apiserver',
+                      'microk8s': '/var/snap/microk8s/current/args/kube-apiserver'}.get(k8s_choice.kind, '') }}"
+        ek_dropin: "{{ {'rke2': '/etc/rancher/rke2/config.yaml.d/90-tossi-node-port-range.yaml',
+                        'k3s': '/etc/rancher/k3s/config.yaml.d/90-tossi-node-port-range.yaml'}.get(k8s_choice.kind, '') }}"
+        ek_restart: "{{ {'canonical-k8s': 'snap restart k8s.kube-apiserver',
+                         'microk8s': 'snap restart microk8s.daemon-kubelite',
+                         'rke2': 'systemctl restart rke2-server', 'k3s': 'systemctl restart k3s'}[k8s_choice.kind] }}"
+    - name: its range before (kept for the uninstall)
+      shell: "grep -m1 '^--service-node-port-range=' {{ ek_args }} || true"
+      register: ek_np_before
+      changed_when: false
+      when: ek_args != ''
+    - name: the range (Canonical Kubernetes, MicroK8s)
+      lineinfile:
+        path: "{{ ek_args }}"
+        regexp: '^--service-node-port-range='
+        line: "--service-node-port-range={{ k8s.kubeadm.node_port_range }}"
+      when: ek_args != ''
+    - name: "the range (RKE2, K3s - a settings file of its own)"
+      copy:
+        dest: "{{ ek_dropin }}"
+        mode: "0600"
+        content: |
+          # TOSSI: the NMS's NodePort 5000 (removed by ./tossi uninstall --all)
+          kube-apiserver-arg+:
+            - service-node-port-range={{ k8s.kubeadm.node_port_range }}
+      when: ek_dropin != ''
+    - name: recorded (NodePort range)
+      set_fact:
+        ek_added: "{{ ek_added | combine({'node_port_range': {'kind': k8s_choice.kind, 'args': ek_args,
+                      'dropin': ek_dropin, 'before': ek_np_before.stdout | default(''), 'restart': ek_restart}}) }}"
+    - name: the API server takes it (one restart; running pods keep running)
+      command: "{{ ek_restart }}"
+    - name: the API server answers again
+      command: "{{ ek_k }} get --raw /readyz"
+      register: ek_ready
+      until: ek_ready.rc == 0
+      retries: 60
+      delay: 5
+      changed_when: false
+    - name: it takes NodePort 5000 now
+      command: >
+        {{ ek_k }} -n default create service nodeport tossi-nodeport-probe --tcp=5000:5000 --node-port=5000
+        --dry-run=server -o name
+      register: ek_np2
+      changed_when: false
+      failed_when: ek_np2.rc != 0
+
+- name: the record (what TOSSI added, for the uninstall)
+  copy:
+    dest: /etc/tossi/k8s-added.json
+    mode: "0600"
+    content: "{{ ek_added | to_nice_json }}"
+  become: true
+
+- name: the cluster's daemon sets (Multus?)
+  command: "{{ ek_k }} get ds -A -o name"
+  register: ek_ds
+  changed_when: false
+  become: true
+
+- name: Multus (the UPF's N3/N6 interfaces; this cluster has none)
+  when: "'multus' not in ek_ds.stdout"
+  become: true
+  block:
+    - name: Multus
+      command: >
+        {{ ek_k }} apply -f
+        https://raw.githubusercontent.com/k8snetworkplumbingwg/multus-cni/{{ k8s.kubeadm.multus_version }}/deployments/multus-daemonset-thick.yml
+    - name: recorded (Multus)
+      set_fact: {ek_added: "{{ ek_added | combine({'multus': k8s.kubeadm.multus_version}) }}"}
+    - name: Multus ready
+      command: "{{ ek_k }} -n kube-system rollout status ds/kube-multus-ds --timeout=600s"
+      changed_when: false
+
+- name: the CNI plugins the UPF's interfaces need
+  stat: {path: "/opt/cni/bin/{{ item }}"}
+  loop: [macvlan, static, host-local, host-device]
+  register: ek_cni
+  become: true
+
+- name: the missing CNI plugins (the others are the cluster's and stay as they are)
+  when: ek_cni.results | rejectattr('stat.exists') | list | length > 0
+  become: true
+  block:
+    - name: the CNI plugins release
+      get_url:
+        url: "https://github.com/containernetworking/plugins/releases/download/{{ k8s.cni_plugins_version | default('v1.6.2') }}/cni-plugins-linux-{{ ek_arch }}-{{ k8s.cni_plugins_version | default('v1.6.2') }}.tgz"
+        checksum: "sha256:https://github.com/containernetworking/plugins/releases/download/{{ k8s.cni_plugins_version | default('v1.6.2') }}/cni-plugins-linux-{{ ek_arch }}-{{ k8s.cni_plugins_version | default('v1.6.2') }}.tgz.sha256"
+        dest: /tmp/tossi-cni-plugins.tgz
+        mode: "0600"
+    - name: unpacked aside
+      unarchive: {src: /tmp/tossi-cni-plugins.tgz, dest: /tmp, remote_src: true, creates: /tmp/tossi-cni/macvlan}
+      args: {extra_opts: [--one-top-level=tossi-cni]}
+    - name: only the missing ones copied in
+      copy:
+        src: "/tmp/tossi-cni/{{ item.item }}"
+        dest: "/opt/cni/bin/{{ item.item }}"
+        remote_src: true
+        mode: "0755"
+      loop: "{{ ek_cni.results | rejectattr('stat.exists') | list }}"
+      loop_control: {label: "{{ item.item }}"}
+    - name: recorded (CNI plugins)
+      set_fact:
+        ek_added: "{{ ek_added | combine({'cni': ek_cni.results | rejectattr('stat.exists') | map(attribute='item') | list}) }}"
+    - name: the download removed
+      file: {path: "{{ item }}", state: absent}
+      loop: [/tmp/tossi-cni-plugins.tgz, /tmp/tossi-cni]
+
+- name: the record (what TOSSI added, for the uninstall)
+  copy:
+    dest: /etc/tossi/k8s-added.json
+    mode: "0600"
+    content: "{{ ek_added | to_nice_json }}"
+  become: true

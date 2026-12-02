@@ -1,0 +1,67 @@
+---
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
+# Takes back only what TOSSI added to a Kubernetes that was already on this server (/etc/tossi/k8s-added.json); the
+# cluster itself and everything else in it stay. The choice ("use") goes too, so a next install asks again.
+
+- name: what TOSSI added to this cluster
+  slurp: {src: /etc/tossi/k8s-added.json}
+  register: ek_added_raw
+  failed_when: false
+  become: true
+
+- name: the record
+  set_fact:
+    ek_added: "{{ ek_added_raw.content | default('e30=') | b64decode | from_json }}"
+    ek_k: kubectl --kubeconfig /etc/kubernetes/admin.conf
+
+- name: Multus TOSSI added
+  command: >
+    {{ ek_k }} delete --ignore-not-found -f
+    https://raw.githubusercontent.com/k8snetworkplumbingwg/multus-cni/{{ ek_added.multus }}/deployments/multus-daemonset-thick.yml
+  when: ek_added.multus is defined
+  failed_when: false
+  become: true
+
+- name: the NodePort range back as it was
+  when: ek_added.node_port_range is defined
+  become: true
+  vars: {np: "{{ ek_added.node_port_range }}"}
+  block:
+    - name: the range TOSSI set removed (Canonical Kubernetes, MicroK8s)
+      lineinfile: {path: "{{ np.args }}", regexp: '^--service-node-port-range=', state: absent}
+      when: np.args != '' and np.before == ''
+    - name: the range it had before (Canonical Kubernetes, MicroK8s)
+      lineinfile: {path: "{{ np.args }}", regexp: '^--service-node-port-range=', line: "{{ np.before }}"}
+      when: np.args != '' and np.before != ''
+    - name: TOSSI's settings file removed (RKE2, K3s)
+      file: {path: "{{ np.dropin }}", state: absent}
+      when: np.dropin != ''
+    - name: the API server takes it back
+      command: "{{ np.restart }}"
+
+- name: the CNI plugins TOSSI added
+  file: {path: "/opt/cni/bin/{{ item }}", state: absent}
+  loop: "{{ ek_added.cni | default([]) }}"
+  become: true
+
+- name: root's kubeconfig TOSSI made
+  file: {path: /root/.kube/config, state: absent}
+  when: ek_added.root_conf | default(false)
+  become: true
+
+- name: the admin kubeconfig TOSSI made
+  file: {path: /etc/kubernetes/admin.conf, state: absent}
+  when: ek_added.admin_conf | default(false)
+  become: true
+
+- name: kubectl TOSSI added
+  file: {path: /usr/local/bin/kubectl, state: absent}
+  when: ek_added.kubectl | default(false)
+  become: true
+
+- name: the record and the choice
+  file: {path: "{{ item }}", state: absent}
+  loop: [/etc/tossi/k8s-added.json, /etc/tossi/k8s.json]
+  become: true

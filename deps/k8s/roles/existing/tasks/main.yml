@@ -1,0 +1,11 @@
+---
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
+- name: install TOSSI on the Kubernetes already here
+  import_tasks: roles/existing/tasks/install.yml
+  tags: install
+
+- name: uninstall what TOSSI added to it
+  import_tasks: roles/existing/tasks/uninstall.yml
+  tags: uninstall

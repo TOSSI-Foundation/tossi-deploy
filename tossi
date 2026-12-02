@@ -9,7 +9,8 @@
 #                                is kept on the server for good, a DHCP lease too). Then deploy TossiCore from the NMS:
 #                                Deploy, on this server or any connected one. Optional --nms-ip <address>: open the
 #                                NMS at another address. TossiKB is not installed here: connect one on the NMS
-#                                Knowledge base page (its address and key).
+#                                Knowledge base page (its address and key). Another Kubernetes already running here:
+#                                it asks use / replace / stop (only then); --k8s use|replace|stop answers it.
 #                                Products: a new server gets every one (core, RAN, SMO deploy agents); --core, --ran,
 #                                --smo install only those (the core always). An update keeps what the server has
 #   ./tossi add --ran | --smo    add a product's agents later (the same as install with that flag; it never removes one)
@@ -276,12 +277,13 @@ host_tools() {
 # ---------------------------------------------------------------- commands
 cmd_install() {
 	NMS_IP=${NMS_IP:-}
-	local products=""
+	local products="" k8s=""
 	while [ $# -gt 0 ]; do
 		case "$1" in
 		--core | --ran | --smo) products=${products:+$products,}${1#--} ;;
 		--all) products=core,ran,smo ;;
 		--nms-ip) NMS_IP=$2; shift ;;
+		--k8s) k8s=${2:-}; [ -n "$k8s" ] || die "--k8s takes use, replace or stop"; shift ;;
 		*) die "unknown option $1 (TossiCore is deployed from the NMS)" ;;
 		esac
 		shift
@@ -295,7 +297,7 @@ cmd_install() {
 	secrets
 	quiet deploy_agent
 	# running this command is the yes to what Kubernetes needs here (swap off, kernel modules, settings)
-	sudo -E tossi-core platform --yes ${products:+--products "$products"} ||
+	sudo -E tossi-core platform --yes ${k8s:+--k8s "$k8s"} ${products:+--products "$products"} ||
 		die "stopped: fix what it says above, then run ./tossi install again"
 	mkdir -p ~/.kube && sudo cp /etc/kubernetes/admin.conf ~/.kube/config && sudo chown "$(id -u):$(id -g)" ~/.kube/config
 	local nms
