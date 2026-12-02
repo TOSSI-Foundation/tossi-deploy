@@ -347,22 +347,28 @@
       become: true
       tags: learning
 
-    - name: TEI's memory request on this server
+    # a server with room: the usual TEI (12Gi reserved, 16Gi ceiling, batch 8192). Less room: a smaller batch, so TEI
+    # needs less, and a ceiling equal to what it reserves, so it can never take the memory of the server's other
+    # workloads (live 2026-12-02: 7Gi reserved but a 16Gi ceiling on a 15 GB server took 10.9 GB and stalled the node)
+    - name: TEI's size on this server
       ansible.builtin.set_fact:
         tei_gib: >-
-          {{ 12 if (tei_free.stdout | int) >= 15 else ((tei_free.stdout | int) - 3 if (tei_free.stdout | int) >= 5 else 0) }}
+          {{ 12 if (tei_free.stdout | int) >= 15 else ([(tei_free.stdout | int) - 3, 10] | min if (tei_free.stdout | int) - 3 >= 4 else 0) }}
+        tei_batch: >-
+          {{ 8192 if (tei_free.stdout | int) >= 15 else (4096 if (tei_free.stdout | int) - 3 >= 6 else 2048) }}
       tags: learning
 
-    - name: TEI's request in the manifest
+    - name: TEI's size in the manifest (a smaller server)
       ansible.builtin.set_fact:
-        TossiANAF: "{{ TossiANAF | combine({'embed_memory_request': (tei_gib | string) ~ 'Gi'}) }}"
+        TossiANAF: "{{ TossiANAF | combine({'embed_memory_request': (tei_gib | string) ~ 'Gi', 'embed_memory': (tei_gib | string) ~ 'Gi',
+                                            'embed_batch_tokens': tei_batch | int}) }}"
       when: tei_gib | int > 0 and (tei_gib | int) < 12
       tags: learning
 
     - name: TEI on this server
       ansible.builtin.debug:
         msg: >-
-          {{ 'TEI gets ' ~ tei_gib ~ 'Gi (this server has ' ~ tei_free.stdout ~ 'Gi unreserved)' if tei_gib | int > 0 else
+          {{ 'TEI gets ' ~ tei_gib ~ 'Gi, batch ' ~ tei_batch ~ ' (this server has ' ~ tei_free.stdout ~ 'Gi unreserved)' if tei_gib | int > 0 else
              'TEI stays off: this server has only ' ~ tei_free.stdout ~ 'Gi unreserved; the agents work without the embedding search' }}
       tags: learning
 
@@ -386,11 +392,20 @@
       when: tei_gib | int > 0
       tags: learning
 
+    # the agents work without it: TEI not ready in time is said, never a stopped install
     - name: the embedding model served (the first install downloads it)
-      ansible.builtin.script: "files/wait-ready.sh {{ TossiANAF.namespace }} deploy/tei-embed 960"
+      ansible.builtin.script: "files/wait-ready.sh {{ TossiANAF.namespace }} deploy/tei-embed 600"
       become: true
       changed_when: false
+      failed_when: false
+      register: tei_ready
       when: tei_gib | int > 0
+      tags: learning
+
+    - name: TEI not ready yet
+      ansible.builtin.debug:
+        msg: "TEI is not ready after 10 min: the agents work without the embedding search until it is (kubectl -n {{ TossiANAF.namespace }} get pods)"
+      when: tei_gib | int > 0 and (tei_ready.rc | default(0)) != 0
       tags: learning
 
     - name: learning removed (the downloaded model stays in the state folder)
