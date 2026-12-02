@@ -59,6 +59,28 @@
   set_fact: {ek_added: "{{ ek_added | combine({'kubectl': true}) }}"}
   when: ek_kubectl_new is changed
 
+- name: crictl on this server (the infra agent looks at the node's containers with it)
+  shell: command -v crictl || true
+  register: ek_has_crictl
+  changed_when: false
+
+- name: crictl of the cluster's version (this server has none)
+  when: ek_has_crictl.stdout | trim == ''
+  become: true
+  block:
+    - name: the cri-tools release
+      get_url:
+        url: "https://github.com/kubernetes-sigs/cri-tools/releases/download/{{ ek_version | regex_replace('^(v[0-9]+[.][0-9]+)[.].*$', '\\1') }}.0/crictl-{{ ek_version | regex_replace('^(v[0-9]+[.][0-9]+)[.].*$', '\\1') }}.0-linux-{{ ek_arch }}.tar.gz"
+        checksum: "sha256:https://github.com/kubernetes-sigs/cri-tools/releases/download/{{ ek_version | regex_replace('^(v[0-9]+[.][0-9]+)[.].*$', '\\1') }}.0/crictl-{{ ek_version | regex_replace('^(v[0-9]+[.][0-9]+)[.].*$', '\\1') }}.0-linux-{{ ek_arch }}.tar.gz.sha256"
+        dest: /tmp/tossi-crictl.tgz
+        mode: "0600"
+    - name: crictl
+      unarchive: {src: /tmp/tossi-crictl.tgz, dest: /usr/local/bin, remote_src: true, mode: "0755"}
+    - name: the download removed
+      file: {path: /tmp/tossi-crictl.tgz, state: absent}
+    - name: recorded (crictl)
+      set_fact: {ek_added: "{{ ek_added | combine({'crictl': true}) }}"}
+
 - name: the admin kubeconfig where TOSSI's steps read it
   stat: {path: /etc/kubernetes/admin.conf}
   register: ek_admin

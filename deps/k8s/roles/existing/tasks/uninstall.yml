@@ -56,6 +56,11 @@
   when: ek_added.admin_conf | default(false)
   become: true
 
+- name: crictl TOSSI added
+  file: {path: /usr/local/bin/crictl, state: absent}
+  when: ek_added.crictl | default(false)
+  become: true
+
 - name: kubectl TOSSI added
   file: {path: /usr/local/bin/kubectl, state: absent}
   when: ek_added.kubectl | default(false)
