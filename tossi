@@ -8,8 +8,8 @@
 #                                deploy agent. The NMS is always at http://<this server's address>:5000 (the address
 #                                is kept on the server for good, a DHCP lease too). Then deploy TossiCore from the NMS:
 #                                Deploy, on this server or any connected one. Optional --nms-ip <address>: open the
-#                                NMS at another address. --kb off|local|online [--kb-url <address>] answers the
-#                                TossiKB question (the key from TOSSI_KB_KEY); on a terminal the deploy agent asks once.
+#                                NMS at another address. TossiKB is not installed here: connect one on the NMS
+#                                Knowledge base page (its address and key).
 #                                Products: a new server gets every one (core, RAN, SMO deploy agents); --core, --ran,
 #                                --smo install only those (the core always). An update keeps what the server has
 #   ./tossi add --ran | --smo    add a product's agents later (the same as install with that flag; it never removes one)
@@ -276,14 +276,12 @@ host_tools() {
 # ---------------------------------------------------------------- commands
 cmd_install() {
 	NMS_IP=${NMS_IP:-}
-	local kb_mode="" kb_url="" products=""
+	local products=""
 	while [ $# -gt 0 ]; do
 		case "$1" in
 		--core | --ran | --smo) products=${products:+$products,}${1#--} ;;
 		--all) products=core,ran,smo ;;
 		--nms-ip) NMS_IP=$2; shift ;;
-		--kb) kb_mode=${2:-}; [ -n "$kb_mode" ] || die "--kb takes off, local or online"; shift ;;
-		--kb-url) kb_url=${2:-}; [ -n "$kb_url" ] || die "--kb-url takes an address"; shift ;;
 		*) die "unknown option $1 (TossiCore is deployed from the NMS)" ;;
 		esac
 		shift
@@ -297,8 +295,7 @@ cmd_install() {
 	secrets
 	quiet deploy_agent
 	# running this command is the yes to what Kubernetes needs here (swap off, kernel modules, settings)
-	# the deploy agent asks about TossiKB once on a terminal (deploy_agent/kb.py); --kb answers it, the key from TOSSI_KB_KEY
-	sudo -E tossi-core platform --yes ${kb_mode:+--kb "$kb_mode"} ${kb_url:+--kb-url "$kb_url"} ${products:+--products "$products"} ||
+	sudo -E tossi-core platform --yes ${products:+--products "$products"} ||
 		die "stopped: fix what it says above, then run ./tossi install again"
 	mkdir -p ~/.kube && sudo cp /etc/kubernetes/admin.conf ~/.kube/config && sudo chown "$(id -u):$(id -g)" ~/.kube/config
 	local nms

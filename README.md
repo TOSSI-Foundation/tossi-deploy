@@ -81,25 +81,11 @@ IFACE=ens18 NODE_IP=10.0.0.5 ./tossi install
 
 ### TossiKB (optional)
 
-TossiKB is the agents' knowledge base for the 5G core and RAN: the 3GPP
-specifications, how the core and RAN software implement them, and their code and
-logs. On a terminal, the first install asks once:
-
-```
-TossiKB [off/local/online] (off):
-```
-
-`off` installs nothing and the agents work as they do without it. `local` (a
-TossiKB on your own network) and `online` (one run for you, over the internet) ask
-for its address and key, and test them before keeping them; a wrong address or key
-keeps TossiKB off and the install goes on. Change it later on the NMS Knowledge
-base page; the agents pick it up by themselves. Without a terminal nothing is
-asked. To answer on the command line (the key from the environment, never on the
-command line):
-
-```bash
-TOSSI_KB_KEY=<key> ./tossi install --kb local --kb-url 100.64.0.5:16080
-```
+TossiKB is a separate project: a knowledge base for the 5G core and RAN (the 3GPP
+specifications, how the core and RAN software implement them). The install never
+asks about it and never runs it. To give the agents a TossiKB, open the NMS
+**Knowledge base** page and enter its address and key; the agents use it from then
+on, and a reinstall keeps that setting.
 
 Running `./tossi install` again is safe. Healthy parts are left alone, and a core
 release left half installed by an earlier run is removed and installed again.

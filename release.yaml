@@ -100,7 +100,6 @@ release:
     # the TOSSI RAN services beside the platform (deps/ran ran-services): the RAN pages' live data (frontend/live) and the
     # RAN layer agents (ran-agents), reaching each gNB through its cluster's API: bundle/ran-services-11130634.tar
     ran_services: docker.io/adityagairola23/ran-services:0.1.7-dapp   # dApps (ran-live /api/dapps, ran-agents dApp tools) on the ANAF names; from the same merge as NMS 0.1.21 (RAN team's 0.1.4-ai data lake and logs) (was 0.1.5-11170616)
-    tossikb: docker.io/adityagairola23/tossikb:0.1.0-11140504   # TossiKB server (the team's telco-kb REST API, code inside); its knowledge comes as packs (deploy_agent/kb_local.py)
     # TossiANAF: the agents that watch, diagnose and repair TossiCore, and their A2A-T registry and orchestration
     TossiANAF_agents: docker.io/adityagairola23/tossi-anaf-agents:1.0-20261201-0827   # deploy agent: ric-agent + o1-agent platform steps; MDO: SMO domain + bridge, RAN lead; deploy agent: the SMO agents in the platform install; MDO on top, a MAO per domain, shared services; MAO: Action Coordinator, Agent Manager; MDO/MAO views for the panels; MDO + MAO views, agent tiers, TMF921 intent door; + every replaced LMF config kept (lmf-backup/); deploy agent: the LMF follows the connected gNBs (cells, NTN satellites at every new epoch); judge-named roots get model time; NRF heartbeats from the NRF's store; OCUDU-style config reading
     registry_center: docker.io/adityagairola23/tossi-anaf-registry:0.2

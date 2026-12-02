@@ -19,7 +19,7 @@
     on_this_server: "{{ ansible_connection | default('ssh') == 'local' }}"
     # every image the platform's steps run (the RAN services too: live 2026-11-13 their image was never loaded, so
     # their pods could not start); a release that has no such image simply has nothing to load for it
-    platform: [webui, mongodb, TossiANAF_agents, registry_center, orchestration_center, prometheus, tei, ran_services, tossikb]
+    platform: [webui, mongodb, TossiANAF_agents, registry_center, orchestration_center, prometheus, tei, ran_services]
     wanted: >-
       {{ (platform | select('in', release.images) | map('extract', release.images) | list)
          if (image_set | default('all')) == 'platform' else (release.images.values() | list) }}
