@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 TOSSI Foundation
 # SPDX-License-Identifier: Apache-2.0
 """
-fetch_release.py — the release's files that are not in this repository, from Docker Hub (tossi-deploy-files).
+fetch_release.py — the release's files that are not in this repository, from Docker Hub (tossi-platform).
 
 A clone of TOSSI-DEPLOY holds the playbooks. What each release adds (the deploy agent and the agents' code: bundle/'s
 deploy agent, ran/, smo/, smo-ops/, ric/, o1/) comes as one image, pinned in release.yaml as `release_files`. This
@@ -40,7 +40,7 @@ def pinned(root: str) -> str:
 
 
 def split(ref: str) -> tuple[str, str, str, str]:
-    """docker.io/adityagairola23/tossi-deploy-files:1.0.0@sha256:ab.. -> (registry, repository, tag, digest)."""
+    """docker.io/adityagairola23/tossi-platform:1.0.0@sha256:ab.. -> (registry, repository, tag, digest)."""
     ref, _, digest = ref.partition("@")
     name, _, tag = ref.rpartition(":")
     host, _, repo = name.partition("/")
