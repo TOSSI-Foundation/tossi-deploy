@@ -167,7 +167,7 @@
       tags: install
 
     - name: agents running
-      ansible.builtin.script: "files/wait-ready.sh {{ TossiANAF.namespace }} deploy/{{ item }} 300"
+      ansible.builtin.script: "files/wait-ready.sh {{ TossiANAF.namespace }} deploy/{{ item }} 900"
       environment: {KUBECTL: "{{ kubectl }}"}
       loop: [toolgateway, tossi-anaf-registry, tossi-anaf-orchestration, master-agent, infra-agent]
       changed_when: false
@@ -213,7 +213,7 @@
       tags: nms
 
     - name: its database running
-      ansible.builtin.script: files/wait-ready.sh tossi-nms statefulset/mongodb 300
+      ansible.builtin.script: files/wait-ready.sh tossi-nms statefulset/mongodb 900
       environment: {KUBECTL: "{{ kubectl }}"}
       changed_when: false
       become: true
@@ -230,7 +230,7 @@
       tags: nms
 
     - name: the NMS running
-      ansible.builtin.script: files/wait-ready.sh tossi-nms deploy/nms 180
+      ansible.builtin.script: files/wait-ready.sh tossi-nms deploy/nms 900
       environment: {KUBECTL: "{{ kubectl }}"}
       changed_when: false
       become: true
@@ -292,7 +292,7 @@
       tags: monitoring
 
     - name: metrics running
-      ansible.builtin.script: files/wait-ready.sh monitoring deploy/prometheus 180
+      ansible.builtin.script: files/wait-ready.sh monitoring deploy/prometheus 900
       become: true
       changed_when: false
       tags: monitoring

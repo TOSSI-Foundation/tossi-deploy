@@ -26,6 +26,23 @@
          if (image_set | default('core')) == 'platform'
          else (release.images | dict2items | rejectattr('key', 'in', platform_only) | map(attribute='value') | list) }}
   tasks:
+    # Aether / free5GC style (operator 2026-12-02): with the registry reachable nothing is downloaded beforehand; every
+    # pod's image is pulled by Kubernetes when the pod starts, several at once, so the first parts run while the others
+    # still download. Only a site without the registry gets its images from bundle/*.tar here.
+    - name: is the image registry reachable from this server
+      ansible.builtin.shell: curl -s -o /dev/null -w '%{http_code}' --max-time 10 https://registry-1.docker.io/v2/ || true
+      register: registry
+      changed_when: false
+
+    - name: images come from the registry as each pod starts (nothing downloaded beforehand)
+      ansible.builtin.debug:
+        msg: "the registry answers: Kubernetes pulls each image when its pod starts"
+      when: registry.stdout in ['200', '401']
+
+    - name: done here (the registry gives every image)
+      ansible.builtin.meta: end_play
+      when: registry.stdout in ['200', '401']
+
     # the cluster's own containerd: its socket and its tools, wherever its Kubernetes keeps them (kubeadm / containerd's
     # package: /run/containerd and ctr on the PATH; Canonical Kubernetes: its snap's ctr; RKE2, K3s: /run/k3s/containerd;
     # MicroK8s: its snap's socket). Live 2026-12-02: a snap k8s server had no ctr on the PATH
