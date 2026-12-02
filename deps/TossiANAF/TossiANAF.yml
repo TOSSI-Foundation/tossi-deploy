@@ -309,6 +309,55 @@
       become: true
       tags: learning
 
+    # TEI asks only for the memory this server can still give (live 2026-12-02: a 15 GB server whose other workloads
+    # already reserved 4.7 GB could never place TEI's 12Gi, and the install waited 16 min for it). The usual 12Gi
+    # where it fits; else what is free less 3Gi (the rest of TOSSI after it); under 2Gi left, TEI stays off and the
+    # agents work without it
+    - name: memory TEI can have on this server (what the other pods have not reserved)
+      ansible.builtin.shell: |
+        {{ kubectl }} get nodes -o json > /tmp/tossi-tei-nodes.json
+        {{ kubectl }} get pods -A --field-selector=status.phase!=Succeeded,status.phase!=Failed -o json > /tmp/tossi-tei-pods.json
+        python3 - <<'PY'
+        import json, re
+        U = {"": 1, "k": 1e3, "M": 1e6, "G": 1e9, "T": 1e12, "Ki": 1024, "Mi": 1024**2, "Gi": 1024**3, "Ti": 1024**4}
+        def q(s):
+            m = re.match(r"^([0-9.]+)([A-Za-z]*)$", str(s or "0"))
+            return float(m.group(1)) * U.get(m.group(2), 1) if m else 0.0
+        nodes = json.load(open("/tmp/tossi-tei-nodes.json"))["items"]
+        ready = [n for n in nodes if any(c["type"] == "Ready" and c["status"] == "True" for c in n["status"]["conditions"])]
+        alloc = sum(q(n["status"]["allocatable"].get("memory")) for n in ready)
+        used = 0.0
+        for p in json.load(open("/tmp/tossi-tei-pods.json"))["items"]:
+            if p["metadata"]["name"].startswith("tei-embed"):
+                continue
+            used += sum(q(((c.get("resources") or {}).get("requests") or {}).get("memory")) for c in p["spec"]["containers"])
+        print(int((alloc - used) / 1024**3))
+        PY
+        rm -f /tmp/tossi-tei-nodes.json /tmp/tossi-tei-pods.json
+      register: tei_free
+      changed_when: false
+      become: true
+      tags: learning
+
+    - name: TEI's memory request on this server
+      ansible.builtin.set_fact:
+        tei_gib: >-
+          {{ 12 if (tei_free.stdout | int) >= 15 else ((tei_free.stdout | int) - 3 if (tei_free.stdout | int) >= 5 else 0) }}
+      tags: learning
+
+    - name: TEI's request in the manifest
+      ansible.builtin.set_fact:
+        TossiANAF: "{{ TossiANAF | combine({'embed_memory_request': (tei_gib | string) ~ 'Gi'}) }}"
+      when: tei_gib | int > 0 and (tei_gib | int) < 12
+      tags: learning
+
+    - name: TEI on this server
+      ansible.builtin.debug:
+        msg: >-
+          {{ 'TEI gets ' ~ tei_gib ~ 'Gi (this server has ' ~ tei_free.stdout ~ 'Gi unreserved)' if tei_gib | int > 0 else
+             'TEI stays off: this server has only ' ~ tei_free.stdout ~ 'Gi unreserved; the agents work without the embedding search' }}
+      tags: learning
+
     - name: the learning manifest
       ansible.builtin.template: {src: templates/learning.yaml.j2, dest: "{{ manifests }}/learning.yaml", mode: "0600"}
       diff: false
@@ -326,12 +375,14 @@
       register: learn_applied
       changed_when: "' created' in learn_applied.stdout or ' configured' in learn_applied.stdout"
       become: true
+      when: tei_gib | int > 0
       tags: learning
 
     - name: the embedding model served (the first install downloads it)
       ansible.builtin.script: "files/wait-ready.sh {{ TossiANAF.namespace }} deploy/tei-embed 960"
       become: true
       changed_when: false
+      when: tei_gib | int > 0
       tags: learning
 
     - name: learning removed (the downloaded model stays in the state folder)
