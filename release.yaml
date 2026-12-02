@@ -11,8 +11,10 @@
 # moving = this prefix here + pushing the same tags there.
 release:
   version: 1.0.0   # the release: set from its GitHub release tag when one is cut
-  # what a clone of this repository does not hold (deploy agent, agents' code): ./tossi fetches it
-  release_files: docker.io/adityagairola23/tossi-release:0.1.148
+  # what a clone of this repository does not hold (the deploy agent, the agents' code): ./tossi fetches it from Docker Hub
+  # (tools/fetch_release.py). Tag = this release's version; the digest pins the exact files (a tag pushed again never
+  # changes what this release gets). A personal Docker Hub for now; the TOSSI-Foundation organisation's Docker Hub later.
+  release_files: docker.io/adityagairola23/tossi-deploy-files:1.0.0@sha256:8a0ce2ddae47bfe8c8cb9e836e34b8053ce6763ad22fb3665605836caee710bc
   # the modes the BESS UPF image runs: one image, every mode compiled in (CNDP since 2.6.3-f95cc48-allmodes)
   upf_modes: [af_packet, af_xdp, dpdk, cndp]
   # the deploy agent (TossiANAF's deploy_agent: plain Python on the host, it installs Kubernetes): ./tossi takes

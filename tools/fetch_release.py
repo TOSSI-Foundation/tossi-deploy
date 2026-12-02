@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 TOSSI Foundation
 # SPDX-License-Identifier: Apache-2.0
 """
-fetch_release.py — the release's files that are not in this repository, from Docker Hub.
+fetch_release.py — the release's files that are not in this repository, from Docker Hub (tossi-deploy-files).
 
 A clone of TOSSI-DEPLOY holds the playbooks. What each release adds (the deploy agent and the agents' code: bundle/'s
 deploy agent, ran/, smo/, smo-ops/, ric/, o1/) comes as one image, pinned in release.yaml as `release_files`. This
@@ -39,13 +39,14 @@ def pinned(root: str) -> str:
     return m.group(1) if m else ""
 
 
-def split(ref: str) -> tuple[str, str, str]:
-    """docker.io/adityagairola23/tossi-release:0.1.148 -> (registry, repository, tag)."""
+def split(ref: str) -> tuple[str, str, str, str]:
+    """docker.io/adityagairola23/tossi-deploy-files:1.0.0@sha256:ab.. -> (registry, repository, tag, digest)."""
+    ref, _, digest = ref.partition("@")
     name, _, tag = ref.rpartition(":")
     host, _, repo = name.partition("/")
     if host in ("docker.io", "index.docker.io", "registry-1.docker.io"):
-        return "registry-1.docker.io", repo, tag
-    return host, repo, tag
+        return "registry-1.docker.io", repo, tag, digest
+    return host, repo, tag, digest
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -73,16 +74,21 @@ def token(registry: str, repo: str) -> dict:
         return {"Authorization": f"Bearer {json.load(r)['token']}"}
 
 
-def manifest(registry: str, repo: str, ref: str, auth: dict) -> dict:
-    with _open(f"https://{registry}/v2/{repo}/manifests/{ref}", {**auth, "Accept": ACCEPT}) as r:
-        m = json.load(r)
+def manifest(registry: str, repo: str, ref: str, auth: dict, digest: str = "") -> dict:
+    """The image's manifest; with a digest (release.yaml pins one) its bytes must have exactly that sha256: the same
+    tag pushed again later can never give other files than the ones this release names."""
+    with _open(f"https://{registry}/v2/{repo}/manifests/{digest or ref}", {**auth, "Accept": ACCEPT}) as r:
+        raw = r.read()
+    if digest and "sha256:" + hashlib.sha256(raw).hexdigest() != digest:
+        raise ValueError(f"the image's manifest is not {digest[:19]}... (release.yaml's pin)")
+    m = json.loads(raw)
     if "manifests" in m:                         # an index: this machine's image, not a build attestation
         mine = [x for x in m["manifests"]
                 if (x.get("platform") or {}).get("os") == "linux"
                 and (x.get("platform") or {}).get("architecture") in (ARCH, "unknown")
                 and (x.get("annotations") or {}).get("vnd.docker.reference.type") != "attestation-manifest"]
         mine = [x for x in mine if x["platform"]["architecture"] == ARCH] or mine or m["manifests"]
-        return manifest(registry, repo, mine[0]["digest"], auth)
+        return manifest(registry, repo, mine[0]["digest"], auth, mine[0]["digest"])   # checked the same way
     return m
 
 
@@ -131,10 +137,10 @@ def main(argv: list[str]) -> int:
         print(f"release files: already in place ({ref})")
         return 0
     print(f"release files: {ref} from its registry")
-    registry, repo, tag = split(ref)
+    registry, repo, tag, digest = split(ref)
     try:
         auth = token(registry, repo)
-        layers = manifest(registry, repo, tag, auth)["layers"]
+        layers = manifest(registry, repo, tag, auth, digest)["layers"]
         with tempfile.TemporaryDirectory(dir=root, prefix=".release-") as tmp:
             for i, layer in enumerate(layers):
                 path = os.path.join(tmp, f"layer{i}")
