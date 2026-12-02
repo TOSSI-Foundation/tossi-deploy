@@ -116,9 +116,16 @@
       set_fact: {ek_added: "{{ ek_added | combine({'root_conf': true}) }}"}
 
 - name: does the cluster take NodePort 5000 (the NMS's port)
-  command: >
-    {{ ek_k }} -n default create service nodeport tossi-nodeport-probe --tcp=5000:5000 --node-port=5000
-    --dry-run=server -o name
+  shell: |
+    k="{{ ek_k }}"
+    # a Service holding 5000 already: the NMS of TOSSI (the safety checks made sure no other one does)
+    $k get svc -A --no-headers -o custom-columns=P:.spec.ports[*].nodePort | tr ',' '\n' | grep -qx 5000 && { echo held; exit 0; }
+    # a real Service, removed at once: only a real one reserves the port, and so checks the range (a dry run does not)
+    $k -n default delete svc tossi-nodeport-probe --ignore-not-found >/dev/null 2>&1
+    if $k -n default create service nodeport tossi-nodeport-probe --tcp=5000:5000 --node-port=5000 >/dev/null 2>/tmp/tossi-np.err
+    then $k -n default delete svc tossi-nodeport-probe >/dev/null; echo ok
+    else cat /tmp/tossi-np.err; exit 1
+    fi
   register: ek_np
   changed_when: false
   failed_when: false
@@ -171,9 +178,16 @@
       delay: 5
       changed_when: false
     - name: it takes NodePort 5000 now
-      command: >
-        {{ ek_k }} -n default create service nodeport tossi-nodeport-probe --tcp=5000:5000 --node-port=5000
-        --dry-run=server -o name
+      shell: |
+        k="{{ ek_k }}"
+        # a Service holding 5000 already: the NMS of TOSSI (the safety checks made sure no other one does)
+        $k get svc -A --no-headers -o custom-columns=P:.spec.ports[*].nodePort | tr ',' '\n' | grep -qx 5000 && { echo held; exit 0; }
+        # a real Service, removed at once: only a real one reserves the port, and so checks the range (a dry run does not)
+        $k -n default delete svc tossi-nodeport-probe --ignore-not-found >/dev/null 2>&1
+        if $k -n default create service nodeport tossi-nodeport-probe --tcp=5000:5000 --node-port=5000 >/dev/null 2>/tmp/tossi-np.err
+        then $k -n default delete svc tossi-nodeport-probe >/dev/null; echo ok
+        else cat /tmp/tossi-np.err; exit 1
+        fi
       register: ek_np2
       changed_when: false
       failed_when: ek_np2.rc != 0

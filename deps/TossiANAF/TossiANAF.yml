@@ -190,6 +190,14 @@
       become: true
       tags: nms
 
+    # the NMS's manifest holds its Role in the agents' namespace (Agents > Control): on a fresh server that namespace
+    # is made here, before the agents step (live 2026-12-02: "namespaces tossi-anaf not found" on a new server)
+    - name: the agents' namespace (the NMS's Role lives there)
+      ansible.builtin.shell: "{{ kubectl }} create namespace {{ TossiANAF.namespace }} --dry-run=client -o yaml | {{ kubectl }} apply -f - >/dev/null"
+      changed_when: false
+      become: true
+      tags: nms
+
     - name: NMS and its database applied
       ansible.builtin.command: "{{ kubectl }} apply -f {{ manifests }}/nms.yaml"
       register: nms_applied
