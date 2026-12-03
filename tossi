@@ -276,15 +276,6 @@ collections_ok() {
 		[ -d "$d/$n-$v.info" ] || return 1
 	done < <(awk '/- name:/ {n = $3} /version:/ {print n, $2}' requirements.yml)
 }
-dns_check() {
-	# a name lookup that waits (a DNS server that does not answer, often a VPN's that is logged out) makes every
-	# download slow: one line saying so, so a slow install has its cause on the screen
-	local t0=$SECONDS
-	getent hosts registry-1.docker.io >/dev/null 2>&1
-	local t=$((SECONDS - t0))
-	[ $t -lt 2 ] && return 0
-	echo "  Note: a name lookup takes ${t} s on this server (a DNS server here does not answer): downloads will be slow"
-}
 host_tools() {
 	# one Ansible for every user and root (the deploy agent runs the release's playbooks as root)
 	[ -x /usr/local/bin/ansible-playbook ] && collections_ok && return 0
@@ -323,7 +314,6 @@ cmd_install() {
 	log "installing the TOSSI NMS and agents on this server ($(version))"
 	release_files
 	QUIET=1 preflight bess
-	dns_check
 	host_tools
 	ssh_self
 	configure
