@@ -269,14 +269,27 @@ cmd_make() {
 }
 
 # ---------------------------------------------------------------- host tools
+collections_ok() {
+	# every collection of requirements.yml already there at its version: no call to Ansible Galaxy (slow, minutes)
+	local n v d=/usr/share/ansible/collections/ansible_collections
+	while read -r n v; do
+		[ -d "$d/$n-$v.info" ] || return 1
+	done < <(awk '/- name:/ {n = $3} /version:/ {print n, $2}' requirements.yml)
+}
 host_tools() {
 	# one Ansible for every user and root (the deploy agent runs the release's playbooks as root)
+	[ -x /usr/local/bin/ansible-playbook ] && collections_ok && return 0
+	# first time on this server only: a line, so the minutes it takes never look like a hang
+	printf '  Ansible (first time on this server, 2-5 min): '
 	if [ ! -x /usr/local/bin/ansible-playbook ]; then
 		quiet sudo apt-get update -qq
 		quiet sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends make git pipx python3-venv sshpass openssl curl
 		quiet sudo PIPX_HOME=/opt/pipx PIPX_BIN_DIR=/usr/local/bin pipx install --include-deps ansible
 	fi
-	quiet sudo /usr/local/bin/ansible-galaxy collection install -r requirements.yml -p /usr/share/ansible/collections
+	collections_ok || quiet sudo /usr/local/bin/ansible-galaxy collection install -r requirements.yml -p /usr/share/ansible/collections
+	echo "installed"
+}
+ssh_self() {
 	[ -f ~/.ssh/id_ed25519 ] || ssh-keygen -t ed25519 -N "" -f ~/.ssh/id_ed25519 -q
 	touch ~/.ssh/authorized_keys
 	grep -qF "$(cat ~/.ssh/id_ed25519.pub)" ~/.ssh/authorized_keys || cat ~/.ssh/id_ed25519.pub >> ~/.ssh/authorized_keys
@@ -302,6 +315,7 @@ cmd_install() {
 	release_files
 	QUIET=1 preflight bess
 	host_tools
+	ssh_self
 	configure
 	use_local_config
 	secrets
@@ -309,7 +323,7 @@ cmd_install() {
 	# running this command is the yes to what Kubernetes needs here (swap off, kernel modules, settings)
 	sudo -E tossi-core platform --yes ${k8s:+--k8s "$k8s"} ${products:+--products "$products"} ||
 		die "stopped: fix what it says above, then run ./tossi install again"
-	mkdir -p ~/.kube && sudo cp /etc/kubernetes/admin.conf ~/.kube/config && sudo chown "$(id -u):$(id -g)" ~/.kube/config
+	mkdir -p ~/.kube && sudo cp /etc/kubernetes/admin.conf ~/.kube/config && sudo chown -R "$(id -u):$(id -g)" ~/.kube
 	local nms
 	nms=$(sudo sed -n 's/.*address: "\(.*\)"}$/\1/p' /etc/tossi/TossiCore.yaml)    # /etc/tossi is root's
 	log "ready in $(((SECONDS - t0) / 60)) min $(((SECONDS - t0) % 60)) s"
