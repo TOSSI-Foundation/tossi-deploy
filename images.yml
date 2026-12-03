@@ -29,8 +29,15 @@
     # Aether / free5GC style (operator 2026-12-02): with the registry reachable nothing is downloaded beforehand; every
     # pod's image is pulled by Kubernetes when the pod starts, several at once, so the first parts run while the others
     # still download. Only a site without the registry gets its images from bundle/*.tar here.
+    # 30 s and a second try: a server whose first DNS server does not answer waits 5 s per lookup (live 2026-12-03 three:
+    # 10 s were not enough, so the images were downloaded beforehand for nothing)
     - name: is the image registry reachable from this server
-      ansible.builtin.shell: curl -s -o /dev/null -w '%{http_code}' --max-time 10 https://registry-1.docker.io/v2/ || true
+      ansible.builtin.shell: |
+        for i in 1 2; do
+          c=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 https://registry-1.docker.io/v2/ || true)
+          case "$c" in 200|401) break ;; esac
+        done
+        echo "$c"
       register: registry
       changed_when: false
 
@@ -50,13 +57,15 @@
       ansible.builtin.shell: |
         sock=; ctr=
         # RKE2 / K3s first: another containerd on the server (Docker's, at /run/containerd) is not the cluster's
-        for s in /run/k3s/containerd/containerd.sock /run/containerd/containerd.sock /var/snap/microk8s/common/run/containerd.sock; do
-          if [ -S "$s" ]; then sock=$s; break; fi
-        done
         for c in "$(command -v ctr)" /snap/k8s/current/bin/ctr /var/lib/rancher/rke2/bin/ctr /snap/microk8s/current/bin/ctr /usr/local/bin/k3s; do
           if [ -n "$c" ] && [ -x "$c" ]; then ctr=$c; break; fi
         done
         [ "$ctr" = /usr/local/bin/k3s ] && ctr="$ctr ctr"
+        # the socket a containerd answers on, not only one that exists: a removed RKE2 leaves a dead
+        # /run/k3s/containerd/containerd.sock (live 2026-12-03 three: "connection refused")
+        for s in /run/k3s/containerd/containerd.sock /run/containerd/containerd.sock /var/snap/microk8s/common/run/containerd.sock; do
+          if [ -S "$s" ] && timeout 10 $ctr --address "$s" version >/dev/null 2>&1; then sock=$s; break; fi
+        done
         cri=$(command -v crictl || { [ -x /var/lib/rancher/rke2/bin/crictl ] && echo /var/lib/rancher/rke2/bin/crictl; } || true)
         echo "$sock|$ctr|$cri"
       register: runtime
