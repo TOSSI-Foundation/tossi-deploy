@@ -49,7 +49,8 @@
     - name: the cluster's containerd (socket and tools)
       ansible.builtin.shell: |
         sock=; ctr=
-        for s in /run/containerd/containerd.sock /run/k3s/containerd/containerd.sock /var/snap/microk8s/common/run/containerd.sock; do
+        # RKE2 / K3s first: another containerd on the server (Docker's, at /run/containerd) is not the cluster's
+        for s in /run/k3s/containerd/containerd.sock /run/containerd/containerd.sock /var/snap/microk8s/common/run/containerd.sock; do
           if [ -S "$s" ]; then sock=$s; break; fi
         done
         for c in "$(command -v ctr)" /snap/k8s/current/bin/ctr /var/lib/rancher/rke2/bin/ctr /snap/microk8s/current/bin/ctr /usr/local/bin/k3s; do

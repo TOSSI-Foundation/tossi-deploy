@@ -1,0 +1,214 @@
+---
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
+# TOSSI's own Kubernetes: RKE2, like Aether OnRamp (operator 2026-12-03): one pinned release that brings its own
+# containerd, Canal and Multus. No apt repository, no containerd of the server (Docker's stays Docker's), no network
+# plugin operator: fewer downloads and fewer parts that can fail on a server we have not seen.
+# To everything else it looks like the kubeadm cluster before it: /etc/kubernetes/admin.conf, kubectl and crictl on the
+# PATH, the same node labels, NodePort range, pod and service ranges. A cluster that is already there is kept.
+
+- name: node address
+  set_fact:
+    rke2_node_ip: >-
+      {{ (ansible_default_ipv4.address | mandatory('no default route: set ansible_host'))
+         if (ansible_host | default('', true)) in ['', 'localhost', '127.0.0.1', '::1'] else ansible_host }}
+    rke2_master: "{{ inventory_hostname == groups['master_nodes'][0] }}"
+    rke2_unit: "{{ 'rke2-server' if inventory_hostname in groups['master_nodes'] else 'rke2-agent' }}"
+    rke2_want: "{{ (k8s.rke2 | default({})).version | default(rke2_version) }}"
+
+# the mark first: TOSSI's own RKE2 is never taken for "another Kubernetes" (deploy agent k8s_other / preflight), and a
+# first install that stops half-way is still removed by ./tossi uninstall --all
+- name: this cluster is TOSSI's own (RKE2)
+  shell: |
+    mkdir -p /etc/tossi && umask 077
+    grep -qs '"mode": "own"' /etc/tossi/k8s.json && exit 0
+    printf '%s\n' '{"kind": "rke2", "mode": "own"}' > /etc/tossi/k8s.json && echo written
+  register: rke2_mark
+  changed_when: "'written' in rke2_mark.stdout"
+  become: true
+
+- name: kernel modules at boot (sctp is the AMF's N2)
+  copy:
+    dest: /etc/modules-load.d/tossi-k8s.conf
+    content: "overlay\nbr_netfilter\nsctp\n"
+    mode: "0644"
+  become: true
+
+- name: kernel modules now
+  community.general.modprobe:
+    name: "{{ item }}"
+    state: present
+  loop: [overlay, br_netfilter, sctp]
+  become: true
+
+- name: kernel settings for the core (file handles, inotify, forwarding, bridged traffic)
+  ansible.posix.sysctl:
+    name: "{{ item.key }}"
+    value: "{{ item.value }}"
+    sysctl_file: /etc/sysctl.d/90-tossi-k8s.conf
+    sysctl_set: true
+    reload: true
+  loop: "{{ {'fs.file-max': '2097152', 'fs.inotify.max_user_watches': '524288', 'fs.inotify.max_user_instances': '512',
+             'net.ipv4.ip_forward': '1', 'net.bridge.bridge-nf-call-iptables': '1',
+             'net.bridge.bridge-nf-call-ip6tables': '1'} | dict2items }}"
+  become: true
+
+- name: swap off now
+  command: swapoff -a
+  when: ansible_swaptotal_mb | int > 0
+  become: true
+
+- name: swap off at boot
+  replace:
+    path: /etc/fstab
+    regexp: '^([^#\n]*\sswap\s.*)$'
+    replace: '#tossi# \1'
+  become: true
+
+- name: the server's token (workers join with it)
+  slurp: {src: /var/lib/rancher/rke2/server/node-token}
+  register: rke2_token_raw
+  failed_when: false
+  when: not rke2_master
+  delegate_to: "{{ groups['master_nodes'][0] }}"
+  become: true
+
+- name: settings folder
+  file: {path: /etc/rancher/rke2, state: directory, mode: "0700"}
+  become: true
+
+- name: RKE2 settings (Canal and Multus, the ranges, the kubelet, the node labels)
+  template:
+    src: roles/rke2/templates/config.yaml.j2
+    dest: /etc/rancher/rke2/config.yaml
+    mode: "0600"
+  register: rke2_config
+  become: true
+
+- name: the RKE2 installed here
+  shell: /usr/local/bin/rke2 --version 2>/dev/null | awk 'NR==1 {print $3}'
+  register: rke2_have
+  changed_when: false
+  become: true
+
+# its own install script (Aether does the same): the release archive and its checksum file from GitHub, checked
+# against each other; nothing from apt
+- name: RKE2 {{ rke2_want }}
+  shell: |
+    set -o pipefail
+    curl -sfL --retry 5 --retry-delay 5 --retry-all-errors https://get.rke2.io -o /tmp/tossi-rke2-install.sh
+    INSTALL_RKE2_VERSION="{{ rke2_want }}" INSTALL_RKE2_TYPE="{{ 'server' if rke2_unit == 'rke2-server' else 'agent' }}" \
+      INSTALL_RKE2_METHOD=tar sh /tmp/tossi-rke2-install.sh
+    rc=$?; rm -f /tmp/tossi-rke2-install.sh; exit $rc
+  args:
+    executable: /bin/bash
+  when: rke2_have.stdout | trim != rke2_want
+  register: rke2_installed
+  retries: 2
+  delay: 10
+  until: rke2_installed is succeeded
+  become: true
+
+# starting waits until the node runs (systemd's notify): the control plane, Canal and Multus come up with it
+- name: RKE2 running (kept at boot)
+  systemd:
+    name: "{{ rke2_unit }}"
+    enabled: true
+    daemon_reload: true
+    state: "{{ 'restarted' if (rke2_config.changed or rke2_installed.changed) and rke2_have.stdout | trim != '' else 'started' }}"
+  become: true
+
+- name: kubectl, crictl and ctr on the PATH (where the server has none of its own)
+  shell: |
+    for b in kubectl crictl ctr; do
+      command -v $b >/dev/null 2>&1 && continue
+      ln -s /var/lib/rancher/rke2/bin/$b /usr/local/bin/$b && echo "linked $b"
+    done
+    true
+  register: rke2_links
+  changed_when: "'linked' in rke2_links.stdout"
+  become: true
+
+# crictl talks to RKE2's containerd, never to another one on this server (Docker's keeps /run/containerd)
+- name: crictl uses RKE2's containerd
+  copy:
+    dest: /etc/crictl.yaml
+    content: |
+      runtime-endpoint: unix:///run/k3s/containerd/containerd.sock
+      image-endpoint: unix:///run/k3s/containerd/containerd.sock
+    mode: "0644"
+  become: true
+
+- name: the admin kubeconfig where TOSSI's steps and the NMS read it
+  when: rke2_master
+  become: true
+  block:
+    - name: its folder
+      file: {path: /etc/kubernetes, state: directory, mode: "0700"}
+    - name: the kubeconfig (RKE2's own, copied)
+      copy: {src: /etc/rancher/rke2/rke2.yaml, dest: /etc/kubernetes/admin.conf, remote_src: true, mode: "0600"}
+    - name: root's kubeconfig (the deploy agent's kubectl reads it)
+      shell: |
+        mkdir -p /root/.kube && chmod 700 /root/.kube
+        cmp -s /etc/kubernetes/admin.conf /root/.kube/config && exit 0
+        install -m 600 /etc/kubernetes/admin.conf /root/.kube/config && echo written
+      register: rke2_rootconf
+      changed_when: "'written' in rke2_rootconf.stdout"
+
+- name: kubeconfig for {{ ansible_user }}
+  when: rke2_master and ansible_user_id != 'root'
+  become: true
+  block:
+    - name: kubeconfig folder
+      file: {path: "{{ ansible_env.HOME }}/.kube", state: directory, mode: "0700", owner: "{{ ansible_user_id }}"}
+    - name: kubeconfig
+      copy:
+        src: /etc/kubernetes/admin.conf
+        dest: "{{ ansible_env.HOME }}/.kube/config"
+        remote_src: true
+        owner: "{{ ansible_user_id }}"
+        mode: "0600"
+
+- name: wait for every node, Canal and Multus to be ready
+  when: rke2_master
+  block:
+    - name: wait for every node, Canal and Multus to be ready
+      shell: |
+        export KUBECONFIG=/etc/kubernetes/admin.conf
+        t="{{ k8s.kubeadm.ready_timeout }}"; t=${t%s}
+        kubectl wait --for=condition=Ready node --all --timeout=${t}s &&
+        until kubectl -n kube-system get ds rke2-canal rke2-multus >/dev/null 2>&1; do sleep 3; done &&
+        kubectl -n kube-system rollout status ds/rke2-canal --timeout=${t}s &&
+        kubectl -n kube-system rollout status ds/rke2-multus --timeout=${t}s
+      changed_when: false
+      become: true
+  rescue:
+    - name: what is not ready
+      shell: |
+        export KUBECONFIG=/etc/kubernetes/admin.conf
+        kubectl get pods -A --no-headers | grep -Ev ' (Running|Completed) ' | head -12
+        journalctl -u {{ rke2_unit }} --since "-5 min" --no-pager 2>/dev/null | grep -iE 'error|fail' | tail -5
+      register: rke2_not_ready
+      changed_when: false
+      failed_when: false
+      become: true
+    - name: Kubernetes is not ready
+      fail:
+        msg: "Kubernetes did not become ready in {{ k8s.kubeadm.ready_timeout }}:\n{{ rke2_not_ready.stdout }}"
+
+# Tailscale (and other VPNs that route by packet mark) use marks in 0x00ff0000; Canal's Felix defaults (0xffff0000)
+# overlap them, so a pod's traffic to the tailnet took the LAN route and never arrived. Felix keeps to the top byte.
+- name: Canal's packet marks clear of Tailscale's
+  shell: |
+    export KUBECONFIG=/etc/kubernetes/admin.conf
+    m=$(kubectl get felixconfigurations.crd.projectcalico.org default -o jsonpath='{.spec.iptablesMarkMask}')
+    [ "$m" = 2130706432 ] && exit 0
+    kubectl patch felixconfigurations.crd.projectcalico.org default --type merge -p '{"spec":{"iptablesMarkMask":2130706432}}' && echo patched
+  register: rke2_felix
+  retries: 20
+  delay: 5
+  until: rke2_felix.rc == 0
+  changed_when: "'patched' in rke2_felix.stdout"
+  when: rke2_master
+  become: true

@@ -1,0 +1,6 @@
+---
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
+# the RKE2 release (the same one Aether OnRamp pins); vars/main.yml k8s.rke2.version overrides it
+rke2_version: v1.36.4+rke2r1

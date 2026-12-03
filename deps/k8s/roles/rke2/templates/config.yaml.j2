@@ -1,0 +1,30 @@
+# TOSSI's RKE2 (deps/k8s/roles/rke2): written by ./tossi install, removed by ./tossi uninstall --all
+{% if rke2_unit == 'rke2-agent' %}
+server: https://{{ hostvars[groups['master_nodes'][0]]['rke2_node_ip'] | default(hostvars[groups['master_nodes'][0]]['ansible_host']) }}:9345
+token: {{ rke2_token_raw.content | default('') | b64decode | trim }}
+{% else %}
+write-kubeconfig-mode: "0600"
+tls-san:
+  - {{ rke2_node_ip }}
+cni:
+  - multus
+  - canal
+cluster-cidr: {{ k8s.kubeadm.pod_cidr }}
+service-cidr: {{ k8s.kubeadm.service_cidr }}
+service-node-port-range: {{ k8s.kubeadm.node_port_range }}
+# no ingress controller: it would hold ports 80 and 443 on the server, and nothing of TOSSI uses it
+disable:
+  - rke2-ingress-nginx
+  - rke2-traefik
+kube-proxy-arg:
+  - metrics-bind-address=0.0.0.0:10249
+{% endif %}
+node-ip: {{ rke2_node_ip }}
+node-label:
+  - node-role.tossi.org/5gc=true
+  - node-role.tossi.org/upf=true
+kubelet-arg:
+  - allowed-unsafe-sysctls=net.*
+  - max-pods={{ k8s.kubeadm.max_pods | default(250) }}
+  - serialize-image-pulls=false
+  - max-parallel-image-pulls=4

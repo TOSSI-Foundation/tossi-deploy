@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 TOSSI Foundation
 # SPDX-License-Identifier: Apache-2.0
 
-- name: provision kubernetes (kubeadm, Calico, Multus)
+- name: provision kubernetes (RKE2 with Canal and Multus; kubeadm kept where it runs)
   hosts: master_nodes, worker_nodes
   gather_facts: true
 
@@ -20,12 +20,25 @@
       failed_when: false
       become: true
       tags: [install, uninstall]
+    # a kubeadm cluster TOSSI installed before (one, 2026): kept as it is, an update never swaps the cluster under a
+    # running platform. Every new server gets RKE2 (operator 2026-12-03, like Aether)
+    - name: a kubeadm cluster TOSSI installed here before
+      stat: {path: /etc/kubernetes/manifests/kube-apiserver.yaml}
+      register: k8s_kubeadm_here
+      become: true
+      tags: [install, uninstall]
     - name: which cluster TOSSI uses
       set_fact:
         k8s_choice: "{{ k8s_choice_raw.content | default('e30=') | b64decode | from_json }}"
         k8s_use: "{{ (k8s_choice_raw.content | default('e30=') | b64decode | from_json).get('mode') == 'use' }}"
+        k8s_kind: >-
+          {{ 'existing' if (k8s_choice_raw.content | default('e30=') | b64decode | from_json).get('mode') == 'use'
+             else 'rke2' if (k8s_choice_raw.content | default('e30=') | b64decode | from_json).get('kind') == 'rke2'
+             else 'kubeadm' if k8s_kubeadm_here.stat.exists or (k8s.distribution | default('rke2')) == 'kubeadm'
+             else 'rke2' }}
       tags: [install, uninstall]
 
   roles:
-    - {role: kubeadm, when: not k8s_use}
-    - {role: existing, when: k8s_use}
+    - {role: rke2, when: k8s_kind == 'rke2'}
+    - {role: kubeadm, when: k8s_kind == 'kubeadm'}
+    - {role: existing, when: k8s_kind == 'existing'}

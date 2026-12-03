@@ -1,0 +1,34 @@
+---
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
+# TOSSI's own RKE2 removed with everything it ran (./tossi uninstall --all): its own uninstaller, then what TOSSI added
+# beside it (links, kubeconfigs, crictl's settings, kernel settings). Another containerd on the server (Docker's) is
+# restarted at the end: RKE2's uninstaller deletes /etc/cni/net.d, and that containerd's watch on it dies with it.
+
+- name: RKE2's own uninstaller
+  shell: |
+    [ -x /usr/local/bin/rke2-uninstall.sh ] || { [ -x /usr/local/bin/rke2-agent-uninstall.sh ] || exit 0; }
+    if [ -x /usr/local/bin/rke2-uninstall.sh ]; then /usr/local/bin/rke2-uninstall.sh; else /usr/local/bin/rke2-agent-uninstall.sh; fi
+    echo removed
+  register: rke2_removed
+  changed_when: "'removed' in rke2_removed.stdout"
+  become: true
+
+- name: the links, kubeconfigs and crictl settings TOSSI put beside it
+  shell: |
+    for b in kubectl crictl ctr; do
+      [ "$(readlink /usr/local/bin/$b)" = /var/lib/rancher/rke2/bin/$b ] && rm -f /usr/local/bin/$b
+    done
+    grep -qs /run/k3s/containerd /etc/crictl.yaml && rm -f /etc/crictl.yaml
+    rm -rf /etc/kubernetes /etc/rancher/rke2
+    rm -f /root/.kube/config "{{ ansible_env.HOME }}/.kube/config" /etc/modules-load.d/tossi-k8s.conf /etc/sysctl.d/90-tossi-k8s.conf
+    mkdir -p /etc/cni/net.d
+    true
+  become: true
+
+- name: another containerd on this server sees the network folder again (Docker's, a GPU vendor's)
+  shell: systemctl is-active -q containerd && systemctl restart containerd && echo restarted || true
+  register: rke2_ctd
+  changed_when: "'restarted' in rke2_ctd.stdout"
+  become: true
