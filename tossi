@@ -321,9 +321,11 @@ cmd_install() {
 	secrets
 	quiet deploy_agent
 	# running this command is the yes to what Kubernetes needs here (swap off, kernel modules, settings)
-	# the install waits for Kubernetes, the NMS and the agents (the NMS deploys nothing without them); only the learning
-	# memory (its 2.3 GB model; the agents use it once it is there) goes on in the background (operator 2026-12-03)
-	sudo -E tossi-core platform --yes --later learning ${k8s:+--k8s "$k8s"} ${products:+--products "$products"} || {
+	# the install waits for Kubernetes, the NMS and the deploy agents (TossiCore, RAN, SMO, Near-RT RIC with its xApps):
+	# what the NMS deploys with. The AI agents, metrics, RAN services, SMO ops, O1 and the learning memory go on in the
+	# background; the deploy agent says which, only when one is not in place yet (operator 2026-12-03)
+	later=monitoring,agents,ran-services,smo-ops-agent,o1-agent,learning
+	sudo -E tossi-core platform --yes --later "$later" ${k8s:+--k8s "$k8s"} ${products:+--products "$products"} || {
 		[ $? = 130 ] && die "stopped: ./tossi install goes on from here"
 		die "stopped: fix what it says above, then run ./tossi install again"
 	}
@@ -331,13 +333,13 @@ cmd_install() {
 	local nms
 	nms=$(sudo sed -n 's/.*address: "\(.*\)"}$/\1/p' /etc/tossi/TossiCore.yaml)    # /etc/tossi is root's
 	sudo systemctl reset-failed tossi-platform-finish >/dev/null 2>&1 || true
-	local bg="  Learning memory: downloading its model in the background (a few minutes); the agents use it once it is there"
+	local bg=""
 	sudo systemd-run --quiet --collect --unit tossi-platform-finish \
 		/usr/local/bin/tossi-core platform --yes ${products:+--products "$products"} >/dev/null 2>&1 ||
-		bg="  Learning memory: not started; ./tossi install again starts it"
+		bg="  The background part did not start: ./tossi install again starts it"
 	log "ready in $(((SECONDS - t0) / 60)) min $(((SECONDS - t0) % 60)) s"
 	echo "  NMS:  http://$nms:5000"
-	echo "$bg"
+	[ -z "$bg" ] || echo "$bg"
 	# one ending for every product (Q172, operator 2026-11-30): the network is set up on the NMS's Deploy page
 	echo "  Next: open the NMS and create your account (the first one is the admin)."
 	echo "        Then set up your network from its Deploy page."
