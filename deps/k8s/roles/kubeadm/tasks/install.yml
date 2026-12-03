@@ -68,11 +68,22 @@
   when: "'missing' in containerd_bin.stdout"
   become: true
 
+# apt only for what is missing: a full refresh reads every repository of the server, which takes minutes (or fails) on
+# a server with a slow or broken one (live 2026-12-03 three); most servers have these tools already
+- name: tools Kubernetes needs (the missing ones)
+  shell: |
+    for p in ca-certificates curl gpg conntrack socat; do
+      dpkg-query -W -f='${Status}\n' $p 2>/dev/null | grep -q 'ok installed' || echo $p
+    done
+  register: k8s_tools_missing
+  changed_when: false
+
 - name: tools Kubernetes needs
   apt:
-    name: [apt-transport-https, ca-certificates, curl, gpg, conntrack, socat]
+    name: "{{ k8s_tools_missing.stdout_lines }}"
     update_cache: true
     cache_valid_time: 3600
+  when: k8s_tools_missing.stdout_lines | length > 0
   become: true
 
 # a config someone already made (a GPU runtime, a mirror) is kept: only the cgroup driver is set to systemd. Docker's
@@ -112,6 +123,28 @@
     state: "{{ 'restarted' if (containerd_cfg.changed or containerd_proxy.changed | default(false)) else 'started' }}"
     enabled: true
     daemon_reload: true
+  become: true
+
+# the network's images (Calico, its operator, Multus) start downloading now, in the background and side by side: they
+# arrive while apt installs the packages and kubeadm makes the control plane, instead of after it (operator 2026-12-03:
+# "make kubeadm steps faster"). Names from the release's own manifests; a failed pull here is only a pull the kubelet
+# makes later itself
+- name: the network's images, downloading in the background
+  shell: |
+    c="ctr -n k8s.io"
+    op=$(curl -fsSL --retry 3 -m 60 https://raw.githubusercontent.com/projectcalico/calico/{{ k8s.kubeadm.calico_version }}/manifests/tigera-operator.yaml | grep -o 'quay.io/tigera/operator:[^" ]*' | head -1)
+    mu=$(curl -fsSL --retry 3 -m 60 https://raw.githubusercontent.com/k8snetworkplumbingwg/multus-cni/{{ k8s.kubeadm.multus_version }}/deployments/multus-daemonset-thick.yml | grep -o 'ghcr.io/k8snetworkplumbingwg/multus-cni:[^" ]*' | head -1)
+    for i in $op $mu $(for n in node cni typha kube-controllers apiserver csi node-driver-registrar pod2daemon-flexvol goldmane whisker whisker-backend; do echo quay.io/calico/$n:{{ k8s.kubeadm.calico_version }}; done); do
+      $c images ls -q | grep -qx "$i" || $c images pull "$i" >/dev/null 2>&1 &
+      while [ "$(jobs -rp | wc -l)" -ge 6 ]; do wait -n; done
+    done
+    wait
+  args:
+    executable: /bin/bash
+  async: 1800
+  poll: 0
+  changed_when: false
+  when: inventory_hostname == groups['master_nodes'][0]
   become: true
 
 # downloaded to a file first, with retries (live 2026-11-18: one "Empty reply from server" stopped the install and left
@@ -231,6 +264,19 @@
       done
   register: old_rules
   changed_when: "'removed' in old_rules.stdout"
+  become: true
+
+- name: the control plane's images, side by side (kubeadm init downloads them one after another)
+  shell: |
+    for i in $(kubeadm config images list --config /etc/kubernetes/tossi-kubeadm.yaml 2>/dev/null); do
+      crictl inspecti "$i" >/dev/null 2>&1 || crictl pull "$i" >/dev/null 2>&1 &
+    done
+    wait
+  args:
+    executable: /bin/bash
+    creates: /etc/kubernetes/admin.conf
+  changed_when: false
+  when: inventory_hostname == groups['master_nodes'][0]
   become: true
 
 - name: kubeadm init (only when there is no cluster yet)
