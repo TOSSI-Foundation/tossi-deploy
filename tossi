@@ -417,6 +417,7 @@ cmd_uninstall() {
 		[ -f targets/host.ini ] || quiet ./tossi target host local
 		quiet sudo -E ./tossi make --target host k8s-uninstall
 		sudo rm -rf /etc/tossi /var/lib/tossi /var/lib/tossi-anaf
+		sudo rmdir /opt/tossi 2>/dev/null || true                 # empty once its parts are removed
 		sudo rm -rf targets vars/local.yml hosts.local.ini        # targets/ is the deploy agent's (root)
 		if [ $used = yes ]; then
 			echo "  What TOSSI added to this server's Kubernetes and the TOSSI settings: removed (the cluster itself stays)"
