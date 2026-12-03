@@ -14,15 +14,15 @@ release:
   # what a clone of this repository does not hold (the deploy agent, the agents' code): ./tossi fetches it from Docker Hub
   # (tools/fetch_release.py). Tag = this release's version; the digest pins the exact files (a tag pushed again never
   # changes what this release gets). A personal Docker Hub for now; the TOSSI-Foundation organisation's Docker Hub later.
-  release_files: docker.io/adityagairola23/tossi-platform:1.0.0@sha256:c0b995fa7c45bb0df18fdb281f2876af473e3fbcfd9458994bc9bf200482004a
+  release_files: docker.io/adityagairola23/tossi-platform:1.0.0@sha256:70f12edba9ab17f6200b93f3cf2f9cd80c77ba74bd4c6e0c6a2169a58f462e5c
   # the modes the BESS UPF image runs: one image, every mode compiled in (CNDP since 2.6.3-f95cc48-allmodes)
   upf_modes: [af_packet, af_xdp, dpdk, cndp]
   # the deploy agent (TossiANAF's deploy_agent: plain Python on the host, it installs Kubernetes): ./tossi takes
   # bundle/tossi-deploy-agent.tar.gz only when its checksum is this one, else downloads url ({version} filled in) and
   # checks it the same way (tools/deploy_agent_source.py); deploy/bundle.sh writes version and sha256 when it makes it
   deploy_agent:
-    version: "1.0-20261203-1228"   # + the SMO deploy and ops agents in ./tossi install; + Kubernetes only on a server (the RAN Server card's Install Kubernetes), never beside an RKE2/K3s; passwordless-sudo reason (RAN team); ./tossi install: one line per step
-    sha256: 713bbb37c190a2f68c110a1be42364bf9ddf36f007a5c64d3ba1bde84f30b2b3
+    version: "1.0.0-rc1"   # + the SMO deploy and ops agents in ./tossi install; + Kubernetes only on a server (the RAN Server card's Install Kubernetes), never beside an RKE2/K3s; passwordless-sudo reason (RAN team); ./tossi install: one line per step
+    sha256: 03f22520c424f84776c0e1a02c83ba58a0edfafd2968be10104b92fb64905920
     url: ""   # empty until TossiANAF is on GitHub: https://github.com/<org>/TossiANAF/releases/download/{version}/tossi-deploy-agent.tar.gz
   # TOSSI RAN, AI studio: the image the RAN deploy agent trains AI-RAN models with (OCUDU's ml/ trainers, tossi-ran-helm
   # images/tossi-ran-ml). Not in images: no install pre-pulls its 1.3 GB, the agent pulls it onto the training node itself.
@@ -100,12 +100,12 @@ release:
     # (before: r23 1.8.5-20261113-r23, r22 1.8.5-20261106-r22)
     # r25 (11-13): r24 + the RAN proxy's layer-agents route (/api/ran/agents* -> TOSSI_RAN_AGENTS_URL, its token) and the
     # live backend's token (TOSSI_RAN_LIVE_TOKEN): bundle/nms-1.8.5-20261113-r25.tar (before: r24)
-    webui: docker.io/adityagairola23/nms:0.1.159   # 0.1.92 + xApps page and xApp deploy agent, Overview stack boxes, core Deploy live agent state, no A1 editor; 0.1.37 + Sidebar: O1 under TOSSI SMO; 0.1.36 + SMO agents: plain state line, no badges; 0.1.35 + Agents: RAN in three columns, SMO agents as a tree, MDO names every domain; 0.1.33 + Deploy off until the servers are looked at; 0.1.32 + TOSSI NRT RIC and TOSSI O1 pages, SMO on any server (server cards), 4 agent proxies; 0.1.31 + TOSSI SMO pages (SMO team: deploy, ops agent, rApps); 0.1.30 + Agents: MDO on top, a MAO heading each domain, shared services; 0.1.29 + Agents: MDO and MAO at the top, every part opens its panel; 0.1.28 + RAN team: NTN stack picker, logs per container (FAPI split DU); 0.1.27 + Agents page: the master as MDO and MAO, agent tiers; server boxes the same height
+    webui: docker.io/adityagairola23/nms:1.0.0-rc1   # 0.1.92 + xApps page and xApp deploy agent, Overview stack boxes, core Deploy live agent state, no A1 editor; 0.1.37 + Sidebar: O1 under TOSSI SMO; 0.1.36 + SMO agents: plain state line, no badges; 0.1.35 + Agents: RAN in three columns, SMO agents as a tree, MDO names every domain; 0.1.33 + Deploy off until the servers are looked at; 0.1.32 + TOSSI NRT RIC and TOSSI O1 pages, SMO on any server (server cards), 4 agent proxies; 0.1.31 + TOSSI SMO pages (SMO team: deploy, ops agent, rApps); 0.1.30 + Agents: MDO on top, a MAO heading each domain, shared services; 0.1.29 + Agents: MDO and MAO at the top, every part opens its panel; 0.1.28 + RAN team: NTN stack picker, logs per container (FAPI split DU); 0.1.27 + Agents page: the master as MDO and MAO, agent tiers; server boxes the same height
     # the TOSSI RAN services beside the platform (deps/ran ran-services): the RAN pages' live data (frontend/live) and the
     # RAN layer agents (ran-agents), reaching each gNB through its cluster's API: bundle/ran-services-11130634.tar
     ran_services: docker.io/adityagairola23/ran-services:0.1.7-dapp   # dApps (ran-live /api/dapps, ran-agents dApp tools) on the ANAF names; from the same merge as NMS 0.1.21 (RAN team's 0.1.4-ai data lake and logs) (was 0.1.5-11170616)
     # TossiANAF: the agents that watch, diagnose and repair TossiCore, and their A2A-T registry and orchestration
-    TossiANAF_agents: docker.io/adityagairola23/tossi-anaf-agents:1.0-20261203-1228   # deploy agent: ric-agent + o1-agent platform steps; MDO: SMO domain + bridge, RAN lead; deploy agent: the SMO agents in the platform install; MDO on top, a MAO per domain, shared services; MAO: Action Coordinator, Agent Manager; MDO/MAO views for the panels; MDO + MAO views, agent tiers, TMF921 intent door; + every replaced LMF config kept (lmf-backup/); deploy agent: the LMF follows the connected gNBs (cells, NTN satellites at every new epoch); judge-named roots get model time; NRF heartbeats from the NRF's store; OCUDU-style config reading
+    TossiANAF_agents: docker.io/adityagairola23/tossi-anaf-agents:1.0.0-rc1   # deploy agent: ric-agent + o1-agent platform steps; MDO: SMO domain + bridge, RAN lead; deploy agent: the SMO agents in the platform install; MDO on top, a MAO per domain, shared services; MAO: Action Coordinator, Agent Manager; MDO/MAO views for the panels; MDO + MAO views, agent tiers, TMF921 intent door; + every replaced LMF config kept (lmf-backup/); deploy agent: the LMF follows the connected gNBs (cells, NTN satellites at every new epoch); judge-named roots get model time; NRF heartbeats from the NRF's store; OCUDU-style config reading
     registry_center: docker.io/adityagairola23/tossi-anaf-registry:1.0.0-rc1
     orchestration_center: docker.io/adityagairola23/tossi-anaf-orchestration:1.0.0-rc1
     # the agents' learning memory: the embedding server (bge-m3 on CPU)

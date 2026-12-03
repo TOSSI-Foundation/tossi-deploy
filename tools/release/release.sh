@@ -52,6 +52,9 @@ if [ "${ALLOW_EXISTING:-}" != 1 ]; then
 		docker_ manifest inspect "$img" >/dev/null 2>&1 && stop "$img is on the registry already: a release needs a new version"
 	done
 fi
+# who commits the pins: checked now, not after the uploads (live 2026-12-03: exit 128 at the last step)
+git -C "$R" config user.email >/dev/null || [ -n "${GIT_AUTHOR_EMAIL:-}" ] ||
+	stop "git does not know who commits here: set git config user.name and user.email (or GIT_AUTHOR_NAME, GIT_AUTHOR_EMAIL, GIT_COMMITTER_NAME, GIT_COMMITTER_EMAIL)"
 for r in "$R" "$A" "$N" "$L" "$H" "$I" "$M"; do
 	[ -d "$r/.git" ] || stop "$(basename "$r") is not next to TOSSI-DEPLOY"
 	[ "$(git -C "$r" branch --show-current)" = main ] || stop "$(basename "$r") is not on main"
@@ -138,6 +141,7 @@ for img in "$reg/nms:$nms_tag" "$reg/tossi-anaf-agents:$ag_tag" "$rel"; do
 	echo "   uploaded $img"
 done
 rfd=$(docker_ inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$rel" | grep tossi-platform | head -1)
+case "${rfd%%/*}" in *.*|*:*|localhost) ;; *) rfd=docker.io/$rfd ;; esac   # docker leaves out docker.io: a clone needs it
 python3 - "$R/release.yaml" "$nms_tag" "$ag_tag" "$rfd" "$relver" "$dsha" <<'PY'
 import re, sys
 p, nms, ag, rfd, relver, dsha = sys.argv[1:]
