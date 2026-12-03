@@ -90,26 +90,30 @@
       ansible.builtin.shell: |
         if {{ 'true' if has_crictl else 'false' }}; then pull="{{ crictl }} pull"; else pull="{{ ctr }} images pull"; fi
         declare -A state
+        # each registry asked once first (a short try for one that does not answer: a mirror may still serve it)
         for img in {{ missing | map('quote') | join(' ') }}; do
           case "$img" in */*) first=${img%%/*} ;; *) first= ;; esac   # mongo:7 has no registry part
           case "$first" in *.*|*:*|localhost) host=$first ;; *) host=docker.io ;; esac
           [ "$host" = docker.io ] && api=registry-1.docker.io || api=$host
-          if [ -z "${state[$host]}" ]; then
-            code=$(curl -s -o /dev/null -m 10 -w '%{http_code}' "https://$api/v2/" 2>/dev/null || true)
-            if ! command -v curl >/dev/null || [ "$code" != "000" ]; then state[$host]=up; else state[$host]=try; fi
-          fi
-          case "${state[$host]}" in
-            down) echo "SKIPPED $img: $host did not answer"; continue ;;
-            try) limit=90 ;;
-            *) limit=1800 ;;
-          esac
-          if out=$(timeout "$limit" $pull "$img" 2>&1); then
-            echo "pulled $img"; state[$host]=up
-          else
-            echo "FAILED $img: $(echo "$out" | tail -1)"
-            [ "${state[$host]}" = try ] && state[$host]=down
-          fi
+          [ -n "${state[$host]}" ] && continue
+          code=$(curl -s -o /dev/null -m 10 -w '%{http_code}' "https://$api/v2/" 2>/dev/null || true)
+          if ! command -v curl >/dev/null || [ "$code" != "000" ]; then state[$host]=up; else state[$host]=try; fi
         done
+        # then the images side by side, 4 at a time (one after another took minutes: each waits on its own download)
+        out=$(mktemp -d)
+        n=0
+        for img in {{ missing | map('quote') | join(' ') }}; do
+          case "$img" in */*) first=${img%%/*} ;; *) first= ;; esac
+          case "$first" in *.*|*:*|localhost) host=$first ;; *) host=docker.io ;; esac
+          [ "${state[$host]}" = up ] && limit=1800 || limit=90
+          while [ "$(jobs -rp | wc -l)" -ge 4 ]; do wait -n; done
+          ( if o=$(timeout "$limit" $pull "$img" 2>&1); then echo "pulled $img"
+            else echo "FAILED $img: $(echo "$o" | tail -1)"; fi ) > "$out/$n" &
+          n=$((n + 1))
+        done
+        wait
+        cat "$out"/* 2>/dev/null
+        rm -rf "$out"
         true
       args:
         executable: /bin/bash                          # declare -A (a map per registry) is bash, not sh
