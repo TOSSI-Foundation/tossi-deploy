@@ -349,11 +349,28 @@
 - name: wait for every node, Calico and Multus to be ready
   block:
     - name: wait for every node, Calico and Multus to be ready
+      # heals itself instead of waiting for the timeout: when the network config is written but the container
+      # runtime still says "cni plugin not initialized" (its watch on /etc/cni/net.d is lost, e.g. after another
+      # cluster's uninstaller deleted that folder), containerd is restarted once and reads it
       shell: |
-        kubectl wait --for=condition=Ready node --all --timeout={{ k8s.kubeadm.ready_timeout }} &&
-        kubectl wait --for=condition=Available tigerastatus/calico --timeout={{ k8s.kubeadm.ready_timeout }} &&
-        kubectl -n kube-system rollout status ds/kube-multus-ds --timeout={{ k8s.kubeadm.ready_timeout }}
-      changed_when: false
+        export KUBECONFIG=/etc/kubernetes/admin.conf
+        end=$((SECONDS + $(echo "{{ k8s.kubeadm.ready_timeout }}" | tr -dc 0-9)))
+        healed=""
+        until kubectl wait --for=condition=Ready node --all --timeout=15s >/dev/null 2>&1; do
+          [ $SECONDS -lt $end ] || { echo "nodes not Ready"; exit 1; }
+          conf=$(ls -t /etc/cni/net.d/*.conf /etc/cni/net.d/*.conflist 2>/dev/null | head -1)
+          if [ -z "$healed" ] && [ -n "$conf" ] && [ $(( $(date +%s) - $(stat -c %Y "$conf") )) -gt 45 ] &&
+             kubectl get nodes -o jsonpath='{.items[*].status.conditions[?(@.type=="Ready")].message}' |
+             grep -q "cni plugin not initialized"; then
+            systemctl restart containerd && healed=1 && echo "HEALED: containerd restarted to read the network config"
+          fi
+        done
+        left=$((end - SECONDS)); [ $left -gt 60 ] || left=60
+        kubectl wait --for=condition=Available tigerastatus/calico --timeout=${left}s &&
+        kubectl -n kube-system rollout status ds/kube-multus-ds --timeout=${left}s
+      register: k8s_ready
+      changed_when: "'HEALED' in k8s_ready.stdout"
+      become: true
   rescue:
     - name: what is not ready
       shell: |
