@@ -19,11 +19,11 @@ R=$(cd "$(dirname "$0")/../.." && pwd); F=$(dirname "$R")
 reg=$(sed -n 's|^ *webui: *\([^ ]*\)/nms:.*|\1|p' "$R/release.yaml" | head -1)
 [ -n "$reg" ] || { echo "release.yaml names no NMS image (webui): no registry" >&2; exit 1; }
 docker_() { if docker info >/dev/null 2>&1; then docker "$@"; else sudo -n docker "$@"; fi; }
-# image : repository : Dockerfile target ("-" = its last one)
+# image : repository : Dockerfile target ("-" = its last one) [: Dockerfile, when not the top one]
 IMAGES="amf:tossi-amf:- ausf:tossi-ausf:- nrf:tossi-nrf:- nssf:tossi-nssf:- pcf:tossi-pcf:- smf:tossi-smf:- udm:tossi-udm:-
 udr:tossi-udr:- nef:tossi-nef:- lmf:tossi-lmf:- senf:tossi-senf:senf senf-af:tossi-senf:af 5gc-nwdaf:tossi-nwdaf:-
 eupf:tossi-eupf:runtime mcx:tossi-mcx:mcx upf-bess:tossi-upf:bess upf-pfcp:tossi-upf:pfcp
-kamailio-ims:kamailio:-"
+kamailio-ims:kamailio:-:tossi/Dockerfile setu:setu:-:deploy/Dockerfile.build"
 
 if [ -n "${PROMOTE:-}" ]; then
 	for x in $IMAGES; do
@@ -50,10 +50,11 @@ prepare() { # $1 image  $2 repository
 	esac
 }
 X=github.com/TOSSI-Foundation/Tossi-libs/util/logger
-build_one() { # $1 image  $2 repository  $3 target
+build_one() { # $1 image  $2 repository  $3 target  $4 Dockerfile (optional)
 	local c t=()
 	c=$(git -C "$F/$2" rev-parse --short=7 main)
 	[ "$3" = - ] || t=(--target "$3")
+	[ -z "${4:-}" ] || t+=(-f "$work/$2/$4")
 	prepare "$1" "$2" || { echo "   FAILED $1 (preparing: $logs/$1.prepare.log)"; return; }
 	docker_ buildx build ${BUILDX_BUILDER:+--builder "$BUILDX_BUILDER"} --load -q "${t[@]}" \
 		--build-context tossilibs="$work/tossi-libs" --build-arg VERSION="$tag" --build-arg CPU=haswell \
@@ -63,9 +64,9 @@ build_one() { # $1 image  $2 repository  $3 target
 [ -z "${ONLY:-}" ] || IMAGES=$(for x in $IMAGES; do case " $ONLY " in *" ${x%%:*} "*) echo "$x" ;; esac; done)
 echo "== $(date +%T) building $(echo "$IMAGES" | wc -w) images as $tag (logs: $logs)"
 for x in $IMAGES; do
-	IFS=: read -r n r t <<<"$x"
+	IFS=: read -r n r t df <<<"$x"
 	while [ "$(jobs -rp | wc -l)" -ge "${JOBS:-4}" ]; do wait -n; done
-	build_one "$n" "$r" "$t" &
+	build_one "$n" "$r" "$t" "$df" &
 done
 wait
 failed=$(for x in $IMAGES; do n=${x%%:*}; docker_ image inspect "$reg/$n:$tag" >/dev/null 2>&1 || echo "$n"; done)

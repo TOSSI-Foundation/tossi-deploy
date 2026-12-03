@@ -80,7 +80,8 @@ from_main "$I" . "$work/aif"; rsync -a --delete "$work/aif/" "$R/smo/tossi-aif/"
 echo "   smo/tossi-aif <- tossi-aif $(git -C "$I" rev-parse --short main)"
 from_main "$H" . "$work/ran"; mkdir -p "$R/ran"; rsync -a --delete "$work/ran/" "$R/ran/tossi-ran-helm/"
 echo "   ran/tossi-ran-helm <- tossi-ran-helm $(git -C "$H" rev-parse --short main)"
-from_main "$K" . "$work/kam"; mkdir -p "$R/ims"; rsync -a --delete "$work/kam/" "$R/ims/kamailio/"
+# only the TOSSI IMS configs (tossi/config of the official Kamailio + our commits), not all of Kamailio
+from_main "$K" tossi/config "$work/kam" 2; mkdir -p "$R/ims/kamailio"; rsync -a --delete "$work/kam/" "$R/ims/kamailio/config/"
 echo "   ims/kamailio <- kamailio $(git -C "$K" rev-parse --short main)"
 
 say "2 NMS image"
