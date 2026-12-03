@@ -61,10 +61,11 @@ spec:
         imagePullPolicy: {{ .Values.images.pullPolicy }}
         command: ["sh", "-xec"]
         args:
-        - ip route replace {{ .Values.config.upf.ran.subnet }} via {{ .Values.config.upf.access.gateway }};
+        - podgw=$(ip -4 route show default | head -1 | cut -d" " -f3);
+          ip route replace {{ .Values.config.upf.ran.subnet }} via {{ .Values.config.upf.access.gateway }};
           ip route replace default via {{ .Values.config.upf.core.gateway }} metric 110;
           {{- range .Values.config.upf.routes }}
-          ip route replace {{ .to }} via {{ .via }};
+          ip route replace {{ .to }} via {{ if eq (toString .via) "pod-gateway" }}$podgw{{ else }}{{ .via }}{{ end }};
           {{- end }}
           iptables -I OUTPUT -p icmp --icmp-type port-unreachable -j DROP;
         securityContext:

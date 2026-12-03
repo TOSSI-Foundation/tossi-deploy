@@ -16,6 +16,12 @@
     ek_added: "{{ ek_added_raw.content | default('e30=') | b64decode | from_json }}"
     ek_k: kubectl --kubeconfig /etc/kubernetes/admin.conf
 
+- name: the node labels TOSSI gave
+  command: "{{ ek_k }} label node {{ ek_added.node_labels }} node-role.tossi.org/5gc- node-role.tossi.org/upf-"
+  when: ek_added.node_labels is defined
+  failed_when: false
+  become: true
+
 - name: Multus TOSSI added
   command: >
     {{ ek_k }} delete --ignore-not-found -f

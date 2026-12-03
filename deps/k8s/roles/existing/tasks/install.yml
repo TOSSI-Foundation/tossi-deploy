@@ -29,6 +29,24 @@
   failed_when: ek_nodes.rc != 0 or (ek_nodes.stdout_lines | select('search', ' NotReady') | list | length > 0)
   become: true
 
+# the labels TOSSI's own Kubernetes gives its node at join (kubeadm node-labels): the core and its UPF are placed by them.
+# A cluster TOSSI uses has none (live 2026-12-03: the UPF stayed Pending, "didn't match Pod's node affinity/selector")
+- name: this server's node takes the core and its UPF
+  shell: |
+    k="{{ ek_own }}"
+    n=$($k get nodes -o jsonpath='{range .items[*]}{.metadata.name} {.metadata.labels.kubernetes\.io/hostname}{"\n"}{end}' \
+        | awk -v h="{{ ansible_hostname }}" '$1==h || $2==h {print $1; exit}')
+    [ -n "$n" ] || n=$($k get nodes -o name | head -1 | cut -d/ -f2)       # one node, named otherwise: that one
+    had=$($k get node "$n" -o jsonpath='{.metadata.labels.node-role\.tossi\.org/upf}')
+    $k label node "$n" node-role.tossi.org/5gc=true node-role.tossi.org/upf=true --overwrite >/dev/null
+    echo "$n ${had:-new}"
+  register: ek_node
+  changed_when: "'new' in ek_node.stdout"
+  become: true
+
+- name: recorded (node labels)
+  set_fact: {ek_added: "{{ ek_added | combine({'node_labels': ek_node.stdout.split()[0]}) }}"}
+
 - name: its version
   command: "{{ ek_own }} version -o json"
   register: ek_ver

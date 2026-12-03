@@ -22,7 +22,7 @@ config:
       enabled: {{ (core.upf.mode == 'dpdk') | ternary('true', 'false') }}
     routes:
       - to: {{ ansible_default_ipv4.address }}
-        via: 169.254.1.1
+        via: pod-gateway   # the pod's own default gateway, whatever the network plugin (Calico's is 169.254.1.1)
     ran:
       subnet: {{ ran_subnet }} # Subnet for the gNB network
     access:

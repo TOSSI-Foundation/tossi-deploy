@@ -465,7 +465,7 @@ tossi-user-plane:
         enabled: {{ (upf_mode in ['dpdk', 'cndp']) | ternary('true', 'false') }}
       routes:
         - to: {{ ansible_default_ipv4.address }}
-          via: 169.254.1.1
+          via: pod-gateway   # the pod's own default gateway, whatever the network plugin (Calico's is 169.254.1.1)
         # this server on the access network: a gNB on it (host network) has its N3 there, which ran.subnet does not
         # cover (live 2026-11-06: every downlink packet went to accessbad_route)
         - to: {{ access_gw }}/32
