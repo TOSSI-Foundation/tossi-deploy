@@ -134,7 +134,9 @@
     c="ctr -n k8s.io"
     op=$(curl -fsSL --retry 3 -m 60 https://raw.githubusercontent.com/projectcalico/calico/{{ k8s.kubeadm.calico_version }}/manifests/tigera-operator.yaml | grep -o 'quay.io/tigera/operator:[^" ]*' | head -1)
     mu=$(curl -fsSL --retry 3 -m 60 https://raw.githubusercontent.com/k8snetworkplumbingwg/multus-cni/{{ k8s.kubeadm.multus_version }}/deployments/multus-daemonset-thick.yml | grep -o 'ghcr.io/k8snetworkplumbingwg/multus-cni:[^" ]*' | head -1)
-    for i in $op $mu $(for n in node cni typha kube-controllers apiserver csi node-driver-registrar pod2daemon-flexvol goldmane whisker whisker-backend; do echo quay.io/calico/$n:{{ k8s.kubeadm.calico_version }}; done); do
+    # containerd's own pause image (each pod's sandbox; containerd 1.7: sandbox_image = "...", 2.x: sandbox = '...')
+    sb=$(containerd config dump 2>/dev/null | sed -nE "s/.*sandbox(_image)? = [\"']([^\"']+)[\"'].*/\\2/p" | head -1)
+    for i in $sb $op $mu $(for n in node cni typha kube-controllers apiserver csi node-driver-registrar pod2daemon-flexvol goldmane whisker whisker-backend; do echo quay.io/calico/$n:{{ k8s.kubeadm.calico_version }}; done); do
       $c images ls -q | grep -qx "$i" || $c images pull "$i" >/dev/null 2>&1 &
       while [ "$(jobs -rp | wc -l)" -ge 6 ]; do wait -n; done
     done
@@ -423,8 +425,12 @@
             systemctl restart containerd && healed=1 && echo "HEALED: containerd restarted to read the network config"
           fi
         done
+        until kubectl -n calico-system get ds calico-node >/dev/null 2>&1; do
+          [ $SECONDS -lt $end ] || { echo "Calico's network daemon was not created"; exit 1; }
+          sleep 3
+        done
         left=$((end - SECONDS)); [ $left -gt 60 ] || left=60
-        kubectl wait --for=condition=Available tigerastatus/calico --timeout=${left}s &&
+        kubectl -n calico-system rollout status ds/calico-node --timeout=${left}s &&
         kubectl -n kube-system rollout status ds/kube-multus-ds --timeout=${left}s
       register: k8s_ready
       changed_when: "'HEALED' in k8s_ready.stdout"
