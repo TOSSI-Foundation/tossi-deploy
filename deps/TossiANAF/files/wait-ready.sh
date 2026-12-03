@@ -46,8 +46,13 @@ while [ $SECONDS -lt $end ]; do
 	bad=""
 	# init containers too: a start-up step that crashes keeps the pod at Init:CrashLoopBackOff (live 2026-12-03: the UPF's
 	# route set-up on another network plugin), and its main containers never report anything
-	[ -n "$cur" ] && bad=$($kc -n "$ns" get pods -l "$cur" -o go-template='{{range .items}}{{if not .metadata.deletionTimestamp}}{{range .status.initContainerStatuses}}{{.restartCount}} {{.ready}} {{if .state.waiting}}{{.state.waiting.reason}}{{end}}{{"\n"}}{{end}}{{range .status.containerStatuses}}{{.restartCount}} {{.ready}} {{if .state.waiting}}{{.state.waiting.reason}}{{end}}{{"\n"}}{{end}}{{end}}{{end}}' 2>/dev/null |
-		awk '$3 ~ /CrashLoopBackOff|ImagePullBackOff|ErrImagePull|CreateContainerConfigError|InvalidImageName/ || ($1 >= 3 && $2 == "false") {print; exit}')
+	[ -n "$cur" ] && bad=$($kc -n "$ns" get pods -l "$cur" -o go-template='{{range .items}}{{if not .metadata.deletionTimestamp}}{{range .status.initContainerStatuses}}{{.restartCount}} {{.ready}} {{if .state.waiting}}{{.state.waiting.reason}}{{end}}{{"\n"}}{{end}}{{range .status.containerStatuses}}{{.restartCount}} {{.ready}} {{if .state.waiting}}{{.state.waiting.reason}} {{.state.waiting.message}}{{end}}{{"\n"}}{{end}}{{end}}{{end}}' 2>/dev/null |
+		# an image pull error stops the wait only when it can never come (no such image or tag, no access): a slow or broken
+		# download shows ErrImagePull / ImagePullBackOff too and Kubernetes retries it (live 2026-12-03 .62: a 401 MB image
+		# still downloading stopped the agents step, and with it everything after it)
+		awk '$3 ~ /CrashLoopBackOff|CreateContainerConfigError|InvalidImageName/ ||
+			($3 ~ /ImagePullBackOff|ErrImagePull/ && tolower($0) ~ /not found|manifest unknown|unauthorized|denied|insufficient_scope|invalid reference|does not exist/) ||
+			($1 >= 3 && $2 == "false") {print; exit}')
 	if [ -n "$bad" ]; then why="it cannot start"; break; fi
 	# a pod no node takes (node labels, resources, taints): refused for 2 minutes running = it is not coming by itself
 	# (live 2026-12-03: the UPF Pending 15 min for a node label the cluster did not have)
