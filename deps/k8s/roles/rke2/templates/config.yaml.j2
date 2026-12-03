@@ -23,8 +23,4 @@ node-ip: {{ rke2_node_ip }}
 node-label:
   - node-role.tossi.org/5gc=true
   - node-role.tossi.org/upf=true
-kubelet-arg:
-  - allowed-unsafe-sysctls=net.*
-  - max-pods={{ k8s.kubeadm.max_pods | default(250) }}
-  - serialize-image-pulls=false
-  - max-parallel-image-pulls=4
+# the kubelet's own settings (unsafe sysctls, pods per node, parallel image pulls): its config file, see tossi-kubelet.conf

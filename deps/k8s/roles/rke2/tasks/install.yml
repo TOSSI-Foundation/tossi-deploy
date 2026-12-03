@@ -86,6 +86,26 @@
   register: rke2_config
   become: true
 
+# a KubeletConfiguration file, not flags: some of these settings exist only in the file (live 2026-12-03: the flag
+# --max-parallel-image-pulls stopped the kubelet at every start). RKE2 passes its kubelet this folder (--config-dir)
+- name: the kubelet's settings folder
+  file: {path: /var/lib/rancher/rke2/agent/etc/kubelet.conf.d, state: directory, mode: "0700"}
+  become: true
+
+- name: the kubelet's settings (unsafe net sysctls, pods per node, several images at once)
+  copy:
+    dest: /var/lib/rancher/rke2/agent/etc/kubelet.conf.d/50-tossi.conf
+    mode: "0600"
+    content: |
+      apiVersion: kubelet.config.k8s.io/v1beta1
+      kind: KubeletConfiguration
+      allowedUnsafeSysctls: ["net.*"]
+      maxPods: {{ k8s.kubeadm.max_pods | default(250) }}
+      serializeImagePulls: false
+      maxParallelImagePulls: 4
+  register: rke2_kubelet
+  become: true
+
 - name: the RKE2 installed here
   shell: /usr/local/bin/rke2 --version 2>/dev/null | awk 'NR==1 {print $3}'
   register: rke2_have
@@ -116,7 +136,7 @@
     name: "{{ rke2_unit }}"
     enabled: true
     daemon_reload: true
-    state: "{{ 'restarted' if (rke2_config.changed or rke2_installed.changed) and rke2_have.stdout | trim != '' else 'started' }}"
+    state: "{{ 'restarted' if (rke2_config.changed or rke2_kubelet.changed or rke2_installed.changed) and rke2_have.stdout | trim != '' else 'started' }}"
   become: true
 
 - name: kubectl, crictl and ctr on the PATH (where the server has none of its own)
