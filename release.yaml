@@ -71,7 +71,7 @@ release:
     mcx: docker.io/adityagairola23/mcx:1.0.0-rc1   # from TOSSI-Foundation: log levels (events INFO, traffic DEBUG)
     # our IMS (deps/ims, Q177, optional): Kamailio P/I/S-CSCF with the patched ims_auth (UDR auth for the core), SETU (the
     # IMS to 5G core bridge, from coranlabs/setu 42ab33a), rtpengine and the CSCF MySQL - all on our hub, pinned
-    kamailio_ims: docker.io/adityagairola23/kamailio-ims:6.1.3
+    kamailio_ims: docker.io/adityagairola23/kamailio-ims:1.0.0-rc1
     setu: docker.io/adityagairola23/setu:0.1.0-42ab33a
     rtpengine: docker.io/adityagairola23/rtpengine:9.4.0.0
     ims_mysql: docker.io/adityagairola23/mysql:8.0
