@@ -321,8 +321,10 @@ cmd_install() {
 	secrets
 	quiet deploy_agent
 	# running this command is the yes to what Kubernetes needs here (swap off, kernel modules, settings)
-	sudo -E tossi-core platform --yes ${k8s:+--k8s "$k8s"} ${products:+--products "$products"} ||
+	sudo -E tossi-core platform --yes ${k8s:+--k8s "$k8s"} ${products:+--products "$products"} || {
+		[ $? = 130 ] && die "stopped: ./tossi install goes on from here"
 		die "stopped: fix what it says above, then run ./tossi install again"
+	}
 	mkdir -p ~/.kube && sudo cp /etc/kubernetes/admin.conf ~/.kube/config && sudo chown -R "$(id -u):$(id -g)" ~/.kube
 	local nms
 	nms=$(sudo sed -n 's/.*address: "\(.*\)"}$/\1/p' /etc/tossi/TossiCore.yaml)    # /etc/tossi is root's
