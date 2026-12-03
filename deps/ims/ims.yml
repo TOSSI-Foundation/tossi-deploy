@@ -128,7 +128,7 @@
 
     - name: the Kamailio configs (the release's, filled in for this server)
       ansible.builtin.find:
-        paths: "{{ playbook_dir }}/files/kamailio"
+        paths: "{{ playbook_dir }}/../../ims/kamailio/config"
         recurse: true
         file_type: file
       delegate_to: localhost
@@ -142,7 +142,7 @@
         mode: "0600"
       vars:
         db_pass: "{{ ims_pw.stdout | b64decode }}"
-        cfg_root: "{{ playbook_dir }}/files/kamailio"
+        cfg_root: "{{ playbook_dir }}/../../ims/kamailio/config"
       no_log: true
       tags: install
 

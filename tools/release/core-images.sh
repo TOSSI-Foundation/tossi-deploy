@@ -22,7 +22,8 @@ docker_() { if docker info >/dev/null 2>&1; then docker "$@"; else sudo -n docke
 # image : repository : Dockerfile target ("-" = its last one)
 IMAGES="amf:tossi-amf:- ausf:tossi-ausf:- nrf:tossi-nrf:- nssf:tossi-nssf:- pcf:tossi-pcf:- smf:tossi-smf:- udm:tossi-udm:-
 udr:tossi-udr:- nef:tossi-nef:- lmf:tossi-lmf:- senf:tossi-senf:senf senf-af:tossi-senf:af 5gc-nwdaf:tossi-nwdaf:-
-eupf:tossi-eupf:runtime mcx:tossi-mcx:mcx upf-bess:tossi-upf:bess upf-pfcp:tossi-upf:pfcp"
+eupf:tossi-eupf:runtime mcx:tossi-mcx:mcx upf-bess:tossi-upf:bess upf-pfcp:tossi-upf:pfcp
+kamailio-ims:kamailio:-"
 
 if [ -n "${PROMOTE:-}" ]; then
 	for x in $IMAGES; do

@@ -5,7 +5,7 @@
 fetch_release.py — the release's files that are not in this repository, from Docker Hub (tossi-platform).
 
 A clone of TOSSI-DEPLOY holds the playbooks. What each release adds (the deploy agent and the agents' code: bundle/'s
-deploy agent, ran/, smo/, smo-ops/, ric/, o1/) comes as one image, pinned in release.yaml as `release_files`. This
+deploy agent, ran/, smo/, smo-ops/, ric/, o1/, ims/) comes as one image, pinned in release.yaml as `release_files`. This
 fetches that image's layers straight from its registry (no Docker needed), checks every layer against its sha256, and
 unpacks its release/ folder here, replacing only those parts. .release-files says which image put them: the same image
 again is not fetched again.
@@ -25,7 +25,7 @@ import tempfile
 import urllib.error
 import urllib.request
 
-PARTS = ("bundle/tossi-deploy-agent.tar.gz", "ran", "smo", "smo-ops", "ric", "o1")
+PARTS = ("bundle/tossi-deploy-agent.tar.gz", "ran", "smo", "smo-ops", "ric", "o1", "ims")
 STAMP = ".release-files"
 ACCEPT = ", ".join(("application/vnd.oci.image.index.v1+json", "application/vnd.docker.distribution.manifest.list.v2+json",
                     "application/vnd.oci.image.manifest.v1+json", "application/vnd.docker.distribution.manifest.v2+json"))

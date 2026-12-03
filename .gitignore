@@ -39,3 +39,5 @@ __pycache__/
 # the release's files fetched from Docker Hub (tools/fetch_release.py): which image put them, its work folder
 .release-files
 .release-*/
+# the IMS's Kamailio configs (the kamailio repository): from the release files, like ran/ and smo/
+/ims/

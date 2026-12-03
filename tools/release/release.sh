@@ -8,7 +8,8 @@
 # that has that tag would keep its old image (ALLOW_EXISTING=1 only to redo a release that never reached a server).
 #
 # Run from any folder; the repositories sit side by side in one folder (the TOSSI-Foundation layout):
-#   TOSSI-DEPLOY (this one), TOSSI-ANAF, tossi-nms, tossi-libs, tossi-ran-helm, tossi-aif, TOSSI-MCX-ANDROID
+#   TOSSI-DEPLOY (this one), TOSSI-ANAF, tossi-nms, tossi-libs, tossi-ran-helm, tossi-aif, TOSSI-MCX-ANDROID,
+#   kamailio
 #
 # It builds, uploads and pins, in this order, and pins only when every upload went through (a clone must never name an
 # image that is not on the registry):
@@ -34,6 +35,7 @@ what=${2:-release}
 R=$(cd "$(dirname "$0")/../.." && pwd)               # TOSSI-DEPLOY
 F=$(dirname "$R")                                  # the folder with every repository
 N=$F/tossi-nms; A=$F/TOSSI-ANAF; L=$F/tossi-libs; H=$F/tossi-ran-helm; I=$F/tossi-aif; M=$F/TOSSI-MCX-ANDROID
+K=$F/kamailio
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 say() { echo "== $(date +%T) $*"; }
 stop() { echo "   STOP: $*" >&2; git -C "$R" checkout -q release.yaml 2>/dev/null || true; exit 1; }
@@ -55,7 +57,7 @@ fi
 # who commits the pins: checked now, not after the uploads (live 2026-12-03: exit 128 at the last step)
 git -C "$R" config user.email >/dev/null || [ -n "${GIT_AUTHOR_EMAIL:-}" ] ||
 	stop "git does not know who commits here: set git config user.name and user.email (or GIT_AUTHOR_NAME, GIT_AUTHOR_EMAIL, GIT_COMMITTER_NAME, GIT_COMMITTER_EMAIL)"
-for r in "$R" "$A" "$N" "$L" "$H" "$I" "$M"; do
+for r in "$R" "$A" "$N" "$L" "$H" "$I" "$M" "$K"; do
 	[ -d "$r/.git" ] || stop "$(basename "$r") is not next to TOSSI-DEPLOY"
 	[ "$(git -C "$r" branch --show-current)" = main ] || stop "$(basename "$r") is not on main"
 	[ -z "$(git -C "$r" status --porcelain --untracked-files=no)" ] ||
@@ -78,6 +80,8 @@ from_main "$I" . "$work/aif"; rsync -a --delete "$work/aif/" "$R/smo/tossi-aif/"
 echo "   smo/tossi-aif <- tossi-aif $(git -C "$I" rev-parse --short main)"
 from_main "$H" . "$work/ran"; mkdir -p "$R/ran"; rsync -a --delete "$work/ran/" "$R/ran/tossi-ran-helm/"
 echo "   ran/tossi-ran-helm <- tossi-ran-helm $(git -C "$H" rev-parse --short main)"
+from_main "$K" . "$work/kam"; mkdir -p "$R/ims"; rsync -a --delete "$work/kam/" "$R/ims/kamailio/"
+echo "   ims/kamailio <- kamailio $(git -C "$K" rev-parse --short main)"
 
 say "2 NMS image"
 from_main "$L" . "$work/libs"; rsync -a --delete "$work/libs/" "$N/tossi-libs/"   # backend/go.mod: replace => ../tossi-libs
@@ -121,12 +125,12 @@ say "4 release files image"
 relver=$(python3 -c "import yaml,sys;print(yaml.safe_load(open(sys.argv[1]))['release']['version'])" "$R/release.yaml")
 rel=$reg/tossi-platform:$relver; ctx=$work/ctx
 mkdir -p "$ctx/release/bundle"; cp "$staging/tossi-deploy-agent.tar.gz" "$ctx/release/bundle/"
-for d in ran smo smo-ops ric o1; do
+for d in ran smo smo-ops ric o1 ims; do
 	[ -d "$R/$d" ] || stop "$R/$d missing"
 	rsync -a --exclude .git --exclude __pycache__ --exclude node_modules --exclude .pytest_cache "$R/$d" "$ctx/release/"
 done
 # one layer per part, the big ones that rarely change first: the registry skips a layer it has, a release uploads what changed
-printf 'FROM scratch\nCOPY release/ran/ /release/ran/\nCOPY release/smo/ /release/smo/\nCOPY release/ric/ /release/ric/\nCOPY release/o1/ /release/o1/\nCOPY release/smo-ops/ /release/smo-ops/\nCOPY release/bundle/ /release/bundle/\n' >"$ctx/Dockerfile"
+printf 'FROM scratch\nCOPY release/ran/ /release/ran/\nCOPY release/smo/ /release/smo/\nCOPY release/ric/ /release/ric/\nCOPY release/o1/ /release/o1/\nCOPY release/smo-ops/ /release/smo-ops/\nCOPY release/ims/ /release/ims/\nCOPY release/bundle/ /release/bundle/\n' >"$ctx/Dockerfile"
 docker_ build -q -t "$rel" "$ctx" >/dev/null
 say "release files $rel ($(du -sh "$ctx/release" | cut -f1))"
 
