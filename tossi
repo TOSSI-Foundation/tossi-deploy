@@ -401,6 +401,11 @@ cmd_uninstall() {
 		if [ $all = no ] || [ $used = yes ]; then
 			echo "  NMS and agents …"
 			quiet sudo -E tossi-core destroy --yes --platform
+		else
+			# the cluster goes next and takes the NMS and agents with it; what runs on the server itself (Agent Control,
+			# the RAN and SMO deploy agents, the NMS address) is taken back here (live 2026-12-03: Agent Control stayed
+			# behind). A cluster that is already broken never stops the uninstall
+			sudo -E tossi-core destroy --yes --platform >> "$LOG" 2>&1 || true
 		fi
 		sudo systemctl disable --now tossi-deploy.service >/dev/null 2>&1 || true
 		sudo rm -rf /etc/systemd/system/tossi-deploy.service /usr/local/bin/tossi-core /opt/tossi/deploy-agent
