@@ -37,15 +37,28 @@ current() {
 	esac
 }
 why=""
+unplaced=0       # since when (SECONDS) the scheduler refuses a pod of it; 0 = not refused
 while [ $SECONDS -lt $end ]; do
 	$kc -n "$ns" rollout status "$obj" --timeout=2s >/dev/null 2>&1 && exit 0
 	cur=$(current)
 	# a pod that cannot start: one that waits on a crash or an image it cannot have, or one NOT Ready that restarted 3
 	# times or more. A pod being deleted (Terminating) never counts, nor a Ready one's old restarts.
 	bad=""
-	[ -n "$cur" ] && bad=$($kc -n "$ns" get pods -l "$cur" -o go-template='{{range .items}}{{if not .metadata.deletionTimestamp}}{{range .status.containerStatuses}}{{.restartCount}} {{.ready}} {{if .state.waiting}}{{.state.waiting.reason}}{{end}}{{"\n"}}{{end}}{{end}}{{end}}' 2>/dev/null |
+	# init containers too: a start-up step that crashes keeps the pod at Init:CrashLoopBackOff (live 2026-12-03: the UPF's
+	# route set-up on another network plugin), and its main containers never report anything
+	[ -n "$cur" ] && bad=$($kc -n "$ns" get pods -l "$cur" -o go-template='{{range .items}}{{if not .metadata.deletionTimestamp}}{{range .status.initContainerStatuses}}{{.restartCount}} {{.ready}} {{if .state.waiting}}{{.state.waiting.reason}}{{end}}{{"\n"}}{{end}}{{range .status.containerStatuses}}{{.restartCount}} {{.ready}} {{if .state.waiting}}{{.state.waiting.reason}}{{end}}{{"\n"}}{{end}}{{end}}{{end}}' 2>/dev/null |
 		awk '$3 ~ /CrashLoopBackOff|ImagePullBackOff|ErrImagePull|CreateContainerConfigError|InvalidImageName/ || ($1 >= 3 && $2 == "false") {print; exit}')
 	if [ -n "$bad" ]; then why="it cannot start"; break; fi
+	# a pod no node takes (node labels, resources, taints): refused for 2 minutes running = it is not coming by itself
+	# (live 2026-12-03: the UPF Pending 15 min for a node label the cluster did not have)
+	refused=""
+	[ -n "$cur" ] && refused=$($kc -n "$ns" get pods -l "$cur" -o go-template='{{range .items}}{{if not .metadata.deletionTimestamp}}{{range .status.conditions}}{{if and (eq .type "PodScheduled") (eq .reason "Unschedulable")}}x{{end}}{{end}}{{end}}{{end}}' 2>/dev/null)
+	if [ -n "$refused" ]; then
+		[ $unplaced -gt 0 ] || unplaced=$SECONDS
+		if [ $((SECONDS - unplaced)) -ge 120 ]; then why="no node can take it"; break; fi
+	else
+		unplaced=0
+	fi
 	sleep 3
 done
 [ -n "$why" ] || why="not ready after ${limit} s"
