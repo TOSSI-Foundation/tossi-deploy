@@ -87,6 +87,9 @@ apk=${MCX_APK:-}
 case "$(basename "$apk")" in *"$ver"*.apk | app-release.apk) ;; *) stop "the MCX app $(basename "$apk") is not version $ver (TOSSI-MCX-ANDROID)";; esac
 mkdir -p "$N/frontend/public/mcx"; rm -f "$N/frontend/public/mcx/"*.apk
 cp "$apk" "$N/frontend/public/mcx/tossi-mcx-$ver.apk"
+# what the NMS's MCX page reads (Get the app): the file, its version, size and checksum
+printf '{"file":"tossi-mcx-%s.apk","version":"%s","size":%s,"sha256":"%s"}\n' "$ver" "$ver" "$(stat -c %s "$apk")" \
+	"$(sha256sum "$apk" | cut -d' ' -f1)" >"$N/frontend/public/mcx/app.json"
 echo "   the TOSSI MCX app $ver <- TOSSI-MCX-ANDROID $(git -C "$M" rev-parse --short main)"
 X=github.com/TOSSI-Foundation/Tossi-libs/util/logger
 build=$(git -C "$N" rev-parse --short=7 main)
