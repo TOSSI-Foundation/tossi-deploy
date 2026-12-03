@@ -9,9 +9,10 @@ airgapped:
   allow_purge: false
 
 k8s:
+  distribution: kubeadm        # TOSSI's Kubernetes; rke2 is an option (deps/k8s/roles/rke2), not the default
   rke2:
-    version: v1.36.4+rke2r1    # TOSSI's own Kubernetes on a new server (deps/k8s/roles/rke2, like Aether OnRamp)
-  kubeadm:                     # kept where it already runs; its ranges and timeouts are RKE2's too
+    version: v1.36.4+rke2r1    # only with distribution: rke2
+  kubeadm:
     version: "1.36"            # Kubernetes minor release (pkgs.k8s.io); the packages are held at it
     pod_cidr: 10.42.0.0/16
     service_cidr: 10.43.0.0/16
