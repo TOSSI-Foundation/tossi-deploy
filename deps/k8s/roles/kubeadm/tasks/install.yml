@@ -142,10 +142,22 @@
   register: k8s_repo
   become: true
 
+# only the Kubernetes repository is read again, not every repository of the server: on a server with a slow or
+# broken one (another vendor's, a VPN's DNS that no longer answers) a full apt update takes minutes or fails
+- name: the Kubernetes package list
+  command: >-
+    apt-get update -q -o Dir::Etc::sourcelist=sources.list.d/kubernetes.list
+    -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=0
+  when: k8s_repo.changed or k8s_key.changed
+  register: k8s_list
+  retries: 3
+  delay: 10
+  until: k8s_list.rc == 0
+  become: true
+
 - name: kubeadm, kubelet, kubectl, crictl
   apt:
     name: [kubelet, kubeadm, kubectl, cri-tools]
-    update_cache: "{{ k8s_repo.changed or k8s_key.changed }}"
   register: k8s_pkgs
   retries: 3
   delay: 10
