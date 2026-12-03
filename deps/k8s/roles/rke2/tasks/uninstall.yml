@@ -21,7 +21,7 @@
       [ "$(readlink /usr/local/bin/$b)" = /var/lib/rancher/rke2/bin/$b ] && rm -f /usr/local/bin/$b
     done
     grep -qs /run/k3s/containerd /etc/crictl.yaml && rm -f /etc/crictl.yaml
-    rm -rf /etc/kubernetes /etc/rancher/rke2 /run/k3s          # /run/k3s: its containerd's socket, dead once it is gone
+    rm -rf /etc/kubernetes /etc/rancher/rke2 /run/k3s          # /run/k3s: the socket of its containerd, dead once it is gone
     rm -f /root/.kube/config "{{ ansible_env.HOME }}/.kube/config" /etc/modules-load.d/tossi-k8s.conf /etc/sysctl.d/90-tossi-k8s.conf
     mkdir -p /etc/cni/net.d
     true
