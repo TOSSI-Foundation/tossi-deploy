@@ -3,7 +3,9 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # A TOSSI release, from the committed main branch of every repository it is made of:
-#   tools/release/release.sh <NMS version> ["what changed"]     e.g.  tools/release/release.sh 0.1.160 "MCX add-on"
+#   tools/release/release.sh <version> ["what changed"]     e.g.  tools/release/release.sh 1.0.1 "MCX add-on"
+# One version for the NMS, the agents and the deploy agent. A version already on the registry is refused: a server
+# that has that tag would keep its old image (ALLOW_EXISTING=1 only to redo a release that never reached a server).
 #
 # Run from any folder; the repositories sit side by side in one folder (the TOSSI-Foundation layout):
 #   TOSSI-DEPLOY (this one), TOSSI-ANAF, tossi-nms, tossi-libs, tossi-ran-helm, tossi-aif, TOSSI-MCX-ANDROID
@@ -27,7 +29,7 @@
 #   NO_PUSH=1        build only: nothing uploaded, release.yaml put back at the end
 set -euo pipefail
 
-nms_tag=${1:?usage: tools/release/release.sh <NMS version> ["what changed"]}
+nms_tag=${1:?usage: tools/release/release.sh <version> ["what changed"]}   # the NMS, the agents and the deploy agent
 what=${2:-release}
 R=$(cd "$(dirname "$0")/../.." && pwd)               # TOSSI-DEPLOY
 F=$(dirname "$R")                                  # the folder with every repository
@@ -44,7 +46,12 @@ from_main() { # $1 repository, $2 path in it ("." = all), $3 destination: main's
 reg=$(sed -n 's|^ *webui: *\([^ ]*\)/nms:.*|\1|p' "$R/release.yaml" | head -1)
 [ -n "$reg" ] || stop "release.yaml names no NMS image (webui)"
 
-say "0 every repository on main and committed; every playbook loads"
+say "0 every repository on main and committed; every playbook loads; the version is new"
+if [ "${ALLOW_EXISTING:-}" != 1 ]; then
+	for img in "$reg/nms:$nms_tag" "$reg/tossi-anaf-agents:$nms_tag"; do
+		docker_ manifest inspect "$img" >/dev/null 2>&1 && stop "$img is on the registry already: a release needs a new version"
+	done
+fi
 for r in "$R" "$A" "$N" "$L" "$H" "$I" "$M"; do
 	[ -d "$r/.git" ] || stop "$(basename "$r") is not next to TOSSI-DEPLOY"
 	[ "$(git -C "$r" branch --show-current)" = main ] || stop "$(basename "$r") is not on main"
@@ -90,7 +97,7 @@ mkdir -p "$R/bundle"; docker_ save -o "$R/bundle/nms-$nms_tag.tar" "$reg/nms:$nm
 say "NMS $nms_tag (tossi-nms $build)"
 
 say "3 agents image and deploy agent"
-ag_tag=1.0-$(date -u +%Y%m%d-%H%M)                 # a new tag for every release: a server never keeps an older image
+ag_tag=$nms_tag                                     # one version for the NMS, the agents and the deploy agent
 sed -i -E "s|(TossiANAF_agents: [^ ]*/tossi-anaf-agents:)[^ #]+|\\1$ag_tag|" "$R/release.yaml"
 grep -q "tossi-anaf-agents:$ag_tag" "$R/release.yaml" || stop "the agents tag was not set in release.yaml"
 from_main "$A" . "$work/anaf"
