@@ -561,7 +561,7 @@ the SMO's SDNC on NodePort 30267 and its VES collector on 30417 from there), is 
 agent; it connects no RAN.
 
 - **What it does for each RAN:** puts one pod on **the RAN's own cluster** (the NETCONF server and the O1 adapter, both from
-  `docker.io/adityagairola23`, pinned in [release.yaml](release.yaml) `release.o1`), mounts the RAN in SDNC, and checks the data path
+  `docker.io/tossifoundation`, pinned in [release.yaml](release.yaml) `release.o1`), mounts the RAN in SDNC, and checks the data path
   link by link: gNB, pod, adapter, SDNC mount, configuration (CM), faults (FM, over VES) and performance data (PM). The first broken link
   is the one it reports, with its cause, the fix and who does it (the agent, the RAN's operator, the SMO's or an admin).
 - **What it touches on the RAN:** one namespace of its own (`tossi-o1`, reached with a kubeconfig of an account that can work only there;

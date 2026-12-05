@@ -28,16 +28,16 @@ release:
   # images/tossi-ran-ml). Not in images: no install pre-pulls its 1.3 GB, the agent pulls it onto the training node itself.
   # ml_image_cuda: the same with CUDA torch, for a GPU node (empty: CPU only)
   ran:
-    ml_image: docker.io/adityagairola23/tossi-ran-ml:0.1.0-ba333
+    ml_image: docker.io/tossifoundation/tossi-ran-ml:0.1.0-ba333
     ml_image_cuda: ""
     # the node's side of a real radio (tossi-ran-helm images/tossi-ran-host): the deploy agent checks and sets up a split
     # 7.2x node's fronthaul VFs, runs PTP (charts/tossi-ptp) and a USRP's port from it, pulled onto that node only
-    host_image: docker.io/adityagairola23/tossi-ran-host:0.1.3
+    host_image: docker.io/tossifoundation/tossi-ran-host:0.1.3
     # dApps (tossi-ran-helm images/tossi-ran-images build.py, TOSSI-RAN branch dapp_class_bc): the tag of the dApp DU and
     # gNB images (tossi-ran-*-du-dapp, tossi-ran-*-mono-dapp), the reference packages and the E3 bridge sidecar
     dapp_tag: "910c70d"
-    dapp_refs_image: docker.io/adityagairola23/tossi-dapp-refs:910c70d
-    dapp_bridge_image: docker.io/adityagairola23/tossi-dapp-e3bridge:910c70d
+    dapp_refs_image: docker.io/tossifoundation/tossi-dapp-refs:910c70d
+    dapp_bridge_image: docker.io/tossifoundation/tossi-dapp-e3bridge:910c70d
   # the TOSSI SMO: the O-RAN SC SMO (it/dep, smo-install) the SMO deploy agent installs. it/dep has no tag for the N release, only the
   # n-release branch: the agent checks out exactly this commit, so a release always installs the same SMO
   smo:
@@ -49,10 +49,10 @@ release:
     dep_ref: m-release
     dep_sha: d9298b0865b69847c2ed0885f5077e703e5a6638
   # the TOSSI O1 integration agent: the two images each RAN gets (the NETCONF server and the O1 adapter, built from the TOSSI-Foundation forks
-  # OCUDU-Netconf and OCUDU-O1-Adaptor, pushed to docker.io/adityagairola23 on 2026-11-21; the agent's own defaults are these)
+  # OCUDU-Netconf and OCUDU-O1-Adaptor, on docker.io/tossifoundation; the agent's own defaults are these)
   o1:
-    adapter_image: docker.io/adityagairola23/ocudu-o1-adapter:0.1.0-62906ab
-    netconf_image: docker.io/adityagairola23/ocudu-netconf:0.1.0-c3e17d3
+    adapter_image: docker.io/tossifoundation/ocudu-o1-adapter:0.1.0-62906ab
+    netconf_image: docker.io/tossifoundation/ocudu-netconf:0.1.0-c3e17d3
   images:
     # TossiCore network functions (TossiCore log format from 2026-11-04: bundle/tossi-logs-1104*.tar)
     # amf 11-13: LCS for the LMF (Namf_Location ProvidePositioningInfo, LPP over NAS, NRPPa over NGAP, non-UE N2 transfer
@@ -103,7 +103,7 @@ release:
     webui: docker.io/adityagairola23/nms:1.0.2   # 0.1.92 + xApps page and xApp deploy agent, Overview stack boxes, core Deploy live agent state, no A1 editor; 0.1.37 + Sidebar: O1 under TOSSI SMO; 0.1.36 + SMO agents: plain state line, no badges; 0.1.35 + Agents: RAN in three columns, SMO agents as a tree, MDO names every domain; 0.1.33 + Deploy off until the servers are looked at; 0.1.32 + TOSSI NRT RIC and TOSSI O1 pages, SMO on any server (server cards), 4 agent proxies; 0.1.31 + TOSSI SMO pages (SMO team: deploy, ops agent, rApps); 0.1.30 + Agents: MDO on top, a MAO heading each domain, shared services; 0.1.29 + Agents: MDO and MAO at the top, every part opens its panel; 0.1.28 + RAN team: NTN stack picker, logs per container (FAPI split DU); 0.1.27 + Agents page: the master as MDO and MAO, agent tiers; server boxes the same height
     # the TOSSI RAN services beside the platform (deps/ran ran-services): the RAN pages' live data (frontend/live) and the
     # RAN layer agents (ran-agents), reaching each gNB through its cluster's API: bundle/ran-services-11130634.tar
-    ran_services: docker.io/adityagairola23/ran-services:0.1.7-dapp   # dApps (ran-live /api/dapps, ran-agents dApp tools) on the ANAF names; from the same merge as NMS 0.1.21 (RAN team's 0.1.4-ai data lake and logs) (was 0.1.5-11170616)
+    ran_services: docker.io/tossifoundation/ran-services:0.1.7-dapp   # dApps (ran-live /api/dapps, ran-agents dApp tools) on the ANAF names; from the same merge as NMS 0.1.21 (RAN team's 0.1.4-ai data lake and logs) (was 0.1.5-11170616)
     # TossiANAF: the agents that watch, diagnose and repair TossiCore, and their A2A-T registry and orchestration
     TossiANAF_agents: docker.io/adityagairola23/tossi-anaf-agents:1.0.2   # deploy agent: ric-agent + o1-agent platform steps; MDO: SMO domain + bridge, RAN lead; deploy agent: the SMO agents in the platform install; MDO on top, a MAO per domain, shared services; MAO: Action Coordinator, Agent Manager; MDO/MAO views for the panels; MDO + MAO views, agent tiers, TMF921 intent door; + every replaced LMF config kept (lmf-backup/); deploy agent: the LMF follows the connected gNBs (cells, NTN satellites at every new epoch); judge-named roots get model time; NRF heartbeats from the NRF's store; OCUDU-style config reading
     registry_center: docker.io/adityagairola23/tossi-anaf-registry:1.0.0

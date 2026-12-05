@@ -3,7 +3,7 @@
 
 # The TOSSI O1 integration agent (o1/o1-agent, nms185's), on this server with the platform, next to the SMO agents: it connects a RAN to
 # the O-RAN SC SMO over O1. For each RAN it puts one pod on that RAN's own cluster (the NETCONF server and the O1 adapter, images from
-# docker.io/adityagairola23, pinned in release.yaml), mounts the RAN in the SMO's SDNC and checks the data path from the gNB to the PM
+# docker.io/tossifoundation, pinned in release.yaml), mounts the RAN in the SMO's SDNC and checks the data path from the gNB to the PM
 # consumer. It must run where it reaches SDNC (the SMO's NodePort 30267), so it goes on the SMO server. The RAN's gNB is not restarted or
 # reconfigured; the one exception is the documented deep verify, which writes a slice policy value through SDNC and puts it back. The NMS
 # pages (TOSSI O1: Overview, Setup) talk to it through the NMS (/api/o1). No model is involved. It does not connect any RAN: the operator
@@ -78,7 +78,7 @@
           EnvironmentFile=/etc/tossi/o1-agent.env
           Environment=TOSSI_O1_ADDR={{ addr }} TOSSI_O1_VAR={{ var }} TOSSI_O1_SMO_KUBECONFIG=/etc/kubernetes/admin.conf HOME=/root PYTHONUNBUFFERED=1
           # the two images each RAN gets: pinned by the release (release.yaml release.o1; the agent's own defaults are the same)
-          Environment=TOSSI_O1_ADAPTER_IMAGE={{ rel.adapter_image | default('docker.io/adityagairola23/ocudu-o1-adapter:0.1.0-62906ab') }} TOSSI_O1_NETCONF_IMAGE={{ rel.netconf_image | default('docker.io/adityagairola23/ocudu-netconf:0.1.0-c3e17d3') }}
+          Environment=TOSSI_O1_ADAPTER_IMAGE={{ rel.adapter_image | default('docker.io/tossifoundation/ocudu-o1-adapter:0.1.0-62906ab') }} TOSSI_O1_NETCONF_IMAGE={{ rel.netconf_image | default('docker.io/tossifoundation/ocudu-netconf:0.1.0-c3e17d3') }}
           WorkingDirectory={{ home }}/o1-agent
           ExecStart=/usr/bin/python3 -m o1_agent
           Restart=on-failure
