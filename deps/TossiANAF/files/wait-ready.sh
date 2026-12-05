@@ -15,7 +15,16 @@ if [ -n "$stop" ] && [ -s "$stop" ]; then
 	echo "${obj#*/} not waited for: $(cat "$stop") could not start first"
 	exit 1
 fi
+# WAIT_UNTIL (seconds since 1970): a time shared by several waits (the core's add-ons), never waited past
+if [ -n "${WAIT_UNTIL:-}" ]; then
+	left=$((WAIT_UNTIL - $(date +%s)))
+	[ "$left" -ge "$limit" ] || limit=$((left > 1 ? left : 1))
+fi
 end=$((SECONDS + limit))
+# time up while a pod still downloads its image: that is progress, not a fault (live 2026-12-05 seven: Kafka's image took
+# 14 min 35 s on a slow line, the wait gave up at 15 min and the core deploy stopped, a minute before Kafka ran). Waited
+# for WAIT_PULL_EXTRA seconds more at most (the step's own time limit stays above limit + extra)
+hard=$((end + ${WAIT_PULL_EXTRA:-600}))
 sel=$($kc -n "$ns" get "$obj" -o go-template='{{range $k, $v := .spec.selector.matchLabels}}{{$k}}={{$v}},{{end}}' 2>/dev/null)
 sel=${sel%,}
 
@@ -36,9 +45,23 @@ current() {
 	*) echo "$sel" ;;
 	esac
 }
+# the image a pod of it is downloading now (its latest event is "Pulling"), "" when none is
+pulling() {
+	local c p
+	c=$(current)
+	[ -n "$c" ] || return 0
+	for p in $($kc -n "$ns" get pods -l "$c" --no-headers 2>/dev/null | awk '{split($2, r, "/"); if (r[1] != r[2]) print $1}'); do
+		$kc -n "$ns" get events --field-selector "involvedObject.name=$p" --sort-by=.lastTimestamp \
+			-o jsonpath='{range .items[*]}{.reason}{" "}{.message}{"\n"}{end}' 2>/dev/null |
+			tail -1 | awk '$1 == "Pulling" {sub(/^Pulling Pulling image /, ""); print; exit}'
+	done | head -1
+}
 why=""
 unplaced=0       # since when (SECONDS) the scheduler refuses a pod of it; 0 = not refused
-while [ $SECONDS -lt $end ]; do
+while :; do
+	if [ $SECONDS -ge $end ]; then
+		[ $SECONDS -lt $hard ] && [ -n "$(pulling)" ] || break
+	fi
 	$kc -n "$ns" rollout status "$obj" --timeout=2s >/dev/null 2>&1 && exit 0
 	cur=$(current)
 	# a pod that cannot start: one that waits on a crash or an image it cannot have, or one NOT Ready that restarted 3
@@ -66,7 +89,14 @@ while [ $SECONDS -lt $end ]; do
 	fi
 	sleep 3
 done
-[ -n "$why" ] || why="not ready after ${limit} s"
+if [ -z "$why" ]; then
+	img=$(pulling)
+	if [ -n "$img" ]; then
+		why="still downloading $img after $((limit + ${WAIT_PULL_EXTRA:-600})) s (a slow line): the download goes on; deploy again when it is done"
+	else
+		why="not ready after ${limit} s"
+	fi
+fi
 [ -z "$stop" ] || echo "${obj#*/}" > "$stop"
 cur=$(current)
 sel=${cur:-$sel}

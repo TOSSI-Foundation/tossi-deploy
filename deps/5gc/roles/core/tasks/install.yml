@@ -410,21 +410,63 @@
     state: absent
   when: inventory_hostname in groups['master_nodes']
 
-# the databases and the NRF first: the network functions wait for them. One that cannot start (crash loop, image not
-# pulled, bad config) stops the wait at once with its pods, last log lines and events; the ones after it stop too.
+# The core a phone needs (its databases, NRF, AMF, SMF, AUSF, UDM, UDR, PCF, NSSF, the UPF) is waited for first, the
+# databases and the NRF before the rest: one of these that cannot start stops the deploy (and the ones after it stop at
+# once), as the core cannot work without it. The add-ons (Kafka, NWDAF, LMF, ...) are waited for after, within one shared
+# 6 minutes, and one that is not ready never stops the deploy: it is said, and Kubernetes goes on starting it (live
+# 2026-12-05 seven: Kafka's image still downloading stopped the whole deploy while every network function ran).
+- name: the core's essential workloads and its add-ons
+  ansible.builtin.set_fact:
+    core_essential: "{{ core_workloads.stdout_lines | select('search', core_essential_re) | list }}"
+    core_addons: "{{ core_workloads.stdout_lines | reject('search', core_essential_re) | list }}"
+  vars:
+    core_essential_re: '/(mongodb|mongodb-arbiter|nrf|amf|smf|ausf|udm|udr|pcf|nssf|upf)$'
+  when: inventory_hostname in groups['master_nodes']
+
 - name: running and ready
   ansible.builtin.script: >-
     {{ playbook_dir }}/../TossiANAF/files/wait-ready.sh tossi-core {{ item }} {{ core.helm.ready_timeout | default(300) }}
   environment:
     KUBECTL: kubectl --kubeconfig {{ ansible_env.HOME }}/.kube/config
     STOP_FILE: /tmp/tossi-core-wait.stop
+    # an image still downloading is waited for 15 min more (with the add-ons' 6 min: under the core step's 40 min)
+    WAIT_PULL_EXTRA: "900"
   loop: >-
-    {{ (core_workloads.stdout_lines | select('search', '/(mongodb|kafka)') | list)
-       + (core_workloads.stdout_lines | select('search', '/nrf$') | list)
-       + (core_workloads.stdout_lines | reject('search', '/(mongodb|kafka|nrf$)') | list) }}
+    {{ (core_essential | select('search', '/mongodb') | list)
+       + (core_essential | select('search', '/nrf$') | list)
+       + (core_essential | reject('search', '/(mongodb|mongodb-arbiter|nrf)$') | list) }}
   loop_control:
     label: "{{ item | regex_replace('^.*/', '') }}"
   changed_when: false
+  when: inventory_hostname in groups['master_nodes']
+
+- name: the add-ons running and ready (one that is not never stops the deploy)
+  ansible.builtin.script: >-
+    {{ playbook_dir }}/../TossiANAF/files/wait-ready.sh tossi-core {{ item }} 360
+  environment:
+    KUBECTL: kubectl --kubeconfig {{ ansible_env.HOME }}/.kube/config
+    WAIT_PULL_EXTRA: "0"
+    WAIT_UNTIL: "{{ addons_until }}"
+  vars:
+    addons_until: "{{ lookup('pipe', 'date +%s') | int + 360 }}"
+  loop: "{{ core_addons }}"
+  loop_control:
+    label: "{{ item | regex_replace('^.*/', '') }}"
+  register: core_addons_wait
+  failed_when: false
+  changed_when: false
+  when: inventory_hostname in groups['master_nodes'] and core_addons | length > 0
+
+# TOSSI-NOTE: a line the deploy agent shows on the deploy's page
+- name: the add-ons not ready yet
+  ansible.builtin.debug:
+    msg: >-
+      TOSSI-NOTE: {{ (item.stdout_lines[0] | default(item.item ~ ' not ready yet'))
+      | regex_replace('^\\S+/', '') | regex_replace(' in tossi-core', '')
+      | regex_replace(': the download goes on; deploy again when it is done$', '') }}: Kubernetes goes on starting it
+  loop: "{{ core_addons_wait.results | default([]) | selectattr('rc', 'defined') | rejectattr('rc', 'equalto', 0) | list }}"
+  loop_control:
+    label: "{{ item.item | regex_replace('^.*/', '') }}"
   when: inventory_hostname in groups['master_nodes']
 
 - name: deploy eUPF when it is the user plane
