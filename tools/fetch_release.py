@@ -23,6 +23,7 @@ import sys
 import tarfile
 import tempfile
 import urllib.error
+import time
 import urllib.request
 
 PARTS = ("bundle/tossi-deploy-agent.tar.gz", "ran", "smo", "smo-ops", "ric", "o1", "ims")
@@ -139,30 +140,40 @@ def main(argv: list[str]) -> int:
         return 0
     print(f"  Release files ({shown}) … downloading", flush=True)
     registry, repo, tag, digest = split(ref)
-    try:
-        auth = token(registry, repo)
-        layers = manifest(registry, repo, tag, auth, digest)["layers"]
-        with tempfile.TemporaryDirectory(dir=root, prefix=".release-") as tmp:
-            for i, layer in enumerate(layers):
-                path = os.path.join(tmp, f"layer{i}")
-                blob(registry, repo, layer["digest"], auth, path)
-                unpack(path, tmp)
-                os.unlink(path)
-            got = os.path.join(tmp, "release")
-            missing = [p for p in PARTS if not os.path.exists(os.path.join(got, p))]
-            if missing:
-                raise ValueError(f"the image lacks {', '.join(missing)}")
-            for p in PARTS:
-                dest = os.path.join(root, p)
-                os.makedirs(os.path.dirname(dest), exist_ok=True)
-                if os.path.isdir(dest) and not os.path.islink(dest):
-                    shutil.rmtree(dest)
-                elif os.path.exists(dest):
-                    os.unlink(dest)
-                os.replace(os.path.join(got, p), dest)
-    except (urllib.error.URLError, OSError, ValueError, KeyError, tarfile.TarError) as e:
-        print(f"  Release files ({shown}): could not be downloaded: {e}", file=sys.stderr)
-        return 1
+    # three tries: a slow or flaky line (live 2026-12-05 five) never stops the install at its first download; an image
+    # that lacks a part fails at once (trying again would not change it)
+    for attempt in (1, 2, 3):
+        try:
+            auth = token(registry, repo)
+            layers = manifest(registry, repo, tag, auth, digest)["layers"]
+            with tempfile.TemporaryDirectory(dir=root, prefix=".release-") as tmp:
+                for i, layer in enumerate(layers):
+                    path = os.path.join(tmp, f"layer{i}")
+                    blob(registry, repo, layer["digest"], auth, path)
+                    unpack(path, tmp)
+                    os.unlink(path)
+                got = os.path.join(tmp, "release")
+                missing = [p for p in PARTS if not os.path.exists(os.path.join(got, p))]
+                if missing:
+                    raise ValueError(f"the image lacks {', '.join(missing)}")
+                for p in PARTS:
+                    dest = os.path.join(root, p)
+                    os.makedirs(os.path.dirname(dest), exist_ok=True)
+                    if os.path.isdir(dest) and not os.path.islink(dest):
+                        shutil.rmtree(dest)
+                    elif os.path.exists(dest):
+                        os.unlink(dest)
+                    os.replace(os.path.join(got, p), dest)
+            break
+        except ValueError as e:
+            print(f"  Release files ({shown}): could not be used: {e}", file=sys.stderr)
+            return 1
+        except (urllib.error.URLError, OSError, KeyError, tarfile.TarError) as e:
+            if attempt == 3:
+                print(f"  Release files ({shown}): could not be downloaded (three tries): {e}", file=sys.stderr)
+                return 1
+            print(f"  Release files ({shown}): {type(e).__name__}, trying again in 10 s", flush=True)
+            time.sleep(10)
     with open(stamp, "w") as f:
         f.write(ref + "\n")
     print(f"  Release files ({shown}): done")
