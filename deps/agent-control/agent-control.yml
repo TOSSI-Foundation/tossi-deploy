@@ -54,6 +54,8 @@
           Description=TOSSI Agent Control: the deploy agents on and off for the NMS (token required)
           [Socket]
           ListenStream={{ core.amf.ip }}:{{ port }}
+          # opened at boot before the network gives the server this address: a socket has no restart of its own
+          FreeBind=true
           Accept=yes
           MaxConnections=16
           [Install]

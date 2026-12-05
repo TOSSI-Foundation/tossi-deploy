@@ -215,8 +215,10 @@
       changed_when: false
       when: unpulled | length > 0
 
-    - name: fail if any image is still missing
-      ansible.builtin.fail:
+    # said, never a stop (operator 2026-12-05: "do your work, the user will see it"): everything else is installed, and
+    # the pods of a missing image show ImagePullBackOff with its name until the image is there
+    - name: images not available (their pods will wait for them)
+      ansible.builtin.debug:
         msg: >-
           These images are not available: {{ unpulled | reject('in', present3.stdout_lines) | list }}
           (registry: {{ pulled.stdout_lines | default([]) | select('match', '^(FAILED|SKIPPED)') | list }}).

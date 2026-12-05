@@ -148,6 +148,9 @@
     - name: agents applied
       ansible.builtin.command: "{{ kubectl }} apply -f {{ manifests }}/agents.yaml"
       register: applied
+      retries: 3          # an API server busy right after the cluster starts answers one apply with a timeout
+      delay: 10
+      until: applied.rc == 0
       changed_when: "' created' in applied.stdout or ' configured' in applied.stdout"
       become: true
       tags: install
@@ -201,6 +204,9 @@
     - name: NMS and its database applied
       ansible.builtin.command: "{{ kubectl }} apply -f {{ manifests }}/nms.yaml"
       register: nms_applied
+      retries: 3          # an API server busy right after the cluster starts answers one apply with a timeout
+      delay: 10
+      until: nms_applied.rc == 0
       changed_when: "' created' in nms_applied.stdout or ' configured' in nms_applied.stdout"
       become: true
       tags: nms
@@ -283,6 +289,9 @@
     - name: metrics applied
       ansible.builtin.command: "{{ kubectl }} apply -f {{ manifests }}/monitoring.yaml"
       register: mon_applied
+      retries: 3          # an API server busy right after the cluster starts answers one apply with a timeout
+      delay: 10
+      until: mon_applied.rc == 0
       changed_when: "' created' in mon_applied.stdout or ' configured' in mon_applied.stdout"
       become: true
       tags: monitoring
@@ -404,6 +413,9 @@
     - name: learning applied
       ansible.builtin.command: "{{ kubectl }} apply -f {{ manifests }}/learning.yaml"
       register: learn_applied
+      retries: 3          # an API server busy right after the cluster starts answers one apply with a timeout
+      delay: 10
+      until: learn_applied.rc == 0
       changed_when: "' created' in learn_applied.stdout or ' configured' in learn_applied.stdout"
       become: true
       when: tei_gib | int > 0
