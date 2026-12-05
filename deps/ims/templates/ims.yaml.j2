@@ -131,6 +131,12 @@ spec:
       hostAliases:
         - ip: "{{ ims_addr }}"
           hostnames: ["{{ ims_domain }}", "hss.{{ ims_domain }}", "scscf.{{ ims_domain }}", "icscf.{{ ims_domain }}", "pcscf.{{ ims_domain }}", "rxgw.{{ ims_domain }}", "trf.{{ ims_domain }}"]
+      # Kamailio reads its database at start: it waits for it (Q270, live 2026-12-03 .62: P-CSCF and S-CSCF restarted
+      # 3-4 times while ims-mysql still set itself up)
+      initContainers:
+        - name: wait-for-db
+          image: {{ release.images.kamailio_ims }}
+          command: [sh, -c, "until nc -z 127.0.0.1 3306; do echo waiting for the IMS database; sleep 2; done"]
       containers:
         - name: {{ cscf }}
           image: {{ release.images.kamailio_ims }}
