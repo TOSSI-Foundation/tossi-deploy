@@ -512,6 +512,10 @@
         left=$((end - SECONDS)); [ $left -gt 60 ] || left=60
         kubectl -n calico-system rollout status ds/calico-node --timeout=${left}s &&
         kubectl -n kube-system rollout status ds/kube-multus-ds --timeout=${left}s
+      # bash: its timer is $SECONDS, which /bin/sh (dash on Ubuntu) does not have - there the wait gave up after its
+      # first 15 s look (live 2026-12-05 five: "did not become ready in 900s" after 4 min, Calico still downloading)
+      args:
+        executable: /bin/bash
       register: k8s_ready
       changed_when: "'HEALED' in k8s_ready.stdout"
       become: true
