@@ -1,0 +1,23 @@
+{
+  "name": "aif-client",
+  "version": "0.1.0",
+  "description": "TypeScript/Node client SDK for the Agent Identity Fabric (mTLS + OAuth2 client_credentials + DPoP)",
+  "license": "MIT",
+  "type": "module",
+  "main": "dist/src/index.js",
+  "types": "dist/src/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "build": "tsc",
+    "test": "npm run build && node --test dist/test/*.test.js"
+  },
+  "devDependencies": {
+    "@types/node": "^26.2.0",
+    "typescript": "^5.5.0"
+  }
+}

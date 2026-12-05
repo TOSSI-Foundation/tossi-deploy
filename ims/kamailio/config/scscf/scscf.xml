@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  cdp (C Diameter Peer) config for the SD-Core S-CSCF.
+  It dials the cx-hss-shim as its Cx "HSS" peer (application 16777216, vendor 10415).
+  Referenced from the S-CSCF kamailio.cfg:  modparam("cdp","config_file","/cfg/scscf.xml")
+  The Peer FQDN hss.__IMS_DOMAIN__ must resolve to the shim host
+  __IMS_ADDR__ (DNS or /etc/hosts).
+-->
+<DiameterPeer
+    FQDN="scscf.__IMS_DOMAIN__"
+    Realm="__IMS_DOMAIN__"
+    Vendor_Id="10415"
+    Product_Name="CDiameterPeer"
+    AcceptUnknownPeers="1"
+    DropUnknownOnDisconnect="1"
+    Tc="30"
+    Workers="4"
+    QueueLength="32"
+    ConnectTimeout="5"
+    TransactionTimeout="5"
+    SessionsHashSize="128"
+    DefaultAuthSessionTimeout="60"
+    MaxAuthSessionTimeout="300">
+
+    <Peer FQDN="hss.__IMS_DOMAIN__" Realm="__IMS_DOMAIN__" port="3869"/>
+    <Acceptor port="3870" bind="__IMS_ADDR__"/>
+
+    <Auth id="16777216" vendor="10415"/>   <!-- Cx -->
+    <SupportedVendor vendor="10415"/>
+
+    <Realm name="__IMS_DOMAIN__">
+        <Route FQDN="hss.__IMS_DOMAIN__" metric="1"/>
+    </Realm>
+    <DefaultRoute FQDN="hss.__IMS_DOMAIN__" metric="1"/>
+</DiameterPeer>

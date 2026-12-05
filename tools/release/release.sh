@@ -18,8 +18,9 @@
 #      TOSSI-ANAF, tossi-aif, ran/tossi-ran-helm from tossi-ran-helm
 #   2  the NMS image: its tossi-libs from the tossi-libs repository, the TOSSI MCX app built from TOSSI-MCX-ANDROID
 #   3  the agents image and the deploy agent (TOSSI-ANAF deploy/bundle.sh), under a new agents tag
-#   4  the release files image a clone fetches (tools/fetch_release.py): one layer per part
-#   5  upload the three images; then release.yaml is pinned and committed. Any failure: release.yaml is put back.
+#   4  the deploy agent into bundle/, beside ran/ smo/ smo-ops/ ric/ o1/ ims/ (step 1): committed with the pins, so a
+#      clone holds every file of the release and fetches nothing
+#   5  upload the NMS and agents images; then release.yaml and those files are committed. Any failure: all put back.
 #
 # Every copy is `git archive` of main: an uncommitted or git-ignored file never reaches a release.
 # Settings (environment, all optional):
@@ -38,7 +39,11 @@ N=$F/tossi-nms; A=$F/TOSSI-ANAF; L=$F/tossi-libs; H=$F/tossi-ran-helm; I=$F/toss
 K=$F/kamailio
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 say() { echo "== $(date +%T) $*"; }
-stop() { echo "   STOP: $*" >&2; git -C "$R" checkout -q release.yaml 2>/dev/null || true; exit 1; }
+# the files a release commits besides release.yaml (a clone has them: nothing is fetched)
+files="ran smo smo-ops ric o1 ims bundle/tossi-deploy-agent.tar.gz"
+# shellcheck disable=SC2086  # $files: several paths on purpose
+putback() { (cd "$R" && git checkout -q -- release.yaml $files 2>/dev/null) || true; }
+stop() { echo "   STOP: $*" >&2; putback; exit 1; }
 docker_() { if docker info >/dev/null 2>&1; then docker "$@"; else sudo -n docker "$@"; fi; }
 from_main() { # $1 repository, $2 path in it ("." = all), $3 destination: main's committed files only
 	rm -rf "$3"; mkdir -p "$3"
@@ -47,10 +52,13 @@ from_main() { # $1 repository, $2 path in it ("." = all), $3 destination: main's
 # the registry and account the release names its images with (release.yaml, never written here)
 reg=$(sed -n 's|^ *webui: *\([^ ]*\)/nms:.*|\1|p' "$R/release.yaml" | head -1)
 [ -n "$reg" ] || stop "release.yaml names no NMS image (webui)"
+# the agents' registry and account: their own (they moved to the TOSSI Foundation's Docker Hub before the NMS)
+agreg=$(sed -n 's|^ *TossiANAF_agents: *\([^ ]*\)/tossi-anaf-agents:.*|\1|p' "$R/release.yaml" | head -1)
+[ -n "$agreg" ] || stop "release.yaml names no agents image (TossiANAF_agents)"
 
 say "0 every repository on main and committed; every playbook loads; the version is new"
 if [ "${ALLOW_EXISTING:-}" != 1 ]; then
-	for img in "$reg/nms:$nms_tag" "$reg/tossi-anaf-agents:$nms_tag"; do
+	for img in "$reg/nms:$nms_tag" "$agreg/tossi-anaf-agents:$nms_tag"; do
 		docker_ manifest inspect "$img" >/dev/null 2>&1 && stop "$img is on the registry already: a release needs a new version"
 	done
 fi
@@ -127,44 +135,34 @@ fi
 dsha=$(sha256sum "$staging/tossi-deploy-agent.tar.gz" | cut -d' ' -f1)
 say "agents $ag_tag (TOSSI-ANAF $(git -C "$A" rev-parse --short main))"
 
-say "4 release files image"
-relver=$(python3 -c "import yaml,sys;print(yaml.safe_load(open(sys.argv[1]))['release']['version'])" "$R/release.yaml")
-rel=$reg/tossi-platform:$relver; ctx=$work/ctx
-mkdir -p "$ctx/release/bundle"; cp "$staging/tossi-deploy-agent.tar.gz" "$ctx/release/bundle/"
-for d in ran smo smo-ops ric o1 ims; do
-	[ -d "$R/$d" ] || stop "$R/$d missing"
-	rsync -a --exclude .git --exclude __pycache__ --exclude node_modules --exclude .pytest_cache "$R/$d" "$ctx/release/"
-done
-# one layer per part, the big ones that rarely change first: the registry skips a layer it has, a release uploads what changed
-printf 'FROM scratch\nCOPY release/ran/ /release/ran/\nCOPY release/smo/ /release/smo/\nCOPY release/ric/ /release/ric/\nCOPY release/o1/ /release/o1/\nCOPY release/smo-ops/ /release/smo-ops/\nCOPY release/ims/ /release/ims/\nCOPY release/bundle/ /release/bundle/\n' >"$ctx/Dockerfile"
-docker_ build -q -t "$rel" "$ctx" >/dev/null
-say "release files $rel ($(du -sh "$ctx/release" | cut -f1))"
+say "4 the deploy agent into the release folder (committed with the pins: a clone has every file)"
+cp "$staging/tossi-deploy-agent.tar.gz" "$R/bundle/tossi-deploy-agent.tar.gz"
+# shellcheck disable=SC2086  # $files: several paths on purpose
+say "release files: $(cd "$R" && du -shc $files | tail -1 | cut -f1) (deploy agent ${dsha:0:12})"
 
 if [ "${NO_PUSH:-}" = 1 ]; then
-	git -C "$R" checkout -q release.yaml
-	say "NO_PUSH: built only; release.yaml put back"; exit 0
+	putback
+	say "NO_PUSH: built only; release.yaml and the release files put back"; exit 0
 fi
 
 say "5 upload, then pin"
-for img in "$reg/nms:$nms_tag" "$reg/tossi-anaf-agents:$ag_tag" "$rel"; do
+for img in "$reg/nms:$nms_tag" "$agreg/tossi-anaf-agents:$ag_tag"; do
 	docker_ push -q "$img" >/dev/null 2>"$work/push.err" || { tail -2 "$work/push.err"; stop "upload of $img failed (is docker logged in?)"; }
 	echo "   uploaded $img"
 done
-rfd=$(docker_ inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$rel" | grep tossi-platform | head -1)
-case "${rfd%%/*}" in *.*|*:*|localhost) ;; *) rfd=docker.io/$rfd ;; esac   # docker leaves out docker.io: a clone needs it
-python3 - "$R/release.yaml" "$nms_tag" "$ag_tag" "$rfd" "$relver" "$dsha" <<'PY'
+python3 - "$R/release.yaml" "$nms_tag" "$ag_tag" "$dsha" <<'PY'
 import re, sys
-p, nms, ag, rfd, relver, dsha = sys.argv[1:]
+p, nms, ag, dsha = sys.argv[1:]
 s = open(p).read()
-assert "@sha256:" in rfd, rfd
 s, n1 = re.subn(r"(webui: [^ ]*/nms:)[0-9.]+", r"\g<1>" + nms, s, count=1)
 s, n2 = re.subn(r"(TossiANAF_agents: [^ ]*/tossi-anaf-agents:)[^ #\n]+", r"\g<1>" + ag, s, count=1)
-s, n0 = re.subn(r"^(  release_files: )\S+", r"\g<1>" + rfd.replace("@", ":" + relver + "@", 1), s, count=1, flags=re.M)
 s, n3 = re.subn(r"(deploy_agent:\n(?:.*\n)*?    version: \")[^\"]+", r"\g<1>" + ag, s, count=1)
 s, n4 = re.subn(r"(\n    sha256: )[0-9a-f]{64}", r"\g<1>" + dsha, s, count=1)
-assert (n0, n1, n2, n3, n4) == (1, 1, 1, 1, 1), (n0, n1, n2, n3, n4)
+assert (n1, n2, n3, n4) == (1, 1, 1, 1), (n1, n2, n3, n4)
 open(p, "w").write(s)
 PY
-git -C "$R" add release.yaml
+# shellcheck disable=SC2086  # $files: several paths on purpose
+# -f: a repository's own .gitignore may hide files it commits (tossi-aif: agents/*.yaml); caches never go in
+(cd "$R" && find $files -name __pycache__ -prune -exec rm -rf {} + && git add -A -f -- release.yaml $files)
 git -C "$R" commit -qm "Release: NMS $nms_tag, agents $ag_tag ($what)"
 say "PINNED $(git -C "$R" log --oneline -1)"

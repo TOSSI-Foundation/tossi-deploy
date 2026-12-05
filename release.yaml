@@ -6,15 +6,10 @@
 # from it. An image already in the container runtime under exactly this name
 # and tag is kept; otherwise that exact version is pulled from its registry;
 # the image bundle (bundle/*.tar) only gives what could not be pulled (offline).
-# TOSSI's own images: docker.io/adityagairola23 while testing (2026-11-14; the
-# name docker.io/tossi is someone else's), the project's organisation later:
-# moving = this prefix here + pushing the same tags there.
+# TOSSI's own images: docker.io/tossifoundation (the TOSSI Foundation's Docker
+# Hub); the NMS still docker.io/adityagairola23 until it moves too.
 release:
   version: 1.0.0   # the release: set from its GitHub release tag when one is cut
-  # what a clone of this repository does not hold (the deploy agent, the agents' code): ./tossi fetches it from Docker Hub
-  # (tools/fetch_release.py). Tag = this release's version; the digest pins the exact files (a tag pushed again never
-  # changes what this release gets). A personal Docker Hub for now; the TOSSI-Foundation organisation's Docker Hub later.
-  release_files: docker.io/adityagairola23/tossi-platform:1.0.0@sha256:50b7cfe5c64522330c33a6c44b9c8343d5cce5fbe29aa2c3fb514cd04f21cbc8
   # the modes the BESS UPF image runs: one image, every mode compiled in (CNDP since 2.6.3-f95cc48-allmodes)
   upf_modes: [af_packet, af_xdp, dpdk, cndp]
   # the deploy agent (TossiANAF's deploy_agent: plain Python on the host, it installs Kubernetes): ./tossi takes
@@ -58,41 +53,41 @@ release:
     # amf 11-13: LCS for the LMF (Namf_Location ProvidePositioningInfo, LPP over NAS, NRPPa over NGAP, non-UE N2 transfer
     # and subscriptions) on top of smsnas: bundle/tossi-amf-lmf-11130142.tar
     # (before: docker.io/tossi/amf:3.3.2-edcb4bb-smsnas-11111431, bundle/tossi-amf-smsnas-11111431.tar)
-    amf: docker.io/adityagairola23/amf:1.0.0   # from TOSSI-Foundation: log levels (events INFO, traffic DEBUG)
-    ausf: docker.io/adityagairola23/ausf:1.0.0   # from TOSSI-Foundation: log levels (events INFO, traffic DEBUG)
+    amf: docker.io/tossifoundation/amf:1.0.0   # from TOSSI-Foundation: log levels (events INFO, traffic DEBUG)
+    ausf: docker.io/tossifoundation/ausf:1.0.0   # from TOSSI-Foundation: log levels (events INFO, traffic DEBUG)
     # nrf 11-13: keeps an LMF's lmfInfo and default notification subscriptions: bundle/tossi-nrf-lmf-11130142.tar
     # (before: docker.io/tossi/nrf:3.1.3-16d74f4-logs-11041331)
-    nrf: docker.io/adityagairola23/nrf:1.0.0   # from TOSSI-Foundation: keeps senfInfo (the SenF)
+    nrf: docker.io/tossifoundation/nrf:1.0.0   # from TOSSI-Foundation: keeps senfInfo (the SenF)
     # TossiCore's LMF (TossiCore nfs/lmf, handover of 2026-11-12, TossiCore log format): Cell ID and NR E-CID
     # positioning: bundle/tossi-lmf-11130154.tar
-    lmf: docker.io/adityagairola23/lmf:1.0.0   # from TOSSI-Foundation: log levels (events INFO, traffic DEBUG)
+    lmf: docker.io/tossifoundation/lmf:1.0.0   # from TOSSI-Foundation: log levels (events INFO, traffic DEBUG)
     # TossiCore MCX (TossiCore nfs/mcx, deps/mcx): MCPTT, MCData, MCVideo + IdMS; N5 by the UE's address, PCF checked
     # against the core's CA: bundle/tossi-mcx-11130302.tar
-    mcx: docker.io/adityagairola23/mcx:1.0.0   # from TOSSI-Foundation: log levels (events INFO, traffic DEBUG)
+    mcx: docker.io/tossifoundation/mcx:1.0.0   # from TOSSI-Foundation: log levels (events INFO, traffic DEBUG)
     # our IMS (deps/ims, Q177, optional): Kamailio P/I/S-CSCF with the patched ims_auth (UDR auth for the core), SETU (the
     # IMS to 5G core bridge, from coranlabs/setu 42ab33a), rtpengine and the CSCF MySQL - all on our hub, pinned
-    kamailio_ims: docker.io/adityagairola23/kamailio-ims:1.0.0
-    setu: docker.io/adityagairola23/setu:1.0.0
-    rtpengine: docker.io/adityagairola23/rtpengine:9.4.0.0
-    ims_mysql: docker.io/adityagairola23/mysql:8.0
-    nssf: docker.io/adityagairola23/nssf:1.0.0   # from TOSSI-Foundation: log levels (events INFO, traffic DEBUG)
+    kamailio_ims: docker.io/tossifoundation/kamailio-ims:6.1.3
+    setu: docker.io/tossifoundation/setu:1.0.0
+    rtpengine: docker.io/tossifoundation/rtpengine:9.4.0.0
+    ims_mysql: docker.io/tossifoundation/mysql:8.0
+    nssf: docker.io/tossifoundation/nssf:1.0.0   # from TOSSI-Foundation: log levels (events INFO, traffic DEBUG)
     # pcf 11-12: mission critical QoS (an app session naming an MCPTT ID: voice 5QI 65 GBR, video 67 GBR, signalling 69, ARP 1; GBR rates for every GBR 5QI) on top of inplace: bundle/tossi-pcf-mcqos-11120552.tar
-    pcf: docker.io/adityagairola23/pcf:1.0.0   # from TOSSI-Foundation: log levels (events INFO, traffic DEBUG)
-    smf: docker.io/adityagairola23/smf:1.0.0   # from TOSSI-Foundation: log levels (events INFO, traffic DEBUG)
-    udm: docker.io/adityagairola23/udm:1.0.0   # from TOSSI-Foundation: log levels (events INFO, traffic DEBUG)
-    udr: docker.io/adityagairola23/udr:1.0.0   # from TOSSI-Foundation: log levels (events INFO, traffic DEBUG)
-    nef: docker.io/adityagairola23/nef:1.0.0   # from TOSSI-Foundation: 3gpp-sensing, relayed to the SenF
-    senf: docker.io/adityagairola23/senf:1.0.0   # TossiCore SenF (sensing, TS 23.137), tossi-senf e4dcae0
-    senf_af: docker.io/adityagairola23/senf-af:1.0.0   # the test AF (tossi-senf tools/af): the Sensing page runs it beside the SenF
+    pcf: docker.io/tossifoundation/pcf:1.0.0   # from TOSSI-Foundation: log levels (events INFO, traffic DEBUG)
+    smf: docker.io/tossifoundation/smf:1.0.0   # from TOSSI-Foundation: log levels (events INFO, traffic DEBUG)
+    udm: docker.io/tossifoundation/udm:1.0.0   # from TOSSI-Foundation: log levels (events INFO, traffic DEBUG)
+    udr: docker.io/tossifoundation/udr:1.0.0   # from TOSSI-Foundation: log levels (events INFO, traffic DEBUG)
+    nef: docker.io/tossifoundation/nef:1.0.0   # from TOSSI-Foundation: 3gpp-sensing, relayed to the SenF
+    senf: docker.io/tossifoundation/senf:1.0.0   # TossiCore SenF (sensing, TS 23.137), tossi-senf e4dcae0
+    senf_af: docker.io/tossifoundation/senf-af:1.0.0   # the test AF (tossi-senf tools/af): the Sensing page runs it beside the SenF
     # TossiCore's NWDAF (Tossi_core/nfs/nwdaf, delivery of 2026-11-01): NF_LOAD, SLICE_LOAD_LEVEL and NSI_LOAD_LEVEL
     # analytics, UEs per slice; the AMF and SMF above carry its event exposure (3-way merged, 2026-11-02)
-    nwdaf: docker.io/adityagairola23/5gc-nwdaf:1.0.0   # from TOSSI-Foundation: log levels (events INFO, traffic DEBUG)
-    pod_init: docker.io/adityagairola23/pod-init:1.3.1-6412aad
-    upf_bess: docker.io/adityagairola23/upf-bess:1.0.0
-    upf_pfcp: docker.io/adityagairola23/upf-pfcp:1.0.0
+    nwdaf: docker.io/tossifoundation/nwdaf:1.0.0   # from TOSSI-Foundation: log levels (events INFO, traffic DEBUG)
+    pod_init: docker.io/tossifoundation/pod-init:1.3.1-6412aad
+    upf_bess: docker.io/tossifoundation/upf-bess:1.0.0
+    upf_pfcp: docker.io/tossifoundation/upf-pfcp:1.0.0
     # ready, not pinned: upf-pfcp:2.6.3-f95cc48-nwdaf2-11020825 (+ NRF registration, Nupf_EventExposure for the NWDAF;
     # bundle/tossi-nwdaf2-11020840.tar) - pin it once the BESS UPF path with the NWDAF is tested
-    eupf: docker.io/adityagairola23/eupf:1.0.0
+    eupf: docker.io/tossifoundation/eupf:1.0.0
     # TOSSI NMS: configuration server for the NFs (/nfconfig on 5001), subscribers, dashboard
     # r24 (11-13): r23 (Deploy form from the deployed core's answers, SIM keys kept in the tab, no TossiCore chip, mcx DNN
     # removed) + the RAN team's NMS merged (TossiRAN deploy via Helm, UE pods, ISAC, AI studio, scenarios) + the RAN
@@ -105,9 +100,9 @@ release:
     # RAN layer agents (ran-agents), reaching each gNB through its cluster's API: bundle/ran-services-11130634.tar
     ran_services: docker.io/tossifoundation/ran-services:0.1.7-dapp   # dApps (ran-live /api/dapps, ran-agents dApp tools) on the ANAF names; from the same merge as NMS 0.1.21 (RAN team's 0.1.4-ai data lake and logs) (was 0.1.5-11170616)
     # TossiANAF: the agents that watch, diagnose and repair TossiCore, and their A2A-T registry and orchestration
-    TossiANAF_agents: docker.io/adityagairola23/tossi-anaf-agents:1.0.3   # deploy agent: ric-agent + o1-agent platform steps; MDO: SMO domain + bridge, RAN lead; deploy agent: the SMO agents in the platform install; MDO on top, a MAO per domain, shared services; MAO: Action Coordinator, Agent Manager; MDO/MAO views for the panels; MDO + MAO views, agent tiers, TMF921 intent door; + every replaced LMF config kept (lmf-backup/); deploy agent: the LMF follows the connected gNBs (cells, NTN satellites at every new epoch); judge-named roots get model time; NRF heartbeats from the NRF's store; OCUDU-style config reading
-    registry_center: docker.io/adityagairola23/tossi-anaf-registry:1.0.0
-    orchestration_center: docker.io/adityagairola23/tossi-anaf-orchestration:1.0.0
+    TossiANAF_agents: docker.io/tossifoundation/tossi-anaf-agents:1.0.0   # deploy agent: ric-agent + o1-agent platform steps; MDO: SMO domain + bridge, RAN lead; deploy agent: the SMO agents in the platform install; MDO on top, a MAO per domain, shared services; MAO: Action Coordinator, Agent Manager; MDO/MAO views for the panels; MDO + MAO views, agent tiers, TMF921 intent door; + every replaced LMF config kept (lmf-backup/); deploy agent: the LMF follows the connected gNBs (cells, NTN satellites at every new epoch); judge-named roots get model time; NRF heartbeats from the NRF's store; OCUDU-style config reading
+    registry_center: docker.io/tossifoundation/tossi-anaf-registry:1.0.0
+    orchestration_center: docker.io/tossifoundation/tossi-anaf-orchestration:1.0.0
     # the agents' learning memory: the embedding server (bge-m3 on CPU)
     tei: ghcr.io/huggingface/text-embeddings-inference:cpu-1.7
     # the metrics the agents' KPIs read (Prometheus 3.5 LTS)
@@ -117,4 +112,4 @@ release:
     # the core's message bus and database (Bitnami charts; their images moved to bitnamilegacy in 2025)
     kafka: docker.io/bitnamilegacy/kafka:4.0.0-debian-12-r10
     core_mongodb: docker.io/bitnamilegacy/mongodb:8.0.13-debian-12-r0
-    cni: docker.io/adityagairola23/tossi-sriov-cni:1.0.0
+    cni: docker.io/tossifoundation/tossi-sriov-cni:1.0.0

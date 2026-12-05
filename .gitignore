@@ -16,7 +16,9 @@ group_vars/all/vault.yml
 # TOSSI: machine-specific settings and image bundles
 hosts.local.ini
 vars/local.yml
-bundle/
+bundle/*
+# the deploy agent of this release: committed by the release (tools/release/release.sh), a clone has it
+!bundle/tossi-deploy-agent.tar.gz
 targets/
 logs/
 
@@ -25,19 +27,9 @@ __pycache__/
 
 # backup copies made before an edit (name.before-<what>-<date>)
 *.before-*
-# the RAN team's tossi-ran-helm (their deploy agent and charts), copied in for a release from their repo: kept there
-/ran/
-# the TOSSI SMO deploy agent (nms185's smo-agent), copied in for a release as smo/smo-agent: kept there
-/smo/
-# the TOSSI SMO ops agent (nms185's smo-ops-agent), copied in for a release as smo-ops/smo-ops-agent: kept there
-/smo-ops/
-# the TOSSI Near-RT RIC deploy agent (nms185's ric-agent), copied in for a release as ric/ric-agent: kept there
-/ric/
-# the TOSSI O1 integration agent (nms185's o1-agent), copied in for a release as o1/o1-agent: kept there
-/o1/
 
-# the release's files fetched from Docker Hub (tools/fetch_release.py): which image put them, its work folder
+# what older installs fetched from Docker Hub (before the release's files were in this repository)
 .release-files
 .release-*/
-# the IMS's Kamailio configs (the kamailio repository): from the release files, like ran/ and smo/
-/ims/
+# ran/, smo/, smo-ops/, ric/, o1/ and ims/ are the release's copies of the RAN, SMO, Near-RT RIC, O1 and IMS deploy
+# agents and charts (from tossi-ran-helm, TOSSI-ANAF, tossi-aif and kamailio): the release commits them, never by hand

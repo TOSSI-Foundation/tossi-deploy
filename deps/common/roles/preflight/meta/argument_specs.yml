@@ -28,7 +28,7 @@ argument_specs:
           component's container is started.
       preflight_probe_image:
         type: str
-        default: "docker.io/adityagairola23/pod-init:1.3.1-6412aad"
+        default: "docker.io/tossifoundation/pod-init:1.3.1-6412aad"
         description: >-
           Image used to read `nproc` inside Docker. Any small image with
           `nproc` available will do; override to point at an image already

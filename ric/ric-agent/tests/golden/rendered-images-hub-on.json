@@ -1,0 +1,43 @@
+{
+ "infrastructure": [
+  "docker.io/tossifoundation/alertmanager:v0.20.0",
+  "docker.io/tossifoundation/configmap-reload:v0.3.0",
+  "docker.io/tossifoundation/it-dep-secret:0.0.2",
+  "docker.io/tossifoundation/kong:3.6",
+  "docker.io/tossifoundation/kong:3.6",
+  "docker.io/tossifoundation/kubernetes-ingress-controller:3.1",
+  "docker.io/tossifoundation/prometheus:v2.18.1",
+  "docker.io/tossifoundation/tiller:v2.16.12"
+ ],
+ "dbaas": [
+  "docker.io/tossifoundation/ric-plt-dbaas:0.6.5"
+ ],
+ "appmgr": [
+  "docker.io/tossifoundation/it-dep-init:0.0.1",
+  "docker.io/tossifoundation/ric-plt-appmgr:0.5.10"
+ ],
+ "rtmgr": [
+  "docker.io/tossifoundation/ric-plt-rtmgr:0.9.7"
+ ],
+ "e2mgr": [
+  "docker.io/tossifoundation/ric-plt-e2mgr:6.0.8"
+ ],
+ "e2term": [
+  "docker.io/tossifoundation/ric-plt-e2:6.0.8"
+ ],
+ "a1mediator": [
+  "docker.io/tossifoundation/ric-plt-a1:3.2.3"
+ ],
+ "submgr": [
+  "docker.io/tossifoundation/ric-plt-submgr:0.10.4"
+ ],
+ "vespamgr": [
+  "docker.io/tossifoundation/ric-plt-vespamgr:0.7.5"
+ ],
+ "o1mediator": [
+  "docker.io/tossifoundation/ric-plt-o1:0.6.4"
+ ],
+ "alarmmanager": [
+  "docker.io/tossifoundation/ric-plt-alarmmanager:0.5.17"
+ ]
+}

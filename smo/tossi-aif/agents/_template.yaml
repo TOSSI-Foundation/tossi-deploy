@@ -1,0 +1,71 @@
+# ─────────────────────────────────────────────────────────────────────────────
+#  Agent Identity Fabric: agent manifest template
+#  Copy this file to agents/<your-agent-name>.yaml and edit it. Files whose name
+#  starts with "_" (like this one) are never provisioned. See agents/README.md.
+#
+#  Quick start (the stack must be up: make up):
+#    cp agents/_template.yaml agents/my-agent.yaml
+#    # edit agents/my-agent.yaml
+#    make provision            # or: aif agent agents/my-agent.yaml
+#
+#  Output: agents/provisioned/<name>/ with agent.crt, agent.key, agent.env and
+#  agent.json. The SDKs read agent.env.
+# ─────────────────────────────────────────────────────────────────────────────
+
+# Unique name of the agent. Recommended: lowercase letters, digits and hyphens.
+# It becomes the Keycloak client ID, the agent's role on the ledger and the output
+# directory name. The DID is a generated UUID, not this name. The gateway requires
+# the token's client_id to equal the ledger role, so renaming an agent means
+# provisioning a new identity.
+name: my-agent
+
+# Human-readable name shown in the Keycloak Admin UI. Defaults to `name`.
+display_name: "My Agent"
+
+# Informational only; the gateway never reads it. scripts/provision.sh uses it to
+# pick the usage snippet it prints (claude, openai, gemini, anything else = custom),
+# and it is stored in agent.json.
+provider: claude
+
+# Informational only: parsed, but not stored or used anywhere.
+model: claude-sonnet-4-6
+
+# Actions this agent may call. Each entry is a gateway action name: letters,
+# digits, "_" and "." only (never ":"). The action is derived from the request:
+# POST /example_tool is example_tool, GET /records is read_records. Each entry
+# becomes a Keycloak client scope, part of the agent's scope on the ledger, and
+# part of AGENT_SCOPE in agent.env. The bundled mcp-demo serves example_tool.
+scope:
+  - example_tool     # replace with your own action names
+
+# Informational: used in the provisioning summary and by `make validate-agents`
+# (aif validate) to check that each tool has a route in
+# cmd/provision-agents/tool-endpoints.yaml. Access is decided by `scope`, not by
+# this list.
+tools:
+  - example_tool
+
+# Ceiling of this agent's root delegation edge (1 if omitted). The chaincode
+# refuses any sub-delegation deeper than this, and sub-delegated agents inherit
+# it. 1 means this agent cannot delegate further. The gateway separately refuses
+# chains deeper than its compiled-in MaxDelegationDepth (3 as shipped; see
+# gateway/README.md to raise it).
+max_delegation_depth: 1
+
+# Lifetime of the root delegation edge in hours (24 if omitted). Once it expires,
+# the ledger check refuses every request from this agent. A plain `make provision`
+# skips agents that are still registered as active, so renew with
+# `make provision-reprovision` (`aif agent <file> --reprovision` runs the same
+# target). It revokes and re-issues EVERY active agent in agents/, each with a new
+# certificate and DID.
+delegation_expires_hours: 720
+
+# Human owner: recorded on the ledger and used as the from_identity of the root
+# delegation edge. Use an email address or another human identifier. A value that
+# starts with did:fabric:agent: makes this agent a sub-delegate of that agent.
+owner: you@example.com
+
+# Optional key: value pairs for your own inventory. Parsed, but not stored or used.
+tags:
+  - team: engineering
+  - environment: production

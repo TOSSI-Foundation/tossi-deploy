@@ -77,7 +77,6 @@ leaves the rest alone. An agent you turned off in the NMS stays off.
 | `./tossi uninstall --all` | Also remove Kubernetes from this server |
 | `./tossi bundle` | Save the TOSSI images to `bundle/` for offline installs |
 | `./tossi preflight` | Check this host only, changing nothing |
-| `./tossi fetch` | Fetch the release files a clone does not hold (deploy agent, agents) |
 | `./tossi version` | Print the release version |
 
 ## Releases and images
