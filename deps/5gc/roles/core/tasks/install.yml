@@ -334,6 +334,25 @@
     - set_fact:
         core_chart_patched: /tmp/tossi-charts/tossi-core
 
+# A deploy stopped while Helm wrote the release (the Stop button, Ctrl+C, a crash) leaves it "pending-…": every later
+# deploy then fails with "another operation is in progress" until it is repaired by hand (R20). Put back first: an
+# upgrade or rollback half done goes back to the last good revision; a first install half done is removed (nothing of it
+# ran). Any other state is left as it is.
+- name: a TossiCore release left half way by a stopped deploy is put back first
+  ansible.builtin.shell:
+    executable: /bin/bash
+    cmd: |
+      h="helm --kubeconfig {{ ansible_env.HOME }}/.kube/config -n tossi-core"
+      st=$($h status tossi-core -o json 2>/dev/null | python3 -c 'import json, sys; print(json.load(sys.stdin)["info"]["status"])' 2>/dev/null || true)
+      case "$st" in
+        pending-install) $h uninstall tossi-core --wait=false >/dev/null && echo "cleared a $st" ;;
+        pending-upgrade|pending-rollback) $h rollback tossi-core >/dev/null && echo "rolled back a $st" ;;
+      esac
+      true
+  register: core_helm_stuck
+  changed_when: "'cleared' in core_helm_stuck.stdout or 'rolled back' in core_helm_stuck.stdout"
+  when: inventory_hostname in groups['master_nodes']
+
 # Render helm-diff server-side so `lookup` works on upgrade (Helm 3.13+).
 - name: deploy tossi 5gc
   environment:
@@ -348,6 +367,10 @@
     values_files:
       - /tmp/tossi-5g-values.yaml
     force: true
+  register: core_helm
+  retries: 2          # an API server answering one request with a timeout never stops the deploy (R19)
+  delay: 15
+  until: core_helm is succeeded
   when: inventory_hostname in groups['master_nodes']
 
 # Helm rewrites only the ConfigMaps whose settings changed, and nothing restarts the pods that read them: a network
