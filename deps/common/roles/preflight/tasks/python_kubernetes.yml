@@ -9,12 +9,20 @@
   failed_when: false
   when: inventory_hostname in groups['master_nodes']
 
+# the package lists first, tolerant: a repository that does not answer is only noted (R17, as the kubeadm role)
+- name: the package lists (python3-kubernetes is missing)
+  ansible.builtin.shell: apt-get update -qq 2>&1 | tail -3 || true
+  changed_when: false
+  when:
+    - inventory_hostname in groups['master_nodes']
+    - python_kubernetes_check.rc | default(1) != 0
+    - not (airgapped.enabled | default(false) | bool)
+  become: true
+
 - name: install kubernetes.core python prerequisite (python3-kubernetes)
   ansible.builtin.apt:
     name: python3-kubernetes
     state: present
-    update_cache: "{{ not (airgapped.enabled | default(false) | bool) }}"
-    cache_valid_time: 3600
   when:
     - inventory_hostname in groups['master_nodes']
     - python_kubernetes_check.rc | default(1) != 0

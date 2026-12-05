@@ -57,5 +57,9 @@
     argv:
       - "{{ script_dir }}/get-helm.sh"
   environment: "{{ proxy_env | combine({'DESIRED_VERSION': k8s.helm.version}) }}"
+  register: helm_installed
+  retries: 3          # the script downloads Helm itself: a slow or flaky line gets three tries (R18)
+  delay: 10
+  until: helm_installed is succeeded
   when: inventory_hostname in groups['master_nodes'] and (helm_install_needed | default(false))
   become: true
