@@ -14,7 +14,7 @@ release:
   # what a clone of this repository does not hold (the deploy agent, the agents' code): ./tossi fetches it from Docker Hub
   # (tools/fetch_release.py). Tag = this release's version; the digest pins the exact files (a tag pushed again never
   # changes what this release gets). A personal Docker Hub for now; the TOSSI-Foundation organisation's Docker Hub later.
-  release_files: docker.io/adityagairola23/tossi-platform:1.0.0@sha256:70f12edba9ab17f6200b93f3cf2f9cd80c77ba74bd4c6e0c6a2169a58f462e5c
+  release_files: docker.io/adityagairola23/tossi-platform:1.0.0@sha256:ad590525e1a10f6e358dbc2fcccee33324456c093073d64c34b6f9b67e8c619f
   # the modes the BESS UPF image runs: one image, every mode compiled in (CNDP since 2.6.3-f95cc48-allmodes)
   upf_modes: [af_packet, af_xdp, dpdk, cndp]
   # the deploy agent (TossiANAF's deploy_agent: plain Python on the host, it installs Kubernetes): ./tossi takes
@@ -22,7 +22,7 @@ release:
   # checks it the same way (tools/deploy_agent_source.py); deploy/bundle.sh writes version and sha256 when it makes it
   deploy_agent:
     version: "1.0.0"   # + the SMO deploy and ops agents in ./tossi install; + Kubernetes only on a server (the RAN Server card's Install Kubernetes), never beside an RKE2/K3s; passwordless-sudo reason (RAN team); ./tossi install: one line per step
-    sha256: 03f22520c424f84776c0e1a02c83ba58a0edfafd2968be10104b92fb64905920
+    sha256: d11705473964961c4257594613a465f4f8152bf3ecf966179c2cc0405d0eb324
     url: ""   # empty until TossiANAF is on GitHub: https://github.com/<org>/TossiANAF/releases/download/{version}/tossi-deploy-agent.tar.gz
   # TOSSI RAN, AI studio: the image the RAN deploy agent trains AI-RAN models with (OCUDU's ml/ trainers, tossi-ran-helm
   # images/tossi-ran-ml). Not in images: no install pre-pulls its 1.3 GB, the agent pulls it onto the training node itself.
