@@ -397,14 +397,30 @@
   when: inventory_hostname == groups['master_nodes'][0]
   become: true
 
+# the operator makes its resource types once it runs, after its image is downloaded: up to 10 min on a slow line (live
+# 2026-12-05 five: 2.5 min ran out, and the reason - the operator evicted for DiskPressure - was never shown). When the
+# time runs out, why: the operator's pod, its last events, and the node's own conditions
 - name: Calico installation (waits for the operator's resource types)
-  command: kubectl apply -f /etc/kubernetes/tossi-calico.yaml
+  shell:
+    executable: /bin/bash
+    cmd: |
+      export KUBECONFIG=/etc/kubernetes/admin.conf
+      end=$((SECONDS + 600))
+      until out=$(kubectl apply -f /etc/kubernetes/tossi-calico.yaml 2>&1); do
+        if [ $SECONDS -ge $end ]; then
+          echo "the Calico operator did not make its resource types within 10 min. Its pod:"
+          kubectl -n tigera-operator get pods -o wide --no-headers 2>&1 | tail -3
+          kubectl -n tigera-operator get events --sort-by=.lastTimestamp --no-headers 2>/dev/null | tail -5
+          echo "the node:"; kubectl get nodes -o jsonpath='{range .items[*].status.conditions[?(@.status=="True")]}{.type}: {.message}{"\n"}{end}'
+          exit 1
+        fi
+        sleep 5
+      done
+      echo "$out"
   register: calico_cr
-  retries: 30
-  delay: 5
-  until: calico_cr.rc == 0
   changed_when: "' created' in calico_cr.stdout or ' configured' in calico_cr.stdout"
   when: inventory_hostname == groups['master_nodes'][0]
+  become: true
 
 - name: Multus (the UPF's N3/N6 interfaces)
   command: >
@@ -507,6 +523,7 @@
           echo "--- ${p}:"; kubectl -n ${p%/*} logs ${p#*/} --all-containers --tail=3 2>&1 | tail -3
         done
         kubectl get tigerastatus --no-headers 2>/dev/null | awk '$2 != "True" {print "tigerastatus", $0}'
+        echo "node conditions:"; kubectl get nodes -o jsonpath='{range .items[*].status.conditions[?(@.status=="True")]}{.type}: {.message}{"\n"}{end}'
       register: not_ready
       changed_when: false
       failed_when: false

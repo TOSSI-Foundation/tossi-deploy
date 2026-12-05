@@ -19,7 +19,7 @@ k8s:
     node_port_range: 2000-36767
     calico_version: v3.32.2    # CNI: network policy, VXLAN, SCTP (the AMF's N2), Goldmane/Whisker flow logs
     multus_version: v4.3.1     # the UPF's extra interfaces (N3/N6 macvlans)
-    ready_timeout: 600s
+    ready_timeout: 900s        # the network's images on a slow line are part of it (live 2026-12-05 five: about 1 MB/s)
 
   helm:
     version: v3.20.0
