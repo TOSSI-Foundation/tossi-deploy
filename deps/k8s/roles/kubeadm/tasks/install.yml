@@ -304,6 +304,37 @@
   changed_when: "'cleared' in dead_cluster.stdout"
   become: true
 
+# A TOSSI Kubernetes whose files are here but which can no longer start (live 2026-12-05 seven: its etcd database was
+# damaged by two hard reboots on 27 Nov - "panic: freepages ... multiple references" - and etcd had crashed 2164 times;
+# kubeadm init saw the API server's manifest, skipped itself, and the install waited for an API that could not come).
+# Rebuilt only when all three hold: the cluster is ours (tossi-calico.yaml, written only by this role), its API has not
+# answered for 2 minutes (a slow start after a reboot is waited for), and etcd is not running and has crashed 5 times or
+# more. Its Kubernetes objects are lost with it (they were unreachable already); the install puts TOSSI's back.
+- name: a TOSSI Kubernetes that can no longer start is rebuilt (etcd crashing at every start)
+  shell:
+    executable: /bin/bash
+    cmd: |
+      k=/etc/kubernetes
+      [ -f $k/manifests/kube-apiserver.yaml ] && [ -f $k/tossi-calico.yaml ] || exit 0
+      for _ in $(seq 1 40); do
+        kubectl --kubeconfig $k/admin.conf get --raw=/readyz >/dev/null 2>&1 && exit 0
+        sleep 3
+      done
+      n=$(crictl ps -a -o json 2>/dev/null | python3 -c 'import json, sys
+      c = [x for x in json.load(sys.stdin)["containers"] if x["metadata"]["name"] == "etcd"]
+      print(0 if any(x["state"] == "CONTAINER_RUNNING" for x in c) else max([x["metadata"]["attempt"] for x in c] or [0]))')
+      [ "${n:-0}" -ge 5 ] || exit 0
+      why=$(crictl logs --tail 60 "$(crictl ps -a --name '^etcd$' -q | head -1)" 2>&1 |
+        grep -m1 -E '^panic|"level":"fatal"' | cut -c1-160)
+      kubeadm reset -f >/dev/null 2>&1 || true
+      rm -rf /var/lib/etcd $k/manifests/*.yaml $k/pki
+      find $k -maxdepth 1 -name '*.conf' -delete
+      echo "rebuilt: its etcd had crashed $n times (${why:-no reason in its log})"
+  register: broken_cluster
+  changed_when: "'rebuilt' in broken_cluster.stdout"
+  when: inventory_hostname == groups['master_nodes'][0]
+  become: true
+
 - name: the control plane's images, side by side (kubeadm init downloads them one after another)
   shell: |
     for i in $(kubeadm config images list --config /etc/kubernetes/tossi-kubeadm.yaml 2>/dev/null); do
