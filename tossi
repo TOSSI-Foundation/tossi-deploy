@@ -75,20 +75,22 @@ preflight() {
 	case "$VERSION_ID" in 22.04 | 24.04 | 26.04) ok "OS $PRETTY_NAME" ;; *) warn "OS $PRETTY_NAME is not tested (22.04, 24.04, 26.04 are)" ;; esac
 	local k
 	k=$(uname -r | cut -d. -f1-2)
-	if [ "$(printf '%s\n5.15\n' "$k" | sort -V | head -1)" = "5.15" ]; then ok "kernel $(uname -r)"; else bad "kernel $(uname -r), need 5.15 or newer"; fails=1; fi
-	grep -qw avx /proc/cpuinfo && ok "CPU has AVX (MongoDB)" || { bad "CPU has no AVX, MongoDB will not run"; fails=1; }
+	# only what makes the install itself impossible stops it (no sudo); everything else is said, and the install goes on:
+	# what then cannot run shows why on its own (operator 2026-12-05: "do your work, the user will see it")
+	if [ "$(printf '%s\n5.15\n' "$k" | sort -V | head -1)" = "5.15" ]; then ok "kernel $(uname -r)"; else warn "kernel $(uname -r): 5.15 or newer is tested (the user plane may not run)"; fi
+	grep -qw avx /proc/cpuinfo && ok "CPU has AVX (MongoDB)" || warn "CPU has no AVX: MongoDB (the NMS's database) will not start on it"
 	local cpus mem disk
 	cpus=$(nproc)
-	[ "$cpus" -ge 4 ] && ok "$cpus CPUs" || { bad "$cpus CPUs, need 4 or more"; fails=1; }
+	[ "$cpus" -ge 4 ] && ok "$cpus CPUs" || warn "$cpus CPUs: 4 or more recommended (things will be slow or not all start)"
 	mem=$(awk '/MemTotal/{print int($2/1048576)}' /proc/meminfo)
-	[ "$mem" -ge 15 ] && ok "${mem} GB RAM" || { bad "${mem} GB RAM, need 16 GB or more"; fails=1; }
+	[ "$mem" -ge 15 ] && ok "${mem} GB RAM" || warn "${mem} GB RAM: 16 GB or more recommended (not all parts may start)"
 	disk=$(df -BG --output=avail / | tail -1 | tr -dc 0-9)
-	[ "$disk" -ge 15 ] && ok "${disk} GB free disk" || { bad "${disk} GB free disk, need 15 GB or more"; fails=1; }
+	[ "$disk" -ge 15 ] && ok "${disk} GB free disk" || warn "${disk} GB free disk: 15 GB or more recommended (Kubernetes evicts pods below 5 GB)"
 	sudo_ok && ok "sudo" || { bad "sudo needs a password: export TOSSI_SUDO_PASS or allow passwordless sudo"; fails=1; }
-	if command -v ufw >/dev/null && grep -q "Status: active" <<<"$(sudo ufw status 2>/dev/null)"; then bad "ufw is active, disable it"; fails=1; else ok "no host firewall"; fi
-	[ "$(sysctl -n net.ipv6.conf.all.disable_ipv6 2>/dev/null || echo 0)" = 0 ] && ok "IPv6 enabled" || { bad "IPv6 is disabled"; fails=1; }
+	if command -v ufw >/dev/null && grep -q "Status: active" <<<"$(sudo ufw status 2>/dev/null)"; then warn "ufw is active: it can block the cluster's traffic (sudo ufw disable)"; else ok "no host firewall"; fi
+	[ "$(sysctl -n net.ipv6.conf.all.disable_ipv6 2>/dev/null || echo 0)" = 0 ] && ok "IPv6 enabled" || warn "IPv6 is disabled: some parts expect it"
 	if [ "$upf" = eupf ]; then
-		if [ -d /sys/fs/bpf ] || grep -q bpf /proc/filesystems; then ok "eBPF available (eUPF)"; else bad "no bpf filesystem for eUPF"; fails=1; fi
+		if [ -d /sys/fs/bpf ] || grep -q bpf /proc/filesystems; then ok "eBPF available (eUPF)"; else warn "no bpf filesystem: the eUPF will not run"; fi
 	fi
 	[ $fails = 0 ] || die "this server does not meet the requirements above"
 }
@@ -469,16 +471,17 @@ cmd_uninstall() {
 	log "done"
 }
 
+docker_() { if docker info >/dev/null 2>&1; then docker "$@"; else sudo -n docker "$@"; fi; }
 cmd_bundle() {
 	mkdir -p bundle
 	local imgs
 	# every image of the release that docker has here (an offline site needs the public ones too); the rest are named
 	imgs=$(python3 -c "import yaml;[print(i) for i in yaml.safe_load(open('release.yaml'))['release']['images'].values()]" |
-		while read -r i; do if docker image inspect "$i" >/dev/null 2>&1; then echo "$i"; else warn "not in docker here, not in the bundle: $i" >&2; fi; done)
+		while read -r i; do if docker_ image inspect "$i" >/dev/null 2>&1; then echo "$i"; else warn "not in docker here, not in the bundle: $i" >&2; fi; done)
 	[ -n "$imgs" ] || die "none of the release's images is in docker here"
 	log "saving the release's images to bundle/tossi-images.tar"
 	# shellcheck disable=SC2086
-	docker save -o bundle/tossi-images.tar $(echo "$imgs" | sed 's#^docker.io/##')
+	docker_ save -o bundle/tossi-images.tar $(echo "$imgs" | sed 's#^docker.io/##')
 	ok "bundle/tossi-images.tar ($(du -h bundle/tossi-images.tar | cut -f1)), copy it with this repo to install offline"
 }
 
