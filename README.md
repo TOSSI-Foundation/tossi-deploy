@@ -1,27 +1,25 @@
 # tossi-deploy
 
-One-command installer for TossiCore, an open 5G standalone core.
+One-command installer for the TOSSI platform and TossiCore, an open 5G standalone core.
 
-`./tossi install` takes a plain Ubuntu machine to a running, tested 5G core:
-it installs Kubernetes (kubeadm, Calico, Multus), loads the TossiCore images, deploys the core,
-checks every network function and runs an end-to-end test with simulated UEs.
-On a 16 GB VM this takes about 12 minutes.
+`./tossi install` takes a plain Ubuntu machine to a running TOSSI platform in a few
+minutes: Kubernetes (kubeadm, Calico, Multus), the TOSSI NMS, the TOSSI agents and the
+deploy agents. You then deploy TossiCore from the NMS, on this server or on any server
+you connect to it.
 
 ## What gets installed
 
-| Function | Image (from `release.yaml`) |
+| Part | What it does |
 |---|---|
-| AMF | `tossi/amf:3.3.2` |
-| SMF (with usage reporting, URR) | `tossi/smf:4.3.3` |
-| NRF | `tossi/nrf:3.1.3` |
-| AUSF, UDM, UDR, NSSF | `tossi/ausf`, `tossi/udm`, `tossi/udr`, `tossi/nssf:3.1.2` |
-| PCF | `tossi/pcf:3.2.2` |
-| NEF | `tossi/nef:1.2.5` |
-| UPF, default | BESS UPF, `tossi/upf-bess` + `tossi/upf-pfcp:2.6.3` |
-| UPF, optional | eUPF (eBPF/XDP), `tossi/eupf` |
+| Kubernetes | kubeadm, Calico and Multus, unless the server already runs a cluster (see `--k8s`) |
+| TOSSI NMS | the web console, at `http://<this server's address>:5000` |
+| TOSSI agents | watch the network, find faults and repair them |
+| Deploy agents | deploy TossiCore, the RAN, the SMO and the Near-RT RIC from the NMS |
+| Learning memory | the agents' knowledge search (only when the server has 7 GB of memory free for it) |
 
-MongoDB and Kafka run alongside the core. Everything goes into the `tossi-core`
-Kubernetes namespace.
+TossiCore itself (AMF, SMF, NRF, AUSF, UDM, UDR, NSSF, PCF, NEF, the UPF, MongoDB and
+Kafka, and optionally our IMS and MCX) is deployed from the NMS **Deploy > TossiCore**
+page into the `tossi-core` namespace. Every image is pinned in `release.yaml`.
 
 ## Requirements
 
@@ -48,61 +46,38 @@ export TOSSI_SUDO_PASS='<sudo password>'
 ./tossi install
 ```
 
-A successful run ends with:
-
-```
-TOSSI CORE VERIFY: PASS
-Ue's Passed: 5, Ue's Failed: 0
-TEST PASS
-TossiCore 0.1.0-dev installed in 12 min 23 s (AMF N2 at <node IP>:38412)
-```
-
-Point a gNB at the AMF address printed on the last line.
+The install prints one line per step and ends with the NMS address. The agents,
+the metrics and the learning memory finish in the background a few minutes later.
+Then open the NMS, go to **Deploy > TossiCore**, choose your network (PLMN, slice,
+data networks, user plane) and press **Deploy**. Point a gNB at the AMF address the
+NMS shows.
 
 ## Install options
 
-```bash
-./tossi install --upf eupf     # eBPF user plane instead of BESS
-./tossi install --no-nef       # skip the NEF
-```
-
-The installer detects the network settings of the machine it runs on. Override
-them with environment variables:
-
-| Variable | Default |
+| Option | Meaning |
 |---|---|
-| `IFACE` | interface on the default route |
-| `NODE_IP` | IPv4 address of that interface (the AMF N2 address) |
-| `RAN_SUBNET` | `172.20.0.0/16`, or `172.30.0.0/16` if 172.20 is already in use |
+| `--core`, `--ran`, `--smo` | install only those deploy agents (the core's always); a new server gets all of them |
+| `--all` | every deploy agent |
+| `--nms-ip <address>` | open the NMS at another address of this server |
+| `--k8s use\|replace\|stop` | another Kubernetes already runs here: use it, replace it, or stop it (asked only then) |
 
-```bash
-IFACE=ens18 NODE_IP=10.0.0.5 ./tossi install
-```
-
-### TossiKB (optional)
-
-TossiKB is a separate project: a knowledge base for the 5G core and RAN (the 3GPP
-specifications, how the core and RAN software implement them). The install never
-asks about it and never runs it. To give the agents a TossiKB, open the NMS
-**Knowledge base** page and enter its address and key; the agents use it from then
-on, and a reinstall keeps that setting.
-
-Running `./tossi install` again is safe. Healthy parts are left alone, and a core
-release left half installed by an earlier run is removed and installed again.
-Switching between `--upf bess` and `--upf eupf` on an installed core swaps the
-user plane in place.
+Running `./tossi install` again is safe: it updates what the release changed and
+leaves the rest alone. An agent you turned off in the NMS stays off.
 
 ## Commands
 
 | Command | What it does |
 |---|---|
-| `./tossi install [options]` | Install or update everything (see above) |
-| `./tossi test` | Check the core again (pods, PFCP, N2, subscriber API) |
-| `./tossi status` | Show the release, the user plane and every pod with its image |
-| `./tossi uninstall` | Remove the core, keep Kubernetes |
-| `./tossi uninstall --all` | Remove the core and Kubernetes |
-| `./tossi bundle` | Save the TOSSI images to `bundle/tossi-images.tar` |
-| `./tossi preflight [bess\|eupf]` | Check this host only |
+| `./tossi install [options]` | Install or update the platform (see above) |
+| `./tossi add --ran \| --smo` | Add a product's deploy agent later |
+| `./tossi test` | Core health check (pods, PFCP, N2, subscriber API) |
+| `./tossi status` | Pods, user plane, images and the deploy agent's view |
+| `./tossi uninstall` | Remove the platform (NMS, agents, deploy agents); it stops while TossiCore still runs on a server |
+| `./tossi uninstall --with-stacks` | The same, removing the deployed stacks first |
+| `./tossi uninstall --all` | Also remove Kubernetes from this server |
+| `./tossi bundle` | Save the TOSSI images to `bundle/` for offline installs |
+| `./tossi preflight` | Check this host only, changing nothing |
+| `./tossi fetch` | Fetch the release files a clone does not hold (deploy agent, agents) |
 | `./tossi version` | Print the release version |
 
 ## Releases and images
@@ -147,12 +122,12 @@ shipped. Settings you may want to change:
 
 | Key | Meaning |
 |---|---|
-| `core.upf.type` | `bess` or `eupf` (same as `--upf`) |
+| `core.upf.type` | `bess` or `eupf` (the NMS Deploy page chooses it for a deploy from the NMS) |
 | `core.upf.default_upf.ue_ip_pool` | UE address pool, default `192.168.100.0/24` |
 | `core.upf.mode` | BESS mode, `af_packet` or `dpdk` |
 | `core.upf.eupf.attach` | XDP mode, `generic` or `native` |
 | `core.mongodb.probe_timeout` | Raise on slow or busy hosts if MongoDB restarts |
-| `nef.enabled` | NEF on or off (same as `--no-nef`) |
+| `nef.enabled` | NEF on or off |
 | `proxy`, `airgapped` | HTTP proxy and offline apt settings, see below |
 
 Other deployment layouts (external gNB, multiple UPFs,
