@@ -376,21 +376,48 @@
   import_tasks: disk_limits.yml
   when: inventory_hostname == groups['master_nodes'][0]
 
-- name: kubeconfig for {{ ansible_user }}
+# kubectl works for the person who installed and for root (live 2026-12-05 four: the install runs as root with the
+# person's HOME (sudo -E), so ~/.kube/config was made root's: "four" could not read it and root had none, and neither
+# kubectl nor sudo kubectl worked). The playbooks read the file in that HOME, so it stays there, owned by whoever owns
+# that home folder; root gets its own copy.
+- name: kubeconfig for the person who installed, and for root
   block:
+    - name: whose home folder it is
+      stat:
+        path: "{{ ansible_env.HOME }}"
+      register: kube_home
     - name: kubeconfig folder
       file:
         path: "{{ ansible_env.HOME }}/.kube"
         state: directory
-        owner: "{{ ansible_user }}"
+        owner: "{{ kube_home.stat.pw_name }}"
+        group: "{{ kube_home.stat.gr_name }}"
         mode: "0700"
     - name: kubeconfig
       copy:
         src: /etc/kubernetes/admin.conf
         dest: "{{ ansible_env.HOME }}/.kube/config"
         remote_src: true
-        owner: "{{ ansible_user }}"
+        owner: "{{ kube_home.stat.pw_name }}"
+        group: "{{ kube_home.stat.gr_name }}"
         mode: "0600"
+    - name: root's kubeconfig folder (sudo kubectl)
+      file:
+        path: /root/.kube
+        state: directory
+        owner: root
+        group: root
+        mode: "0700"
+      when: ansible_env.HOME != "/root"
+    - name: root's kubeconfig (sudo kubectl)
+      copy:
+        src: /etc/kubernetes/admin.conf
+        dest: /root/.kube/config
+        remote_src: true
+        owner: root
+        group: root
+        mode: "0600"
+      when: ansible_env.HOME != "/root"
   when: inventory_hostname == groups['master_nodes'][0]
   become: true
 
