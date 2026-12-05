@@ -198,6 +198,7 @@
       ansible.builtin.shell: systemctl daemon-reload; if systemctl is-active -q tossi-ric-ops; then systemctl restart tossi-ric-ops; echo restarted; fi
       register: ric_ops_restart
       changed_when: "'restarted' in ric_ops_restart.stdout"
+      when: ric_pkg.changed or ric_venv.changed or ric_ops_unit.changed    # only when it changed (R10)
       tags: install
 
     - name: stopped and removed (its state in {{ var }} stays, and so does a RIC it installed)
