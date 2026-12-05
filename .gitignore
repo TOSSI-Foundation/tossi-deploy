@@ -33,3 +33,31 @@ __pycache__/
 .release-*/
 # ran/, smo/, smo-ops/, ric/, o1/ and ims/ are the release's copies of the RAN, SMO, Near-RT RIC, O1 and IMS deploy
 # agents and charts (from tossi-ran-helm, TOSSI-ANAF, tossi-aif and kamailio): the release commits them, never by hand
+
+# never in the repository (a server's own settings and secrets, build output, editor and system files)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.crt
+id_rsa*
+id_ed25519*
+kubeconfig
+*.kubeconfig
+admin.conf
+.vscode/
+.idea/
+*.swp
+.DS_Store
+*.pyc
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+node_modules/
+*.tar
+*.img
+*.iso
