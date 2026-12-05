@@ -59,13 +59,17 @@
     - name: applied
       ansible.builtin.command: "{{ kubectl }} apply -f /etc/tossi/manifests/ran-services.yaml"
       register: ran_applied
+      retries: 3
+      delay: 10
+      until: ran_applied.rc == 0
       changed_when: "' created' in ran_applied.stdout or ' configured' in ran_applied.stdout"
       tags: install
 
     - name: running and ready
       # the platform's wait: an image it cannot have or a crash stops it at once, with the reason (pods, last lines,
       # events), never a bare "timed out" after minutes (live 2026-11-13: 7 min, then "timed out waiting")
-      ansible.builtin.script: "{{ ROOT_DIR }}/deps/TossiANAF/files/wait-ready.sh {{ ns }} deploy/{{ item }} 180"
+      # 900 s like every platform wait: the first install downloads the image on a line that may be slow (R9)
+      ansible.builtin.script: "{{ ROOT_DIR }}/deps/TossiANAF/files/wait-ready.sh {{ ns }} deploy/{{ item }} 900"
       environment: {KUBECTL: "{{ kubectl }}"}
       loop: [ran-live, ran-agents]
       changed_when: false

@@ -306,16 +306,27 @@ collections_ok() {
 		[ -d "$d/$n-$v.info" ] || return 1
 	done < <(awk '/- name:/ {n = $3} /version:/ {print n, $2}' requirements.yml)
 }
+# the tools the playbooks use, checked on every run (an Ansible someone installed before never brought them: R8)
+HOST_PKGS="make git pipx python3-venv python3-yaml sshpass openssl curl rsync"
+missing_pkgs() {
+	local p
+	for p in $HOST_PKGS; do dpkg-query -W -f='${Status}' "$p" 2>/dev/null | grep -q "ok installed" || printf '%s ' "$p"; done
+}
 host_tools() {
+	local need
+	need=$(missing_pkgs)
+	if [ -n "$need" ]; then
+		# an apt source that does not answer (live 2026-12-03 three: a dead Tailscale repository) is only logged: the
+		# install below says it when a package itself cannot be had
+		sudo apt-get update -qq >>"$LOG" 2>&1 || echo "== apt-get update had errors (above): going on with the lists there are" >>"$LOG"
+		# shellcheck disable=SC2086
+		quiet sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends $need
+	fi
 	# one Ansible for every user and root (the deploy agent runs the release's playbooks as root)
 	[ -x /usr/local/bin/ansible-playbook ] && collections_ok && return 0
 	# first time on this server only: a line, so the minutes it takes never look like a hang
 	printf '  Ansible (first time on this server, 2-5 min): '
 	if [ ! -x /usr/local/bin/ansible-playbook ]; then
-		# an apt source that does not answer (live 2026-12-03 three: a dead Tailscale repository) is only logged: the
-		# install below says it when a package itself cannot be had
-		sudo apt-get update -qq >>"$LOG" 2>&1 || echo "== apt-get update had errors (above): going on with the lists there are" >>"$LOG"
-		quiet sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends make git pipx python3-venv python3-yaml sshpass openssl curl
 		# Ansible comes from PyPI: three tries (live 2026-12-05 five: a slow line)
 		local i
 		for i in 1 2 3; do
