@@ -41,7 +41,8 @@
 
 - name: download get-helm.sh
   get_url:
-    url: https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3
+    # the installer of the pinned version itself (main moves: a change there would change every install)
+    url: "https://raw.githubusercontent.com/helm/helm/{{ k8s.helm.version }}/scripts/get-helm-3"
     validate_certs: true
     dest: "{{ script_dir }}/get-helm.sh"
     mode: "a+x"

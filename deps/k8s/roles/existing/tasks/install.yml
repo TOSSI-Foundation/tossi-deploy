@@ -70,6 +70,9 @@
     dest: /usr/local/bin/kubectl
     mode: "0755"
   register: ek_kubectl_new
+  retries: 5
+  delay: 10
+  until: ek_kubectl_new is succeeded
   when: ek_has_kubectl.stdout | trim == ''
   become: true
 
@@ -92,6 +95,10 @@
         checksum: "sha256:https://github.com/kubernetes-sigs/cri-tools/releases/download/{{ ek_version | regex_replace('^(v[0-9]+[.][0-9]+)[.].*$', '\\1') }}.0/crictl-{{ ek_version | regex_replace('^(v[0-9]+[.][0-9]+)[.].*$', '\\1') }}.0-linux-{{ ek_arch }}.tar.gz.sha256"
         dest: /tmp/tossi-crictl.tgz
         mode: "0600"
+      register: ek_crictl_dl
+      retries: 5
+      delay: 10
+      until: ek_crictl_dl is succeeded
     - name: crictl
       unarchive: {src: /tmp/tossi-crictl.tgz, dest: /usr/local/bin, remote_src: true, mode: "0755"}
     - name: the download removed
@@ -253,6 +260,10 @@
         checksum: "sha256:https://github.com/containernetworking/plugins/releases/download/{{ k8s.cni_plugins_version | default('v1.6.2') }}/cni-plugins-linux-{{ ek_arch }}-{{ k8s.cni_plugins_version | default('v1.6.2') }}.tgz.sha256"
         dest: /tmp/tossi-cni-plugins.tgz
         mode: "0600"
+      register: ek_cni_dl
+      retries: 5
+      delay: 10
+      until: ek_cni_dl is succeeded
     - name: unpacked aside
       unarchive: {src: /tmp/tossi-cni-plugins.tgz, dest: /tmp, remote_src: true, creates: /tmp/tossi-cni/macvlan}
       args: {extra_opts: [--one-top-level=tossi-cni]}
