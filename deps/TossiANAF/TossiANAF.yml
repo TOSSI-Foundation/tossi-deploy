@@ -380,6 +380,12 @@
              'TEI stays off: this server has only ' ~ tei_free.stdout ~ 'Gi unreserved; the agents work without the embedding search' }}
       tags: learning
 
+    # the install screen shows task names: why the learning memory stays off is said there, in one line (Q273)
+    - name: "learning memory off: {{ tei_free.stdout | int }} GB free on this server, it needs 7 (the agents work without it)"
+      ansible.builtin.debug: {msg: "TEI stays off"}
+      when: tei_gib | int == 0
+      tags: learning
+
     - name: the learning manifest
       ansible.builtin.template: {src: templates/learning.yaml.j2, dest: "{{ manifests }}/learning.yaml", mode: "0600"}
       diff: false
