@@ -46,6 +46,14 @@ def listing() -> dict:
             out["services"].append({"name": f[0], "kind": "service", "on": f[2] in ("active", "activating"),
                                     "state": {"active": "running", "inactive": "off", "failed": "failed"}.get(f[2], f[2]),
                                     "why": "it stopped with an error" if f[2] == "failed" else ""})
+    # a service turned off here is disabled and stopped, and systemd then unloads it: list-units no longer has it, and
+    # the NMS said "not installed" with its switch blocked (operator 2026-12-05). Every installed unit file is listed.
+    seen = {x["name"] for x in out["services"]}
+    rc, txt = _run(["systemctl", "list-unit-files", "tossi-*.service", "--no-legend", "--plain"])
+    for line in (txt or "").splitlines() if rc == 0 else []:
+        f = line.split()
+        if len(f) >= 2 and _SERVICE.match(f[0]) and f[0] not in SKIP and f[0] not in seen and f[1] in ("enabled", "disabled"):
+            out["services"].append({"name": f[0], "kind": "service", "on": False, "state": "off", "why": ""})
     return out
 
 
