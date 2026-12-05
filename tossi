@@ -50,7 +50,17 @@ quiet() {
 	"$@" >> "$LOG" 2>&1 || die "$1 failed: $(tail -3 "$LOG" | tr '\n' ' ') (full output: $LOG)"
 }
 
-version() { python3 -c "import yaml;print(yaml.safe_load(open('release.yaml'))['release']['version'])"; }
+version() {
+	python3 -c "import yaml;print(yaml.safe_load(open('release.yaml'))['release']['version'])" 2>/dev/null ||
+		sed -n 's/^ *version: *"\{0,1\}\([0-9][^" #]*\).*/\1/p' release.yaml | head -1
+}
+# Python's YAML module, before anything reads YAML (a minimal Ubuntu has none: the install stopped on its first line)
+py_yaml() {
+	python3 -c "import yaml" 2>/dev/null && return 0
+	sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3-yaml >>"$LOG" 2>&1 && return 0
+	sudo apt-get update -qq >>"$LOG" 2>&1 || true
+	quiet sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3-yaml
+}
 
 sudo_ok() {
 	if sudo -n true 2>/dev/null; then return 0; fi
@@ -160,12 +170,24 @@ release_files() {
 # checked the same way (tools/deploy_agent_source.py); for development, the folder TOSSI_DEPLOY_AGENT points at.
 # It runs as root: it owns the UPF's host network. Its API (the NMS Deploy page) listens on this server's address,
 # token required.
+# a deploy holds its lock (/var/lib/tossi/deploy/lock, targets/*/lock) while it runs: its deploy agent is never replaced
+# or restarted under it (it would stop half-way); that agent takes the new release itself when the deploy ends
+deploy_running() {
+	local f
+	for f in /var/lib/tossi/deploy/lock /var/lib/tossi/deploy/targets/*/lock; do
+		[ -f "$f" ] || continue
+		sudo flock -n "$f" true 2>/dev/null || return 0
+	done
+	return 1
+}
 deploy_agent() {
 	local src=${TOSSI_DEPLOY_AGENT:-} node_ip user
 	node_ip=$(python3 -c "import yaml;print(yaml.safe_load(open('vars/local.yml'))['core']['amf']['ip'])")
 	user=$(id -un)
 	sudo mkdir -p /opt/tossi/deploy-agent /var/lib/tossi/deploy
-	if [ -n "$src" ]; then
+	if deploy_running; then
+		echo "  A deploy runs on this server now: its deploy agent is updated when that deploy ends"
+	elif [ -n "$src" ]; then
 		sudo rm -rf /opt/tossi/deploy-agent/deploy_agent && sudo cp -r "$src" /opt/tossi/deploy-agent/deploy_agent
 	else
 		local tarball
@@ -206,7 +228,13 @@ deploy_agent() {
 	[Install]
 	WantedBy=multi-user.target
 	UNIT
-	sudo systemctl daemon-reload && sudo systemctl enable tossi-deploy.service >/dev/null 2>&1 && sudo systemctl restart tossi-deploy.service
+	sudo systemctl daemon-reload && sudo systemctl enable tossi-deploy.service >/dev/null 2>&1
+	if deploy_running; then
+		echo "== a deploy runs on this server: the deploy agent is not restarted under it" >>"$LOG"
+		sudo systemctl start tossi-deploy.service
+	else
+		sudo systemctl restart tossi-deploy.service
+	fi
 	true
 }
 
@@ -282,9 +310,17 @@ host_tools() {
 	# first time on this server only: a line, so the minutes it takes never look like a hang
 	printf '  Ansible (first time on this server, 2-5 min): '
 	if [ ! -x /usr/local/bin/ansible-playbook ]; then
-		quiet sudo apt-get update -qq
-		quiet sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends make git pipx python3-venv sshpass openssl curl
-		quiet sudo PIPX_HOME=/opt/pipx PIPX_BIN_DIR=/usr/local/bin pipx install --include-deps ansible
+		# an apt source that does not answer (live 2026-12-03 three: a dead Tailscale repository) is only logged: the
+		# install below says it when a package itself cannot be had
+		sudo apt-get update -qq >>"$LOG" 2>&1 || echo "== apt-get update had errors (above): going on with the lists there are" >>"$LOG"
+		quiet sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends make git pipx python3-venv python3-yaml sshpass openssl curl
+		# Ansible comes from PyPI: three tries (live 2026-12-05 five: a slow line)
+		local i
+		for i in 1 2 3; do
+			sudo PIPX_HOME=/opt/pipx PIPX_BIN_DIR=/usr/local/bin pipx install --include-deps ansible >>"$LOG" 2>&1 && break
+			[ $i = 3 ] && die "Ansible could not be installed from PyPI (three tries): $(tail -2 "$LOG" | tr '\n' ' ') (full output: $LOG)"
+			sleep 10
+		done
 	fi
 	collections_ok || quiet sudo /usr/local/bin/ansible-galaxy collection install -r requirements.yml -p /usr/share/ansible/collections
 	echo "installed"
@@ -311,6 +347,8 @@ cmd_install() {
 		shift
 	done
 	local t0=$SECONDS
+	mkdir -p logs
+	py_yaml
 	log "installing the TOSSI NMS and agents on this server ($(version))"
 	release_files
 	QUIET=1 preflight bess
