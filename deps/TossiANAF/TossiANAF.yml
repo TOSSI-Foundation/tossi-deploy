@@ -213,7 +213,11 @@
 
     - name: the NMS restarted on its new settings (a changed manifest)
       ansible.builtin.command: "{{ kubectl }} -n tossi-nms rollout restart deploy/nms"
-      when: nms_manifest.changed
+      # not when this apply created it or changed its pods itself (live 2026-12-05 five, seven: a first install restarted
+      # the NMS in the second it was made: two NMS pods started, and the step waited for both)
+      when: >-
+        nms_manifest.changed and 'deployment.apps/nms created' not in nms_applied.stdout
+        and 'deployment.apps/nms configured' not in nms_applied.stdout
       failed_when: false
       become: true
       tags: nms
