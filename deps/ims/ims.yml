@@ -163,7 +163,7 @@
       tags: install
 
     - name: every IMS part runs
-      ansible.builtin.command: "{{ kubectl }} -n {{ ims_ns }} rollout status deploy/{{ item }} --timeout=300s"
+      ansible.builtin.command: "{{ kubectl }} -n {{ ims_ns }} rollout status deploy/{{ item }} --timeout=900s"
       loop: [ims-mysql, rtpengine, setu, scscf, icscf, pcscf]
       changed_when: false
       tags: install

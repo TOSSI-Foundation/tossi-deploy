@@ -53,7 +53,7 @@ echo "[4/4] apply the NEF manifests"
 sed "s#docker.io/tossi/nef:TAG#$IMAGE#" "$HERE/nef.yaml" | $K apply -f - | sed 's/^/    /'
 # if the Deployment already existed, force it to pick up the new cert
 $K rollout restart deployment/nef -n "$NS" >/dev/null 2>&1 || true
-$K rollout status deployment/nef -n "$NS" --timeout=180s | sed 's/^/    /'
+$K rollout status deployment/nef -n "$NS" --timeout=900s | sed 's/^/    /'
 
 echo
 echo "registration:"

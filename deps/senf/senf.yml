@@ -98,7 +98,7 @@
         - name: it rolls out with the new certificate and settings
           ansible.builtin.shell: |
             {{ kubectl }} rollout restart deployment/senf >/dev/null
-            {{ kubectl }} rollout status deployment/senf --timeout=180s
+            {{ kubectl }} rollout status deployment/senf --timeout=900s
           changed_when: true
 
         - name: it is ready (registered in the NRF, or on local configuration)

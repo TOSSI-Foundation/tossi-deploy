@@ -167,7 +167,7 @@
       tags: install
 
     - name: running and ready
-      ansible.builtin.command: "{{ kubectl }} -n {{ mcx_namespace }} rollout status deploy/mcx --timeout=180s"
+      ansible.builtin.command: "{{ kubectl }} -n {{ mcx_namespace }} rollout status deploy/mcx --timeout=900s"
       changed_when: false
       tags: install
 
