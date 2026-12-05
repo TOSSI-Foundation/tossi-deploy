@@ -225,6 +225,9 @@
         'try { rs.status().ok; print("@@HAVE") } catch (e) { rs.initiate({_id: "rs0", members: [{_id: 0,
         host: "mongodb-0.mongodb.tossi-nms.svc.cluster.local:27017"}]}); print("@@MADE") }'
       register: rs
+      retries: 5
+      delay: 6
+      until: rs.rc == 0
       changed_when: "'@@MADE' in rs.stdout"
       become: true
       tags: nms

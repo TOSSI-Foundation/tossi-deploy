@@ -106,7 +106,16 @@
       tags: install
 
     - name: answering
-      ansible.builtin.wait_for: {host: "{{ core.amf.ip }}", port: 8098, timeout: 60}
+      # its port within 60 s, else why not: the agent's state and its own last log lines (a bare "Timeout when waiting"
+      # said nothing)
+      ansible.builtin.shell:
+        executable: /bin/bash
+        cmd: |
+          for i in $(seq 1 30); do (exec 3<>/dev/tcp/{{ core.amf.ip }}/8098) 2>/dev/null && exit 0; sleep 2; done
+          echo "tossi-o1-agent did not answer on port 8098 within 60 s ($(systemctl is-active tossi-o1-agent)). Its last lines:"
+          journalctl -u tossi-o1-agent -n 15 --no-pager -o cat 2>/dev/null
+          exit 1
+      changed_when: false
       when: o1_was_on.stdout == 'active'
       tags: install
 
