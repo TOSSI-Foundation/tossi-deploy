@@ -491,7 +491,7 @@ cmd_bundle() {
 		while read -r i; do if docker_ image inspect "$i" >/dev/null 2>&1; then echo "$i"; else warn "not in docker here, not in the bundle: $i" >&2; fi; done)
 	[ -n "$imgs" ] || die "none of the release's images is in docker here"
 	log "saving the release's images to bundle/tossi-images.tar"
-	# shellcheck disable=SC2086
+	# shellcheck disable=SC2046  # the image names, one word each: split on purpose
 	docker_ save -o bundle/tossi-images.tar $(echo "$imgs" | sed 's#^docker.io/##')
 	ok "bundle/tossi-images.tar ($(du -h bundle/tossi-images.tar | cut -f1)), copy it with this repo to install offline"
 }

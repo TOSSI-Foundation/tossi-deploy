@@ -68,6 +68,11 @@ for p in $(cd "$R" && git ls-files "*.yml" | xargs grep -l "hosts:"); do
 		{ (cd "$R" && ansible-playbook -i hosts.ini "$p" --syntax-check 2>&1 | grep -m3 ERROR); stop "$p does not load"; }
 done
 echo "   all load"
+# every shell command of the playbooks and the scripts, under the shell they really run in (live 2026-12-05 five: bash's
+# $SECONDS under dash made a 900 s wait give up after 15 s)
+sc=${SHELLCHECK:-$(command -v shellcheck || echo "$HOME/tossi-build/venv-tests/bin/shellcheck")}
+[ -x "$sc" ] || stop "ShellCheck is needed for the release check (pip install shellcheck-py, or set SHELLCHECK)"
+python3 "$R/tools/release/shell-check.py" "$R" "$sc" || stop "a shell command above would fail where it runs: fix it first"
 
 say "1 agents and the RAN package into the release folder"
 for p in smo:smo/smo-agent smo-ops:smo/smo-ops-agent ric:ric/ric-agent o1:smo/o1-agent; do
