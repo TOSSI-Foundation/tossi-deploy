@@ -60,6 +60,7 @@ NMS shows.
 | `--all` | every deploy agent |
 | `--nms-ip <address>` | open the NMS at another address of this server |
 | `--k8s use\|replace\|stop` | another Kubernetes already runs here: use it, replace it, or stop it (asked only then) |
+| `-v`, `--verbose` | show every task, command output and image download as it happens |
 
 Running `./tossi install` again is safe: it updates what the release changed and
 leaves the rest alone. An agent you turned off in the NMS stays off.

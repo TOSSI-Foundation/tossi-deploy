@@ -13,6 +13,7 @@
 #                                it asks use / replace / stop (only then); --k8s use|replace|stop answers it.
 #                                Products: a new server gets every one (core, RAN, SMO deploy agents); --core, --ran,
 #                                --smo install only those (the core always). An update keeps what the server has
+#   ./tossi install -v           the same, showing every task, command output and image download as it happens
 #   ./tossi add --ran | --smo    add a product's agents later (the same as install with that flag; it never removes one)
 #   ./tossi test                 core health check (pods, PFCP, N2, subscriber API)
 #   ./tossi status               pods, user plane, images, the deploy agent's view
@@ -43,10 +44,16 @@ warn() { echo -e "  \033[33mWARN\033[0m $*"; }
 die() { echo -e "\033[31m[tossi] $*\033[0m" >&2; exit 1; }
 # a command whose output only matters when it fails: kept in logs/install.log, its last lines shown then
 LOG=logs/install.log
+# ./tossi install -v (VERBOSE=1): the output is shown as it comes, and kept in the log too
 quiet() {
 	mkdir -p logs
 	echo "== $(date +%T) $*" >> "$LOG"
-	"$@" >> "$LOG" 2>&1 || die "$1 failed: $(tail -3 "$LOG" | tr '\n' ' ') (full output: $LOG)"
+	if [ -n "${VERBOSE:-}" ]; then
+		"$@" 2>&1 | tee -a "$LOG" | sed 's/^/      /'
+		[ "${PIPESTATUS[0]}" = 0 ] || die "$1 failed: $(tail -3 "$LOG" | tr '\n' ' ') (full output: $LOG)"
+	else
+		"$@" >> "$LOG" 2>&1 || die "$1 failed: $(tail -3 "$LOG" | tr '\n' ' ') (full output: $LOG)"
+	fi
 }
 
 version() {
@@ -326,19 +333,26 @@ host_tools() {
 	fi
 	# one Ansible for every user and root (the deploy agent runs the release's playbooks as root)
 	[ -x /usr/local/bin/ansible-playbook ] && collections_ok && return 0
-	# first time on this server only: a line, so the minutes it takes never look like a hang
-	printf '  Ansible (first time on this server, 2-5 min): '
+	# first time on this server only: a line, so the minutes it takes never look like a hang. "…", as every step: a line
+	# ending in ": " read like a question waiting for an answer (operator 2026-12-05)
+	local ta=$SECONDS
+	echo "  Ansible, first time on this server (2-5 min) …"
 	if [ ! -x /usr/local/bin/ansible-playbook ]; then
 		# Ansible comes from PyPI: three tries (live 2026-12-05 five: a slow line)
 		local i
 		for i in 1 2 3; do
-			sudo PIPX_HOME=/opt/pipx PIPX_BIN_DIR=/usr/local/bin pipx install --include-deps ansible >>"$LOG" 2>&1 && break
+			if [ -n "${VERBOSE:-}" ]; then
+				sudo PIPX_HOME=/opt/pipx PIPX_BIN_DIR=/usr/local/bin pipx install --include-deps ansible 2>&1 | tee -a "$LOG" | sed 's/^/      /'
+				[ "${PIPESTATUS[0]}" = 0 ] && break
+			else
+				sudo PIPX_HOME=/opt/pipx PIPX_BIN_DIR=/usr/local/bin pipx install --include-deps ansible >>"$LOG" 2>&1 && break
+			fi
 			[ $i = 3 ] && die "Ansible could not be installed from PyPI (three tries): $(tail -2 "$LOG" | tr '\n' ' ') (full output: $LOG)"
 			sleep 10
 		done
 	fi
 	collections_ok || quiet sudo /usr/local/bin/ansible-galaxy collection install -r requirements.yml -p /usr/share/ansible/collections
-	echo "installed"
+	echo "  Ansible … done · $(((SECONDS - ta) / 60)) min $(((SECONDS - ta) % 60)) s"
 }
 ssh_self() {
 	[ -f ~/.ssh/id_ed25519 ] || ssh-keygen -t ed25519 -N "" -f ~/.ssh/id_ed25519 -q
@@ -357,6 +371,7 @@ cmd_install() {
 		--all) products=core,ran,smo ;;
 		--nms-ip) NMS_IP=$2; shift ;;
 		--k8s) k8s=${2:-}; [ -n "$k8s" ] || die "--k8s takes use, replace or stop"; shift ;;
+		-v | --verbose) VERBOSE=1 ;;
 		*) die "unknown option $1 (TossiCore is deployed from the NMS)" ;;
 		esac
 		shift
@@ -378,7 +393,7 @@ cmd_install() {
 	# what the NMS deploys with. The AI agents, metrics, RAN services, SMO ops, O1 and the learning memory go on in the
 	# background; the deploy agent says which, only when one is not in place yet (operator 2026-12-03)
 	later=monitoring,agents,ran-services,smo-ops-agent,o1-agent,learning
-	sudo -E tossi-core platform --yes --later "$later" ${k8s:+--k8s "$k8s"} ${products:+--products "$products"} || {
+	sudo -E tossi-core platform --yes ${VERBOSE:+--verbose} --later "$later" ${k8s:+--k8s "$k8s"} ${products:+--products "$products"} || {
 		[ $? = 130 ] && die "stopped: ./tossi install goes on from here"
 		die "stopped: fix what it says above, then run ./tossi install again"
 	}
