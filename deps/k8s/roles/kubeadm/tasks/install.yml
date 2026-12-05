@@ -268,6 +268,29 @@
   changed_when: "'removed' in old_rules.stdout"
   become: true
 
+# A Kubernetes that was removed can leave its files behind (live 2026-12-05 five: a Canonical Kubernetes removed in July
+# left admin.conf, kubelet.conf and pki/ in /etc/kubernetes; kubeadm init took admin.conf for a running cluster, skipped
+# itself, and the install stopped at Calico with "connection refused" on 6443). Those files are cleared only when no
+# cluster runs here: no control plane of kubeadm (its API server manifest), kubelet not running, and nothing listening on
+# the API port (6443) or kubelet's (10250). A cluster that runs, ours or another's, is never touched.
+- name: the files of a Kubernetes that no longer runs here are cleared
+  shell:
+    executable: /bin/bash
+    cmd: |
+      set -e
+      k=/etc/kubernetes
+      ls $k/*.conf >/dev/null 2>&1 || [ -d $k/pki ] || exit 0
+      [ -f $k/manifests/kube-apiserver.yaml ] && exit 0
+      systemctl is-active -q kubelet && exit 0
+      ss -Hltn | grep -qE ':(6443|10250)\b' && exit 0
+      kubeadm reset -f >/dev/null 2>&1 || true
+      find $k -maxdepth 1 -name '*.conf' -delete
+      rm -rf $k/pki
+      echo cleared
+  register: dead_cluster
+  changed_when: "'cleared' in dead_cluster.stdout"
+  become: true
+
 - name: the control plane's images, side by side (kubeadm init downloads them one after another)
   shell: |
     for i in $(kubeadm config images list --config /etc/kubernetes/tossi-kubeadm.yaml 2>/dev/null); do
@@ -276,7 +299,7 @@
     wait
   args:
     executable: /bin/bash
-    creates: /etc/kubernetes/admin.conf
+    creates: /etc/kubernetes/manifests/kube-apiserver.yaml
   changed_when: false
   when: inventory_hostname == groups['master_nodes'][0]
   become: true
@@ -284,7 +307,24 @@
 - name: kubeadm init (only when there is no cluster yet)
   command: kubeadm init --config /etc/kubernetes/tossi-kubeadm.yaml
   args:
-    creates: /etc/kubernetes/admin.conf
+    creates: /etc/kubernetes/manifests/kube-apiserver.yaml
+  when: inventory_hostname == groups['master_nodes'][0]
+  become: true
+
+# the cluster is there when its API answers, not when a file is (live 2026-12-05 five): checked before anything uses it,
+# and when it does not answer, kubelet's own last words are the reason given
+- name: the Kubernetes API answers
+  shell:
+    executable: /bin/bash
+    cmd: |
+      for i in $(seq 1 60); do
+        kubectl --kubeconfig /etc/kubernetes/admin.conf get --raw=/readyz >/dev/null 2>&1 && exit 0
+        sleep 3
+      done
+      echo "the Kubernetes API did not answer within 3 minutes. kubelet: $(systemctl is-active kubelet)"
+      journalctl -u kubelet -n 12 --no-pager -o cat 2>/dev/null | tail -12
+      exit 1
+  changed_when: false
   when: inventory_hostname == groups['master_nodes'][0]
   become: true
 
@@ -325,6 +365,10 @@
   shell: >
     kubectl apply --server-side --force-conflicts -f
     https://raw.githubusercontent.com/projectcalico/calico/{{ k8s.kubeadm.calico_version }}/manifests/tigera-operator.yaml
+  register: calico_op
+  retries: 5
+  delay: 10
+  until: calico_op.rc == 0
   changed_when: false             # server-side apply reports every object, changed or not
   when: inventory_hostname == groups['master_nodes'][0]
 
@@ -350,6 +394,9 @@
     kubectl apply -f
     https://raw.githubusercontent.com/k8snetworkplumbingwg/multus-cni/{{ k8s.kubeadm.multus_version }}/deployments/multus-daemonset-thick.yml
   register: multus
+  retries: 5
+  delay: 10
+  until: multus.rc == 0
   changed_when: "' created' in multus.stdout or ' configured' in multus.stdout"
   when: inventory_hostname == groups['master_nodes'][0]
 
