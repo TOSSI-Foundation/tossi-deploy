@@ -15,7 +15,9 @@
       c = yaml.safe_load(open(p)) or {}
       want = {"evictionHard": {"memory.available": "100Mi", "nodefs.available": "5Gi", "imagefs.available": "5Gi",
                                "nodefs.inodesFree": "5%", "imagefs.inodesFree": "5%"},
-              "imageGCHighThresholdPercent": 95, "imageGCLowThresholdPercent": 90}
+              "imageGCHighThresholdPercent": 95, "imageGCLowThresholdPercent": 90,
+              # swap back after a reboot never stops kubelet (pods never use it)
+              "failSwapOn": False, "memorySwap": {"swapBehavior": "NoSwap"}}
       if all(c.get(k) == v for k, v in want.items()):
           print("kept"); sys.exit(0)
       c.update(want)

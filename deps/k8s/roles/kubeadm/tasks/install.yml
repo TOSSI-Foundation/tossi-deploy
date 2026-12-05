@@ -22,7 +22,14 @@
   community.general.modprobe:
     name: "{{ item }}"
     state: present
-  loop: [overlay, br_netfilter, sctp]
+  loop: [overlay, br_netfilter]
+  become: true
+
+# sctp is the AMF's N2 only: a kernel without it (some cloud kernels) never stops the install; the core says it later
+- name: sctp (the AMF's N2), when this kernel has it
+  ansible.builtin.shell: modprobe sctp 2>/dev/null && echo loaded || echo "missing (the AMF's N2 needs it, from linux-modules-extra)"
+  register: sctp_mod
+  changed_when: false
   become: true
 
 - name: kernel settings for the core (file handles, inotify, forwarding, bridged traffic)
@@ -55,19 +62,6 @@
   register: containerd_bin
   changed_when: false
 
-- name: containerd
-  apt:
-    name: containerd
-    update_cache: true
-    cache_valid_time: 3600
-  when: "'missing' in containerd_bin.stdout"
-  become: true
-
-- name: containerd marked as the install's (the uninstall removes only what it put there)
-  shell: mkdir -p /etc/containerd && touch /etc/containerd/.installed-by-tossi
-  when: "'missing' in containerd_bin.stdout"
-  become: true
-
 # apt only for what is missing: a full refresh reads every repository of the server, which takes minutes (or fails) on
 # a server with a slow or broken one (live 2026-12-03 three); most servers have these tools already
 - name: tools Kubernetes needs (the missing ones)
@@ -78,11 +72,30 @@
   register: k8s_tools_missing
   changed_when: false
 
+# the package lists, once and only when something is to be installed: a repository that does not answer is only noted
+# (live 2026-12-03 three: a dead Tailscale repository failed every apt step); the install itself says it when a package
+# cannot be had
+- name: the package lists (when containerd or a tool is missing)
+  ansible.builtin.shell: apt-get update -qq 2>&1 | tail -3 || true
+  register: apt_lists
+  changed_when: false
+  when: "'missing' in containerd_bin.stdout or k8s_tools_missing.stdout_lines | length > 0"
+  become: true
+
+- name: containerd
+  apt:
+    name: containerd
+  when: "'missing' in containerd_bin.stdout"
+  become: true
+
+- name: containerd marked as the install's (the uninstall removes only what it put there)
+  shell: mkdir -p /etc/containerd && touch /etc/containerd/.installed-by-tossi
+  when: "'missing' in containerd_bin.stdout"
+  become: true
+
 - name: tools Kubernetes needs
   apt:
     name: "{{ k8s_tools_missing.stdout_lines }}"
-    update_cache: true
-    cache_valid_time: 3600
   when: k8s_tools_missing.stdout_lines | length > 0
   become: true
 

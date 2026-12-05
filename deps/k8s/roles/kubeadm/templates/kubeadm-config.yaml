@@ -41,6 +41,11 @@ evictionHard:
   imagefs.inodesFree: "5%"
 imageGCHighThresholdPercent: 95
 imageGCLowThresholdPercent: 90
+# swap that comes back after a reboot (a swap unit or zram that /etc/fstab does not hold) never stops kubelet, and so the
+# cluster; pods still never use it
+failSwapOn: false
+memorySwap:
+  swapBehavior: NoSwap
 ---
 apiVersion: kubeproxy.config.k8s.io/v1alpha1
 kind: KubeProxyConfiguration
