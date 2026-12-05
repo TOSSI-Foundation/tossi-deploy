@@ -30,6 +30,17 @@ allowedUnsafeSysctls: ["net.*"]
 serializeImagePulls: false   # several images at once: pods start as their own image arrives (Aether-like deploys)
 maxParallelImagePulls: 10  # a core deploy has ~25 images: 10 at once, not 4 (each first waits on DNS)
 maxPods: {{ k8s.kubeadm.max_pods | default(250) }}   # the core, the agents, the NMS, the SMO and the RIC on one node (default 110)
+# disk limits in GB, not percent (live 2026-12-05 five: 76 GB free on a 916 GB disk is 8%, under kubelet's default 10%:
+# every pod was evicted for DiskPressure and Calico never started). Evict only below 5 GB free; clean old images only above
+# 95% used (the default 85% would delete the images just pulled for the next pods on a big disk that is mostly full)
+evictionHard:
+  memory.available: "100Mi"
+  nodefs.available: "5Gi"
+  imagefs.available: "5Gi"
+  nodefs.inodesFree: "5%"
+  imagefs.inodesFree: "5%"
+imageGCHighThresholdPercent: 95
+imageGCLowThresholdPercent: 90
 ---
 apiVersion: kubeproxy.config.k8s.io/v1alpha1
 kind: KubeProxyConfiguration

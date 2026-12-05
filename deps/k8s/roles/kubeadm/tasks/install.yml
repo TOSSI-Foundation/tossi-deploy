@@ -328,6 +328,10 @@
   when: inventory_hostname == groups['master_nodes'][0]
   become: true
 
+- name: kubelet's disk limits
+  import_tasks: disk_limits.yml
+  when: inventory_hostname == groups['master_nodes'][0]
+
 - name: kubeconfig for {{ ansible_user }}
   block:
     - name: kubeconfig folder
