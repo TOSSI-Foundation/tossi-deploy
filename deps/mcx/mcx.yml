@@ -167,7 +167,10 @@
       tags: install
 
     - name: running and ready
-      ansible.builtin.command: "{{ kubectl }} -n {{ mcx_namespace }} rollout status deploy/mcx --timeout=900s"
+      ansible.builtin.script: "{{ playbook_dir }}/../TossiANAF/files/wait-ready.sh {{ mcx_namespace }} deploy/mcx 900"
+      environment:
+        KUBECTL: "{{ kubectl }}"
+        WAIT_PULL_EXTRA: "600"          # an image still downloading: waited for 10 min more
       changed_when: false
       tags: install
 

@@ -162,8 +162,12 @@
       when: ims_ours.rc == 0 and ims_apply is changed
       tags: install
 
+    # an image still downloading is waited for 10 min more (live 2026-12-05 seven: MySQL's 222 MB on a slow line)
     - name: every IMS part runs
-      ansible.builtin.command: "{{ kubectl }} -n {{ ims_ns }} rollout status deploy/{{ item }} --timeout=900s"
+      ansible.builtin.script: "{{ playbook_dir }}/../TossiANAF/files/wait-ready.sh {{ ims_ns }} deploy/{{ item }} 900"
+      environment:
+        KUBECTL: "{{ kubectl }}"
+        WAIT_PULL_EXTRA: "600"
       loop: [ims-mysql, rtpengine, setu, scscf, icscf, pcscf]
       changed_when: false
       tags: install
