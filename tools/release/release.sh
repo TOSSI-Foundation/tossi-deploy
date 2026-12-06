@@ -154,7 +154,7 @@ python3 - "$R/release.yaml" "$nms_tag" "$ag_tag" "$dsha" <<'PY'
 import re, sys
 p, nms, ag, dsha = sys.argv[1:]
 s = open(p).read()
-s, n1 = re.subn(r"(webui: [^ ]*/nms:)[0-9.]+", r"\g<1>" + nms, s, count=1)
+s, n1 = re.subn(r"(webui: [^ ]*/nms:)[^ #\n]+", r"\g<1>" + nms, s, count=1)   # its tag, and a digest pin with it
 s, n2 = re.subn(r"(TossiANAF_agents: [^ ]*/tossi-anaf-agents:)[^ #\n]+", r"\g<1>" + ag, s, count=1)
 s, n3 = re.subn(r"(deploy_agent:\n(?:.*\n)*?    version: \")[^\"]+", r"\g<1>" + ag, s, count=1)
 s, n4 = re.subn(r"(\n    sha256: )[0-9a-f]{64}", r"\g<1>" + dsha, s, count=1)
