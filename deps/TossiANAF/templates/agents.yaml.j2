@@ -159,6 +159,8 @@ spec:
                 {name: AGENT_ADVERTISE_URL, value: "http://master-a2a.{{ ns }}:8000"},
                 # the TOSSI RAN layer agents (deps/ran: ran-services): their state as facts, their cards in the registry
                 {name: TOSSI_RAN_AGENTS_URL, value: "http://ran-agents.{{ TossiANAF.nms_namespace | default('tossi-nms') }}.svc.cluster.local:8100"},
+                # the NMS keeps the servers: the master's registry follows its list (2026-12-06)
+                {name: TOSSI_NMS_URL, value: "http://nms.{{ TossiANAF.nms_namespace | default('tossi-nms') }}.svc.cluster.local:5000"},
                 {name: TOSSI_RAN_AGENTS_TOKEN, valueFrom: {secretKeyRef: {name: tossi-anaf-tokens, key: TOSSI_RAN_AGENTS_TOKEN, optional: true}}},
                 # the TOSSI SMO ops agent (deps/smo-ops, a host service): its state as facts (SMO domain), its card in the registry
                 {name: TOSSI_SMO_OPS_URL, value: "http://{{ core.amf.ip }}:8101"},
