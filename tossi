@@ -38,10 +38,90 @@ export PATH=$HOME/.local/bin:$PATH
 NS=tossi-core
 
 log() { echo -e "\n\033[1;35m[tossi $(date +%T)] $*\033[0m"; }
-ok() { [ -n "${QUIET:-}" ] || echo -e "  \033[32mOK\033[0m   $*"; }
-bad() { echo -e "  \033[31mFAIL\033[0m $*"; }
-warn() { echo -e "  \033[33mWARN\033[0m $*"; }
-die() { echo -e "\033[31m[tossi] $*\033[0m" >&2; exit 1; }
+ok() { [ -n "${QUIET:-}" ] || printf ' %s %s\n' "$C_OK$S_OK$C_END" "$*"; }
+bad() { printf ' %s %s\n' "$C_BAD$S_BAD$C_END" "$*"; }
+warn() { printf ' %s %s\n' "$C_WARN!$C_END" "$*"; }
+# ---------------------------------------------------------------- look
+# As established installers do (operator 2026-12-06: "professional, boxes, colorful, clear"): colors only on a
+# terminal, never with NO_COLOR or TERM=dumb (Homebrew, Bun, no-color.org, clig.dev); one aligned line per step with a
+# tick and its time (Docker Compose); a box at the start, at the end and around a stop (Terraform's error box).
+exec 3>&2                                       # the terminal, for a stop said while a step's output goes to the log
+TTY=""; [ -t 1 ] && TTY=1
+if [ -n "$TTY" ] && [ -z "${NO_COLOR:-}" ] && [ "${TERM:-}" != dumb ]; then
+	C_OK=$'\033[32m' C_BAD=$'\033[31m' C_WARN=$'\033[33m' C_RUN=$'\033[36m' C_DIM=$'\033[2m' C_END=$'\033[0m'
+else
+	C_OK="" C_BAD="" C_WARN="" C_RUN="" C_DIM="" C_END=""
+fi
+case "${LC_ALL:-${LC_CTYPE:-${LANG:-}}}" in
+*[Uu][Tt][Ff]-8* | *[Uu][Tt][Ff]8*) S_OK="✔" S_BAD="✖" B="╭╮╰╯─│" SPIN="⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏" ;;
+*) S_OK="+" S_BAD="x" B="++++-|" SPIN='|/-\' ;;
+esac
+took() { if [ "$1" -lt 60 ]; then echo "${1}s"; else printf '%dm %02ds' $(($1 / 60)) $(($1 % 60)); fi; }
+rep() { local i out=""; for ((i = 0; i < $2; i++)); do out+=$1; done; printf '%s' "$out"; }
+# ui_box <color> <title> <line>...: a rounded box, its lines wrapped at spaces (never cut)
+ui_box() {
+	local tone=$1 title=$2 w cols head line part
+	shift 2
+	cols=$(tput cols 2>/dev/null || echo 80); w=$((cols - 2)); [ "$w" -gt 76 ] && w=76; [ "$w" -lt 40 ] && w=40
+	head=""; [ -n "$title" ] && head="${B:4:1} $title "
+	printf '%s%s%s%s%s%s\n' "$tone" "${B:0:1}" "$head" "$(rep "${B:4:1}" $((w - 2 - ${#head})))" "${B:1:1}" "$C_END"
+	for line in "$@"; do
+		while IFS= read -r part; do
+			printf '%s%s%s %s%s %s%s%s\n' "$tone" "${B:5:1}" "$C_END" "$part" "$(rep " " $((w - 4 - ${#part})))" "$tone" "${B:5:1}" "$C_END"
+		done < <(ui_wrap $((w - 4)) "$line")
+	done
+	printf '%s%s%s%s%s\n' "$tone" "${B:2:1}" "$(rep "${B:4:1}" $((w - 2)))" "${B:3:1}" "$C_END"
+}
+# ui_wrap <width> <line>: the line wrapped at spaces, its next lines under its text ("Next   1. Open ..." goes on
+# under "Open"), never cut
+ui_wrap() {
+	local w=$1 line=$2 pre="" first rest
+	[[ $line =~ ^([^\ ]+\ \ +|\ +)([0-9]+\.\ )? ]] && pre=$(rep " " ${#BASH_REMATCH[0]})
+	first=$(printf '%s' "$line" | fold -s -w "$w" | head -1)
+	printf '%s\n' "${first% }"
+	rest=${line:${#first}}
+	rest=${rest# }
+	[ -n "$rest" ] || return 0
+	printf '%s\n' "$rest" | fold -s -w $((w - ${#pre})) | sed "s/ *\$//; s/^/$pre/"
+}
+ui_line() { printf ' %s %-36s %s\n' "$1" "$2" "$C_DIM$(printf '%7s' "$(took "$3")")$C_END"; }
+ui_done() { ui_line "$C_OK$S_OK$C_END" "$1" "$2"; }
+# ui_step <title> <command...>: the command runs here (what it sets stays set), its output goes to the log, a spinner
+# with the time runs meanwhile; done: one line with a tick, failed: a cross and the stop below. Not a terminal, or -v:
+# the output as it comes.
+UI_SPIN_PID=""
+ui_spin() {
+	local t0=$1 title=$2 i=0
+	trap 'exit 0' TERM
+	while :; do
+		printf '\r\033[K %s %-36s %s' "$C_RUN${SPIN:i % ${#SPIN}:1}$C_END" "$title" "$C_DIM$(printf '%7s' "$(took $((SECONDS - t0)))")$C_END"
+		i=$((i + 1)); sleep 0.15
+	done
+}
+ui_unspin() { [ -n "$UI_SPIN_PID" ] && { kill "$UI_SPIN_PID" 2>/dev/null; wait "$UI_SPIN_PID" 2>/dev/null; printf '\r\033[K' >&3; UI_SPIN_PID=""; }; return 0; }
+ui_step() {
+	local title=$1 t=$SECONDS rc=0
+	shift
+	mkdir -p logs
+	if [ -z "$TTY" ] || [ -n "${VERBOSE:-}" ]; then
+		echo "  $title …"
+		"$@" || rc=$?
+	else
+		ui_spin "$t" "$title" &
+		UI_SPIN_PID=$!
+		"$@" >>"$LOG" 2>&1 || rc=$?
+		ui_unspin
+	fi
+	if [ "$rc" = 0 ]; then ui_done "$title" $((SECONDS - t)); return 0; fi
+	ui_line "$C_BAD$S_BAD$C_END" "$title" $((SECONDS - t))
+	die "$title failed: $(tail -3 "$LOG" | tr '\n' ' ')(full output: $LOG)"
+}
+die() {
+	ui_unspin
+	if [ -n "$TTY" ]; then echo >&3; ui_box "$C_BAD" "$S_BAD Stopped" "$*" "" "Fix the reason above, then run the same command again: it goes on from where it stopped." >&3
+	else echo "[tossi] stopped: $*" >&3; fi
+	exit 1
+}
 # a command whose output only matters when it fails: kept in logs/install.log, its last lines shown then
 LOG=logs/install.log
 # ./tossi install -v (VERBOSE=1): the output is shown as it comes, and kept in the log too
@@ -361,6 +441,14 @@ ssh_self() {
 	quiet ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o LogLevel=ERROR 127.0.0.1 true
 }
 
+# this server's settings for the install: its SSH to itself, the inventory, local settings, the secrets
+install_config() {
+	ssh_self
+	configure
+	use_local_config
+	secrets
+}
+
 # ---------------------------------------------------------------- commands
 cmd_install() {
 	NMS_IP=${NMS_IP:-}
@@ -379,23 +467,26 @@ cmd_install() {
 	local t0=$SECONDS
 	mkdir -p logs
 	py_yaml
-	log "installing the TOSSI NMS and agents on this server ($(version))"
+	echo
+	ui_box "$C_RUN" "" "TOSSI-DEPLOY $(version)  ·  $(hostname -s)" "Kubernetes, the TOSSI NMS and its agents on this server. TossiCore is deployed from the NMS."
+	echo
+	local tc=$SECONDS
 	release_files
 	QUIET=1 preflight bess
-	host_tools
-	ssh_self
-	configure
-	use_local_config
-	secrets
-	quiet deploy_agent
+	ui_done "Checks" $((SECONDS - tc))
+	local first=""
+	{ [ -x /usr/local/bin/ansible-playbook ] && collections_ok; } || first=" (first time, 2-5 min)"
+	ui_step "Host tools and Ansible$first" host_tools
+	ui_step "Configuration" install_config
+	ui_step "Deploy agent" deploy_agent
 	# running this command is the yes to what Kubernetes needs here (swap off, kernel modules, settings)
 	# the install waits for Kubernetes, the NMS and the deploy agents (TossiCore, RAN, SMO, Near-RT RIC with its xApps):
 	# what the NMS deploys with. The AI agents, metrics, RAN services, SMO ops, O1 and the learning memory go on in the
 	# background; the deploy agent says which, only when one is not in place yet (operator 2026-12-03)
 	later=monitoring,agents,ran-services,smo-ops-agent,o1-agent,learning
+	# the deploy agent says where it stopped and why (its own box): only the way on here
 	sudo -E tossi-core platform --yes ${VERBOSE:+--verbose} --later "$later" ${k8s:+--k8s "$k8s"} ${products:+--products "$products"} || {
-		[ $? = 130 ] && die "stopped: ./tossi install goes on from here"
-		die "stopped: fix what it says above, then run ./tossi install again"
+		echo; echo " ${C_DIM}Run ./tossi install again: it goes on from where it stopped.${C_END}"; exit 1
 	}
 	mkdir -p ~/.kube && sudo cp /etc/kubernetes/admin.conf ~/.kube/config && sudo chown -R "$(id -u):$(id -g)" ~/.kube
 	local nms
@@ -405,12 +496,14 @@ cmd_install() {
 	sudo systemd-run --quiet --collect --unit tossi-platform-finish \
 		/usr/local/bin/tossi-core platform --yes ${products:+--products "$products"} >/dev/null 2>&1 ||
 		bg="  The background part did not start: ./tossi install again starts it"
-	log "ready in $(((SECONDS - t0) / 60)) min $(((SECONDS - t0) % 60)) s"
-	echo "  NMS:  http://$nms:5000"
-	[ -z "$bg" ] || echo "$bg"
-	# one ending for every product (Q172, operator 2026-11-30): the network is set up on the NMS's Deploy page
-	echo "  Next: open the NMS and create your account (the first one is the admin)."
-	echo "        Then set up your network from its Deploy page."
+	# one ending for every product (Q172, operator 2026-11-30): the network is set up on the NMS's Deploy page; the most
+	# important part last, in a box (clig.dev: "put the most important information at the end")
+	echo
+	ui_box "$C_OK" "$S_OK TOSSI is ready in $(took $((SECONDS - t0)))" \
+		"NMS    http://$nms:5000" "" \
+		"Next   1. Open the NMS and create your account (the first one is the admin)." \
+		"       2. Set up your network on its Deploy page." \
+		${bg:+"" "$bg"}
 }
 # a product's agents on a server installed before (the choice only grows: the deploy agent keeps it)
 cmd_add() {
