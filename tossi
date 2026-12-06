@@ -468,7 +468,7 @@ cmd_install() {
 	mkdir -p logs
 	py_yaml
 	echo
-	ui_box "$C_RUN" "" "TOSSI-DEPLOY $(version)  ·  $(hostname -s)" "Kubernetes, the TOSSI NMS and its agents on this server. TossiCore is deployed from the NMS."
+	ui_box "$C_RUN" "" "TOSSI-DEPLOY $(version)  ·  $(hostname -s)" "Kubernetes, the TOSSI NMS and the deploy agents on this server. Every network is then deployed from the NMS."
 	echo
 	local tc=$SECONDS
 	release_files
