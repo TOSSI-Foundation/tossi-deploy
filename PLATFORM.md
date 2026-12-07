@@ -21,7 +21,7 @@ Contents: [Pieces](#the-pieces) · [Architecture](#architecture) · [TossiCore](
 | SMO ops agent | `nms185/smo-ops-agent` (copied to `smo-ops/smo-ops-agent`, gitignored), [deps/smo-ops](deps/smo-ops) | watches the SMO the deploy agent installed, lets the model debug what is wrong and fixes it as the autonomy level allows (L1 at install: proposes only); waits while the deploy agent works |
 | Near-RT RIC deploy agent | `nms185/ric-agent` (copied to `ric/ric-agent`, gitignored), [deps/ric](deps/ric) | installs and watches the O-RAN SC Near-RT RIC (`ric-plt/ric-dep`, the M release) on this server's Kubernetes, or on another server the agents reach over SSH; tells the SMO deploy agent where the RIC's A1 interface is, so the SMO's PMS can manage it; plain Python, no model |
 | O1 integration agent | `nms185/o1-agent` (copied to `o1/o1-agent`, gitignored), [deps/o1](deps/o1) | connects each RAN to the SMO over O1: one pod per RAN (the NETCONF server and the O1 adapter) on the RAN's own cluster, the RAN mounted in the SMO's SDNC, and a check of the data path from the gNB to the PM consumer; plain Python, no model. Runs on the SMO server |
-| RAN services | `ran-services` image, [deps/ran](deps/ran) | live backend for the RAN pages + the RAN layer agents |
+| RAN services | `ran-services` image, [deps/ran](deps/ran) | live backend for the RAN pages (`ran-live`) |
 | gNB | `OCUDU-RAN` (OCUDU 26.10 + TOSSI changes) | the RAN images (`tossi-ran-*`) are built from it |
 | TossiKB (optional) | `tossikb` image | the agents' knowledge base: 3GPP specs, core and RAN code, known quirks |
 
@@ -41,12 +41,11 @@ flowchart LR
     subgraph nmsns["tossi-nms"]
       NMS["TOSSI NMS<br/>UI + Go backend<br/>MongoDB"]
       LIVE["ran-live :8102"]
-      LA["ran-agents :8100<br/>RAN layer agents, MCP"]
     end
     subgraph an["tossi-anaf"]
       MA["master-agent<br/>judge, fleet supervisor<br/>status :30890"]
       IA["infra-agent<br/>the executor"]
-      SA["core + RAN agents<br/>cp, upf, cu, du"]
+      SA["core + RAN agents<br/>cp, upf, ran-layers"]
       TG["toolgateway :8181"]
       REG["tossi-anaf-registry<br/>tossi-anaf-orchestration"]
       TEI["tei-embed (bge-m3)"]
@@ -103,7 +102,6 @@ then routed, with the target's token added on the way:
 | `/api/smo-ops*` | SMO ops agent (:8101) | `TOSSI_SMO_OPS_URL`, `TOSSI_SMO_OPS_TOKEN` |
 | `/api/ric*` | Near-RT RIC deploy agent (:8102); any signed-in user reads, only admins deploy, reinstall, keep or stop | `TOSSI_RIC_URL`, `TOSSI_RIC_TOKEN` |
 | `/api/o1*` | O1 integration agent (:8098); any signed-in user reads and asks for a check, only admins add or change a RAN (its body carries the RAN cluster's kubeconfig), deploy, stop, set the PM consumer, verify (the deep verify writes to the gNB) or take the support bundle | `TOSSI_O1_URL`, `TOSSI_O1_TOKEN` |
-| `/api/ran/agents*` | RAN layer agents (:8100) | `TOSSI_RAN_AGENTS_URL`, `TOSSI_RAN_AGENTS_TOKEN` |
 | everything else under `/api/ran` | RAN live backend (:8102), which reads each gNB's remote-control WebSocket | `TOSSI_RAN_URL`, `TOSSI_RAN_LIVE_TOKEN` |
 | core deploy, servers, links, TossiKB | TossiCore deploy agent (:8095, `/api/deploy/...`) | platform install |
 | agents, incidents, changes, intent, models | Tossi ANAF master (status API, NodePort 30890) | platform install |
@@ -127,7 +125,7 @@ NMS Deploy page, on this server or any connected one.
 
 | Namespace / unit | What | Ports |
 |---|---|---|
-| `tossi-nms` | NMS, its MongoDB, `ran-live`, `ran-agents` | 5000 (UI + API), 5001 (`/nfconfig` for the NFs), 8102, 8100 |
+| `tossi-nms` | NMS, its MongoDB, `ran-live` | 5000 (UI + API), 5001 (`/nfconfig` for the NFs), 8102 |
 | `tossi-anaf` | Tossi ANAF agents, tool gateway, A2A-T spine, TEI, sandbox | 30890 (master status, NodePort), 8000 (each agent's A2A), 8181, 5000/5001 (registry/orchestration, in-cluster) |
 | `monitoring` | Prometheus | 9090 |
 | `tossi-core` | TossiCore NFs, UPF, MongoDB, Kafka | 38412/SCTP (AMF N2), 8805 (PFCP), 2152 (GTP-U) |
@@ -257,23 +255,22 @@ differs from the running one, the new code must import in a separate process fir
 
 ## The agentic side
 
-There are three families of agents. All of them change nothing on their own unless the operator lets them.
+There are two families of agents. All of them change nothing on their own unless the operator lets them.
 
 | Family | Watches | Runs in | Driven by |
 |---|---|---|---|
-| **Tossi ANAF** | TossiCore, the cluster and the CU/DU | `tossi-anaf` namespace | measured facts; an LLM for open diagnoses |
-| **RAN layer agents** | each gNB's PHY, MAC, RLC, PDCP, RRC, slices, RU | `ran-agents` in `tossi-nms` | cheap detectors wake an LLM loop over typed tools |
+| **Tossi ANAF** | TossiCore, the cluster and each RAN stack (its CU, DUs and layers) | `tossi-anaf` namespace | measured facts; an LLM for open diagnoses |
 | **Deploy agent chat** | the RAN stacks and their deploy jobs | RAN deploy agent | the operator's questions |
 
 ### Tossi ANAF components
 
 | Component | Role |
 |---|---|
-| `master-agent` | the judge (`MASTER_MODE=judge`, every 30 s): collects facts from every agent, opens and closes incidents, decides what may act, keeps leases and act tokens. Its **fleet supervisor** starts the core/RAN agent templates for each stack it watches, on whichever server. Serves the status API the NMS reads (NodePort 30890) and the A2A endpoint. Reads the RAN layer agents' state as facts and puts their cards in the registry. |
+| `master-agent` | the judge (`MASTER_MODE=judge`, every 30 s): collects facts from every agent, opens and closes incidents, decides what may act, keeps leases and act tokens. Its **fleet supervisor** starts the core/RAN agent templates for each stack it watches, on whichever server. Serves the status API the NMS reads (NodePort 30890) and the A2A endpoint. |
 | `infra-agent` | **the executor**: the one agent allowed to change things (`TOSSIANAF_EXECUTORS=infra-agent`). Privileged with host PID, so it can `nsenter` for `crictl` / `systemctl`. Reads nodes, pods, logs and events cluster-wide; can delete pods. Runs the LAN scan for new servers. |
 | `tossicore-cp-agent` | watches the control-plane NFs (readiness, registrations, KPIs) |
 | `tossicore-upf-agent` | watches the user plane (PFCP association, data path, routes host vs UPF pod) |
-| `cu-agent`, `du-agent` | watch the OCUDU CU and DU (`ocudu` namespace): their pods, ConfigMaps and remote commands (`log` on the CU; `log`, `tx_gain`, `rx_gain` on the DU); the AMF's readiness from the cp-agent as a dependency |
+| `ran-layers-agent` | one RAN stack: its CUs and DUs (pods, ConfigMaps, remote control) and their layers; repairs and layer changes with their undo, the AMF's readiness from the cp-agent as a dependency (see RAN layers agent below) |
 | `toolgateway` | every tool call from every agent goes through it (`TOSSIANAF_TOOLGATEWAY_MANDATORY=1`), checked against the agent and operator tokens, and audited to `gateway-audit.jsonl` |
 | `tossi-anaf-registry`, `tossi-anaf-orchestration` | the A2A-T spine: agent cards and discovery, and multi-agent orchestration (with its own LLM chat settings) |
 | `tei-embed` | the embedding model (bge-m3 on CPU) the agents' learning memory uses |
@@ -348,30 +345,25 @@ one file.
 Settings for Tossi ANAF at install are under `Tossi ANAF:` in [vars/main.yml](vars/main.yml): namespace, `freeze`,
 `sandbox`, `llm`, the core's namespace and database, and the CU/DU names the RAN agents watch.
 
-### RAN layer agents
+### RAN layers agent
 
-PHY, MAC, RLC, PDCP, RRC, slice, RU, healer and supervisor agents. Each is an LLM loop over typed tools, woken by cheap
-detectors. They belong to the dashboard (`nms185/ran-agents`) and appear under the DU / CU / supervisor in the Agents
-page's RAN column.
+One agent per RAN stack, in `tossi-anaf` beside the core agents (`ran-layers-agent`, a further stack's
+`ran-layers-agent-<server>`, started by the master's fleet supervisor). Since 2026-12-07 it does what the CU agent, the
+DU agent and the RAN team's layer agents (`ran-agents`) did; they are retired and removed on upgrade, and what the CU and
+DU agents learned is its own (`AGENT_FORMER_NAMES`).
 
-- **Authority:** every tool has a ceiling from L0 (observe) to L3 (act with approval). Agents start at L1 (recommend);
-  the operator raises them to L2; a rollback demotes back to L1.
-- **Safety:** every call goes through a fail-closed gateway into a hash-chained ledger. An assurance check compares KPIs
-  before and after a change and rolls it back if worse. The kill switch drops every grant to L0 and resets the
-  link-adaptation policies. A master lease keeps one instance acting.
-- **Data classes:** ETSI ENI 059 classes 1–4; MCP clients get up to class 2, agents up to 4.
-- **MCP:** the same tools at `/mcp` (streamable HTTP), for outside clients.
-- **Tools:**
-  - observe: cells, UEs, layer telemetry, KPIs, alarms, slices, processes, servers, RU state, gNB config, knowledge
-    search;
-  - explain: UE, action, logs;
-  - simulate: `what_if` (answers "unavailable" until the digital twin exists);
-  - configure: bar/unbar and lock/unlock cells, slice ratio, SSB power, UE handover, mobility reports, process restart,
-    UE scheduling, UE release, gNB config, RU gain and timing, link-adaptation policy, raw command.
-- **Kubernetes:** they find gNB/DU pods by label, read the ConfigMap volume with "config" in its name, and talk to the
-  gNB's remote control (127.0.0.1:8001 on host-network pods, else the pod IP). A config change patches the ConfigMap,
-  then restarts the pod.
-- **LLM:** connections are added on Agents › RAN agents; there is no built-in provider.
+- **Watches:** every CU (combined or split CU-CP / CU-UP) and DU of its stack (N2, F1, E1, N3, cells, HARQ, BLER, RACH,
+  fronthaul timing, the radio, the host prerequisites), and each layer: PHY, MAC, RLC, PDCP, RRC, slice, RU, on the
+  layer agents' thresholds. A failing layer gets an AI specialist's recommendation (System › AI model).
+- **Changes:** the CU and DU repairs, and the layer changes: bar/unbar and lock/unlock cells, slice ratio, SSB power, RU
+  gain and TX time offset, UE scheduling, UE release, handover, mobility reports, link adaptation policy, gNB start-up
+  settings, dApp state and config; the operator's own link adaptation reset and console command. Each returns its undo.
+- **Safety:** every change goes through the tool gateway; changes that remove service, cannot be undone or restart the
+  gNB need an admin's approval (Agents › Changes). A change with an expected effect is measured and undone when it made
+  things worse, and its layer then needs approval for 6 hours. Every change and refusal is in a hash-chained log.
+- **Brakes** (Agents › RAN layers agent): the autonomy level (observe, recommend, act) and the kill switch, which stops
+  every change of its own, drops the autonomy to observe, puts link adaptation back off, deactivates every active dApp
+  and declines its waiting requests. An admin's own action and the undo of its own change still run.
 
 ### RAN deploy agent chat
 
@@ -428,9 +420,8 @@ are 24-hour in the operator's chosen zone. Exports never contain keys.
 ### TOSSI Agents
 
 - **Agents:** one column per family. Each agent's checks, failing ones first; a number keeps its unit; a silent
-  agent's checks are shown as its last report. The RAN column is an org chart: DU, CU and RU agents with their layer
-  agents under them. **RAN agents** (`?view=ran`) manages the RAN layer agents: authority levels, grants, kill switch,
-  LLM connections.
+  agent's checks are shown as its last report. The RAN column has each RAN stack's RAN layers agent. **RAN layers agent** (`?view=ran-layers`): its layers with their advice, its change log, the
+  autonomy level and the kill switch.
 - **Incidents:** every incident's steps as the agents recorded them, how long it took and how it ended (fixed, cleared
   without a fix, still open), the recurring tag, and a summary of what is open and what was resolved in 24 h.
 - **Changes:** change requests with their exact parameter changes, impact, plan, check and undo, and the executor's
