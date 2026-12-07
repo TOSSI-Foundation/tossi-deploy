@@ -7,7 +7,8 @@ Without it the cluster's kubelet asks Docker Hub for every image at once, and ag
 answers a burst of anonymous requests from one internet address with 401/429 for a while, and the install scripts then
 wait out 60 retries per missing image (Kafka missing: 10 min, then 10 more for its users). Here the server's own
 containerd pulls them (crictl, no login: the images are public), one by one; Docker Hub's "slow down" (429, 401,
-failed to authorize, a dropped connection) is waited out (30 s, 1, 2, 4 min) and asked again. What still cannot be pulled
+failed to authorize) and every network error (a TLS handshake timeout, a dropped connection, a 5xx) are waited out
+(30 s, 1, 2, 4 min) and asked again; only an image that is not there stops at once. What still cannot be pulled
 stops the deploy before anything is installed, with the reason. PARALLEL images are pulled at the same time
 (TOSSI_PULL_PARALLEL on the server overrides it): a few connections fill a line one connection cannot, on a slow line and a
 fast one alike; each image is still asked for once, so Docker Hub sees no more requests than before.
@@ -26,22 +27,26 @@ TIMEOUT_S = 4 * 3600                     # the whole pull (~10 GB at ~1 MB/s is 
 PARALLEL = 3                             # images pulled at the same time
 
 
-def script(refs: list[str]) -> str:
+def script(refs: list[str], parallel: int | None = None) -> str:
     refs = [r for r in refs if REF.fullmatch(r)]
     total = len(refs)
     return f"""set -u
 command -v crictl >/dev/null 2>&1 || {{ echo "@@NOCRICTL"; exit 0; }}
 waits=${{TOSSI_PULL_WAITS:-{WAITS}}}
-par=${{TOSSI_PULL_PARALLEL:-{PARALLEL}}}
+par=${{TOSSI_PULL_PARALLEL:-{parallel or PARALLEL}}}
 one() {{
-  local ref=$1 n=$2 t0 ok=0 out="" try=0 w
+  local ref=$1 n=$2 t0 ok=0 out="" try=0 w why=""
   if crictl inspecti -q "docker.io/$ref" >/dev/null 2>&1; then echo "@@HERE $ref ($n of {total})"; return; fi
   t0=$(date +%s)
   for w in 0 $waits; do
     try=$((try+1))
-    if [ "$try" -gt 1 ]; then echo "@@WAIT $ref: Docker Hub asked to slow down, asking again in $w s"; sleep "$w"; fi
+    if [ "$try" -gt 1 ]; then echo "@@WAIT $ref: $why, asking again in $w s"; sleep "$w"; fi
     out=$(crictl pull "docker.io/$ref" 2>&1) && {{ ok=1; break; }}
-    case "$out" in *429*|*"Too Many Requests"*|*toomanyrequests*|*401*|*"failed to authorize"*|*"i/o timeout"*|*"connection reset"*|*EOF*) ;; *) break;; esac
+    # the image is not there: asking again changes nothing. Anything else (a TLS handshake or DNS timeout, a dropped
+    # connection, a 5xx, Docker Hub's "slow down") is the line or Docker Hub for a moment: waited out and asked again
+    case "$out" in *"not found"*|*"manifest unknown"*|*"invalid reference"*) break;; esac
+    case "$out" in *429*|*"Too Many Requests"*|*toomanyrequests*|*401*|*"failed to authorize"*) why="Docker Hub asked to slow down";;
+      *) why="Docker Hub did not answer ($(printf '%s' "$out" | tail -1 | sed 's/.*: //' | tr -d '\\r' | cut -c1-60))";; esac
   done
   if [ "$ok" = 1 ]; then echo "@@PULLED $ref ($n of {total}, $(( $(date +%s) - t0 )) s)"
   else echo "@@FAILED $ref $(printf '%s' "$out" | tail -1 | tr -d '\\r' | cut -c1-220)"; fi
@@ -70,6 +75,11 @@ def parse(out: str) -> tuple[list[str], list[str], dict[str, str]]:
         elif p[0] == "@@FAILED":
             failed[p[1]] = p[2] if len(p) > 2 else ""
     return pulled, here, failed
+
+
+def missing(why: str) -> bool:
+    """The image is not on the hub: asking again changes nothing (any other failure is the line or the hub for a moment)."""
+    return any(w in (why or "") for w in ("not found", "manifest unknown", "invalid reference", "NOT FOUND"))
 
 
 def no_crictl(out: str) -> bool:
