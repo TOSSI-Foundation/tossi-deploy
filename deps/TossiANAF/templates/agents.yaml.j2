@@ -225,7 +225,8 @@ kind: Service
 metadata: {name: infra-agent, namespace: {{ ns }}}
 spec: {selector: {app: infra-agent}, ports: [{port: 8000, targetPort: 8000}]}
 {% for a in [{"name": "tossicore-cp-agent", "module": "tossicore_cp_agent"}, {"name": "tossicore-upf-agent", "module": "tossicore_upf_agent"},
-              {"name": "cu-agent", "module": "cu_agent"}, {"name": "du-agent", "module": "du_agent"}] %}
+              {"name": "cu-agent", "module": "cu_agent"}, {"name": "du-agent", "module": "du_agent"},
+              {"name": "ran-layers-agent", "module": "ran_layers_agent"}] %}
 ---
 # {{ a.name }}: a template at 0 replicas; the fleet supervisor runs it when the operator watches (or the deploy agent
 # deploys) its stack on a server, with that stack's target and access
@@ -248,11 +249,16 @@ spec:
                 {name: AGENT_ADVERTISE_URL, value: "http://{{ a.name }}.{{ ns }}:8000"},
                 {# the RAN agents execute their own stack's repairs (ocudu-agent-config lists them as executors): frozen only when the install freezes all #}
                 {name: TOSSIANAF_FREEZE_ACTIONS, value: "{{ TossiANAF.freeze if a.module in ('cu_agent', 'du_agent') else 'on' }}"}, {name: TOSSIANAF_GOVERNANCE_MODE, value: "off"},
+{% if a.module == "ran_layers_agent" %}
+                {# one RAN stack's CU and DU in one agent (2026-12-07): beside the CU and DU agents it only watches (its
+                   facts are published, its diagnosis is not, it changes nothing) until it takes over from them #}
+                {name: TOSSIANAF_SHADOW, value: "on"},
+{% endif %}
                 {name: AGENT_MAX_STATE_CHANGES, value: "0"},
                 {name: AGENT_SELF_MONITOR, value: "on"}, {name: SELF_MONITOR_INTERVAL_S, value: "60"},
                 {name: TOSSIANAF_STOP_WAIT_S, value: "{{ grace - 40 }}"},
                 {{ token("TOSSIANAF_AGENT_TOKEN", "TOSSIANAF_AGENT_TOKEN") }}]
-          envFrom: [{configMapRef: {name: tossi-anaf-config}}{% if a.module in ("cu_agent", "du_agent") %}, {configMapRef: {name: ocudu-agent-config}}{% endif %}, {secretRef: {name: tossi-anaf-models, optional: true}}, {secretRef: {name: tossi-anaf-kb, optional: true}}{{ site(a.name) }}]
+          envFrom: [{configMapRef: {name: tossi-anaf-config}}{% if a.module in ("cu_agent", "du_agent", "ran_layers_agent") %}, {configMapRef: {name: ocudu-agent-config}}{% endif %}, {secretRef: {name: tossi-anaf-models, optional: true}}, {secretRef: {name: tossi-anaf-kb, optional: true}}{{ site(a.name) }}]
           ports: [{containerPort: 8000}]
 {{ ready() }}          volumeMounts: [{name: state, mountPath: "{{ state_dir }}"}]
       volumes: [{name: state, hostPath: {path: "{{ state_dir }}", type: DirectoryOrCreate}}]
