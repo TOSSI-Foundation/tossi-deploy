@@ -76,6 +76,24 @@
       changed_when: false
       tags: install
 
+    # an apply never removes a key taken out of a Secret's stringData: what only the layer agents used goes here
+    - name: the retired RAN layer agents' settings taken out of ran-live's
+      ansible.builtin.shell: |
+        for k in TOSSI_AGENTS_TOKEN TOSSI_MASTER_LEASE_URL TOSSI_MASTER_LEASE_TOKEN; do
+          if [ -n "$({{ kubectl }} -n {{ ns }} get secret ran-services-env -o jsonpath="{.data.$k}" 2>/dev/null)" ]; then
+            {{ kubectl }} -n {{ ns }} patch secret ran-services-env --type=json -p "[{\"op\":\"remove\",\"path\":\"/data/$k\"}]" >/dev/null && echo "@@CHANGED $k"
+          fi
+        done
+      args: {executable: /bin/bash}
+      register: live_unset
+      changed_when: "'@@CHANGED' in live_unset.stdout"
+      tags: install
+
+    - name: ran-live restarted without them
+      ansible.builtin.command: "{{ kubectl }} -n {{ ns }} rollout restart deploy/ran-live"
+      when: live_unset is changed
+      tags: install
+
     - name: the retired RAN layer agents removed (their state in /var/lib/tossi/ran-agents stays)
       ansible.builtin.command: "{{ kubectl }} -n {{ ns }} delete deploy/ran-agents svc/ran-agents --ignore-not-found"
       register: ran_retired

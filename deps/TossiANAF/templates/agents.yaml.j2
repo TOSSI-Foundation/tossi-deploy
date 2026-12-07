@@ -221,7 +221,7 @@ apiVersion: v1
 kind: Service
 metadata: {name: infra-agent, namespace: {{ ns }}}
 spec: {selector: {app: infra-agent}, ports: [{port: 8000, targetPort: 8000}]}
-{#- one agent per RAN stack (2026-12-07): the RAN layers agent took over from the CU agent, the DU agent and the RAN
+{# one agent per RAN stack (2026-12-07): the RAN layers agent took over from the CU agent, the DU agent and the RAN
     team's layer agents; their Deployments are removed after the apply (TossiANAF.yml) #}
 {% for a in [{"name": "tossicore-cp-agent", "module": "tossicore_cp_agent"}, {"name": "tossicore-upf-agent", "module": "tossicore_upf_agent"},
               {"name": "ran-layers-agent", "module": "ran_layers_agent"}] %}

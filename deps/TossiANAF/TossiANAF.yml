@@ -167,6 +167,19 @@
       become: true
       tags: install
 
+    # it ran in shadow beside them (phases 1 to 4): an apply removes only what it applied itself, and the master's fleet
+    # keeps the live Deployment's settings, so the shadow setting is taken off here once
+    - name: the RAN layers agent out of shadow
+      ansible.builtin.shell: |
+        d={{ TossiANAF.namespace }}
+        if {{ kubectl }} -n $d get deploy/ran-layers-agent -o jsonpath='{.spec.template.spec.containers[0].env[*].name}' 2>/dev/null | tr ' ' '\n' | grep -qx TOSSIANAF_SHADOW; then
+          {{ kubectl }} -n $d set env deploy/ran-layers-agent TOSSIANAF_SHADOW- && echo "@@CHANGED"
+        fi
+      register: unshadowed
+      changed_when: "'@@CHANGED' in unshadowed.stdout"
+      become: true
+      tags: install
+
     # a pod reads its settings when it starts: changed settings with an unchanged image left the agents on the old ones
     # (2026-10-29: semantic memory switched on in the ConfigMap, every agent still ran with it off)
     - name: agents restarted onto changed settings (the ones this apply did not already roll)
@@ -231,6 +244,26 @@
         --ignore-not-found
       register: nms_retired
       changed_when: "' deleted' in nms_retired.stdout"
+      become: true
+      tags: nms
+
+    # an apply never removes a key taken out of a Secret's stringData: the retired layer agents' address and token go here
+    - name: the retired RAN layer agents' settings taken out of the NMS's
+      ansible.builtin.shell: |
+        for k in TOSSI_RAN_AGENTS_URL TOSSI_RAN_AGENTS_TOKEN; do
+          if [ -n "$({{ kubectl }} -n tossi-nms get secret nms-env -o jsonpath="{.data.$k}" 2>/dev/null)" ]; then
+            {{ kubectl }} -n tossi-nms patch secret nms-env --type=json -p "[{\"op\":\"remove\",\"path\":\"/data/$k\"}]" >/dev/null && echo "@@CHANGED $k"
+          fi
+        done
+      args: {executable: /bin/bash}
+      register: nms_unset
+      changed_when: "'@@CHANGED' in nms_unset.stdout"
+      become: true
+      tags: nms
+
+    - name: the NMS restarted without them
+      ansible.builtin.command: "{{ kubectl }} -n tossi-nms rollout restart deploy/nms"
+      when: nms_unset is changed
       become: true
       tags: nms
 
