@@ -189,7 +189,7 @@ preflight() {
 	cpus=$(nproc)
 	[ "$cpus" -ge 4 ] && ok "$cpus CPUs" || warn "$cpus CPUs: 4 or more recommended (things will be slow or not all start)"
 	mem=$(awk '/MemTotal/{print int($2/1048576)}' /proc/meminfo)
-	[ "$mem" -ge 15 ] && ok "${mem} GB RAM" || warn "${mem} GB RAM: 16 GB or more recommended (not all parts may start)"
+	[ "$mem" -ge 31 ] && ok "${mem} GB RAM" || warn "${mem} GB RAM: 32 GB or more recommended for all of TOSSI (core, NMS, agents, RAN); the agents' learning memory stays off under 32 GB"
 	disk=$(df -BG --output=avail / | tail -1 | tr -dc 0-9)
 	[ "$disk" -ge 15 ] && ok "${disk} GB free disk" || warn "${disk} GB free disk: 15 GB or more recommended (Kubernetes evicts pods below 5 GB)"
 	sudo_ok && ok "sudo" || { bad "sudo did not accept a password: run this command in a terminal to be asked for it (or export TOSSI_SUDO_PASS)"; fails=1; }

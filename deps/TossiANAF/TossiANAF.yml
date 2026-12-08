@@ -435,7 +435,7 @@
             if p["metadata"]["name"].startswith("tei-embed"):
                 continue
             used += sum(q(((c.get("resources") or {}).get("requests") or {}).get("memory")) for c in p["spec"]["containers"])
-        print(int((alloc - used) / 1024**3))
+        print(int((alloc - used) / 1024**3), int(alloc / 1024**3))   # unreserved, and the whole memory of the server
         PY
         rm -f /tmp/tossi-tei-nodes.json /tmp/tossi-tei-pods.json
       register: tei_free
@@ -446,12 +446,27 @@
     # a server with room: the usual TEI (12Gi reserved, 16Gi ceiling, batch 8192). Less room: a smaller batch, so TEI
     # needs less, and a ceiling equal to what it reserves, so it can never take the memory of the server's other
     # workloads (live 2026-12-02: 7Gi reserved but a 16Gi ceiling on a 15 GB server took 10.9 GB and stalled the node)
+    # by the server's whole memory first (operator 2026-12-08: "learning memory runs fully where there is sufficient
+    # RAM, less where less, not where there is none"): the rest of TOSSI (core, NMS, MongoDB, Kafka, RAN, agents)
+    # reserves little but uses much, so "unreserved" alone gave TEI 12Gi on an 18 GB VM, which then ran out of memory
+    # (load 166, SSH gone). 48 GB and more: the full TEI; 32-48: a smaller one; under 32: none. Never more than the
+    # unreserved memory less 3Gi either
+    - name: the memory numbers
+      ansible.builtin.set_fact:
+        tei_unres: "{{ (tei_free.stdout.split() | first | default(0)) | int }}"
+        tei_total: "{{ (tei_free.stdout.split() | last | default(0)) | int }}"
+      tags: learning
+
     - name: TEI's size on this server
       ansible.builtin.set_fact:
         tei_gib: >-
-          {{ 12 if (tei_free.stdout | int) >= 15 else ([(tei_free.stdout | int) - 3, 10] | min if (tei_free.stdout | int) - 3 >= 4 else 0) }}
-        tei_batch: >-
-          {{ 8192 if (tei_free.stdout | int) >= 15 else (4096 if (tei_free.stdout | int) - 3 >= 6 else 2048) }}
+          {% set want = 12 if (tei_total | int) >= 48 else (6 if (tei_total | int) >= 32 else 0) %}{{
+          want if (tei_unres | int) - 3 >= want else (((tei_unres | int) - 3) if want > 0 and (tei_unres | int) - 3 >= 4 else 0) }}
+      tags: learning
+
+    - name: TEI's batch on this server
+      ansible.builtin.set_fact:
+        tei_batch: "{{ 8192 if (tei_gib | int) >= 12 else (4096 if (tei_gib | int) >= 6 else 2048) }}"
       tags: learning
 
     - name: TEI's size in the manifest (a smaller server)
@@ -464,12 +479,12 @@
     - name: TEI on this server
       ansible.builtin.debug:
         msg: >-
-          {{ 'TEI gets ' ~ tei_gib ~ 'Gi, batch ' ~ tei_batch ~ ' (this server has ' ~ tei_free.stdout ~ 'Gi unreserved)' if tei_gib | int > 0 else
-             'TEI stays off: this server has only ' ~ tei_free.stdout ~ 'Gi unreserved; the agents work without the embedding search' }}
+          {{ 'TEI gets ' ~ tei_gib ~ 'Gi, batch ' ~ tei_batch ~ ' (this server: ' ~ tei_total ~ 'Gi, ' ~ tei_unres ~ 'Gi unreserved)' if tei_gib | int > 0 else
+             'TEI stays off: this server has ' ~ tei_total ~ 'Gi (' ~ tei_unres ~ 'Gi unreserved); the agents work without the embedding search' }}
       tags: learning
 
     # the install screen shows task names: why the learning memory stays off is said there, in one line (Q273)
-    - name: "learning memory off: {{ tei_free.stdout | int }} GB free on this server, it needs 7 (the agents work without it)"
+    - name: "learning memory off: this server has {{ tei_total }} GB, it needs 32 (the agents work without it)"
       ansible.builtin.debug: {msg: "TEI stays off"}
       when: tei_gib | int == 0
       tags: learning
