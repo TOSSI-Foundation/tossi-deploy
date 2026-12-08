@@ -1,6 +1,6 @@
 #!/bin/sh
 
-# Copyright 2026 coRAN LABS Private Limited
+# Copyright 2026 TOSSI Foundation
 # Copyright 2024-present Intel Corporation
 # Copyright 2020-present Open Networking Foundation
 #

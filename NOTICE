@@ -23,7 +23,7 @@ This repository also contains:
   Foundation, Intel Corporation and the Aether Project (Linux Foundation), Apache-2.0. Its
   5g-control-plane chart includes the Bitnami MongoDB and Kafka charts
   (https://github.com/bitnami/charts), Copyright Broadcom, Inc., Apache-2.0. The NWDAF templates
-  carry a coRAN LABS Private Limited copyright line, Apache-2.0.
+  are TOSSI Foundation additions, Apache-2.0.
 - deps/5gc/roles/core/files/eupf-chart/: the eUPF Helm chart from Edgecom eUPF
   (https://github.com/edgecomllc/eupf), Copyright 2023-2025 Edgecom LLC, Apache-2.0.
 - ims/kamailio/config/: the TOSSI IMS P-, I- and S-CSCF configuration from TOSSI-Foundation/kamailio.
