@@ -126,13 +126,30 @@
       no_log: true
       tags: install
 
+    # one clean path for the configs, used by find and the template alike: find returns clean paths, and the template
+    # kept only those under ".../deps/ims/../../ims/...", so it kept none, wrote the CSCFs' ConfigMaps EMPTY and every
+    # CSCF crashed ("loading config file(/cfg/kamailio.cfg): No such file", live 2026-12-08 three, ansible-core 2.17)
+    - name: where the Kamailio configs are
+      ansible.builtin.set_fact:
+        ims_cfg_root: "{{ (playbook_dir ~ '/../../ims/kamailio/config') | realpath }}"
+      tags: install
+
     - name: the Kamailio configs (the release's, filled in for this server)
       ansible.builtin.find:
-        paths: "{{ playbook_dir }}/../../ims/kamailio/config"
+        paths: "{{ ims_cfg_root }}"
         recurse: true
         file_type: file
       delegate_to: localhost
       register: ims_cfg
+      tags: install
+
+    # an empty config crashes the CSCF: never applied, the deploy stops here and says which is missing
+    - name: every CSCF has its kamailio.cfg
+      ansible.builtin.assert:
+        that: "ims_cfg.files | map(attribute='path') | select('match', (ims_cfg_root ~ '/' ~ item ~ '/kamailio.cfg') | regex_escape) | list | length == 1"
+        fail_msg: "no {{ item }}/kamailio.cfg under {{ ims_cfg_root }}: the release's ims/kamailio/config is incomplete"
+        quiet: true
+      loop: [pcscf, icscf, scscf]
       tags: install
 
     - name: the IMS (rendered)
@@ -142,7 +159,7 @@
         mode: "0600"
       vars:
         db_pass: "{{ ims_pw.stdout | b64decode }}"
-        cfg_root: "{{ playbook_dir }}/../../ims/kamailio/config"
+        cfg_root: "{{ ims_cfg_root }}"
       no_log: true
       tags: install
 
