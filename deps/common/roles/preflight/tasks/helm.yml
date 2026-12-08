@@ -39,6 +39,34 @@
   tags:
     - always
 
+# a plugin listed but not runnable (live 2026-12-08 three: helm-diff installed 10-31 without its bin/diff, its install
+# hook's download had failed) passed the "listed" check, and every UPGRADE of the core then stopped with "fork/exec
+# .../helm-diff/bin/diff: no such file" (a fresh install never calls diff, so it showed only weeks later). It is run
+# here; a broken one is removed, then installed again below (or, if that download fails too, Helm works without it)
+- name: does the helm-diff plugin run
+  ansible.builtin.command:
+    argv: [helm, diff, version]
+  register: helm_diff_runs
+  changed_when: false
+  failed_when: false
+  when:
+    - inventory_hostname in groups['master_nodes']
+    - "(helm_plugin_list.stdout | default('')) is regex('(?m)^\\s*diff\\s')"
+  tags:
+    - always
+
+- name: remove a broken helm-diff plugin
+  ansible.builtin.command:
+    argv: [helm, plugin, uninstall, diff]
+  changed_when: true
+  failed_when: false
+  when:
+    - inventory_hostname in groups['master_nodes']
+    - helm_diff_runs.rc is defined
+    - helm_diff_runs.rc != 0
+  tags:
+    - always
+
 - name: install helm-diff plugin for accurate idempotency checks
   ansible.builtin.command:
     argv:
@@ -54,7 +82,7 @@
   when:
     - inventory_hostname in groups['master_nodes']
     - not (airgapped.enabled | default(false) | bool)
-    - "(helm_plugin_list.stdout | default('')) is not regex('(?m)^\\s*diff\\s')"
+    - "(helm_plugin_list.stdout | default('')) is not regex('(?m)^\\s*diff\\s') or (helm_diff_runs.rc is defined and helm_diff_runs.rc != 0)"
   tags:
     - always
 
