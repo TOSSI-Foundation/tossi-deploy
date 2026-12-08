@@ -150,7 +150,27 @@ py_yaml() {
 
 sudo_ok() {
 	if sudo -n true 2>/dev/null; then return 0; fi
-	[ -n "${TOSSI_SUDO_PASS:-}" ] && echo "$TOSSI_SUDO_PASS" | sudo -S -v 2>/dev/null
+	if [ -n "${TOSSI_SUDO_PASS:-}" ] && printf '%s\n' "$TOSSI_SUDO_PASS" | sudo -S -p "" -v 2>/dev/null; then sudo_keepalive; return 0; fi
+	[ -t 0 ] && { : </dev/tty; } 2>/dev/null || return 1
+	local pw try
+	for try in 1 2 3; do
+		printf ' sudo password for %s: ' "$(id -un)" >/dev/tty
+		IFS= read -rs pw </dev/tty || return 1
+		printf '\n' >/dev/tty
+		if [ -n "$pw" ] && printf '%s\n' "$pw" | sudo -S -p "" -v 2>/dev/null; then
+			export TOSSI_SUDO_PASS=$pw
+			sudo_keepalive
+			return 0
+		fi
+		[ "$try" = 3 ] || printf ' %s\n' "that password did not work: try again" >/dev/tty
+	done
+	return 1
+}
+
+sudo_keepalive() {
+	[ -n "${SUDO_KEEP:-}" ] && return 0
+	(while kill -0 $$ 2>/dev/null; do sudo -n -v 2>/dev/null; sleep 50; done) </dev/null >/dev/null 2>&1 &
+	SUDO_KEEP=$!
 }
 
 # ---------------------------------------------------------------- preflight
@@ -172,7 +192,7 @@ preflight() {
 	[ "$mem" -ge 15 ] && ok "${mem} GB RAM" || warn "${mem} GB RAM: 16 GB or more recommended (not all parts may start)"
 	disk=$(df -BG --output=avail / | tail -1 | tr -dc 0-9)
 	[ "$disk" -ge 15 ] && ok "${disk} GB free disk" || warn "${disk} GB free disk: 15 GB or more recommended (Kubernetes evicts pods below 5 GB)"
-	sudo_ok && ok "sudo" || { bad "sudo needs a password: export TOSSI_SUDO_PASS or allow passwordless sudo"; fails=1; }
+	sudo_ok && ok "sudo" || { bad "sudo did not accept a password: run this command in a terminal to be asked for it (or export TOSSI_SUDO_PASS)"; fails=1; }
 	if command -v ufw >/dev/null && grep -q "Status: active" <<<"$(sudo ufw status 2>/dev/null)"; then warn "ufw is active: it can block the cluster's traffic (sudo ufw disable)"; else ok "no host firewall"; fi
 	[ "$(sysctl -n net.ipv6.conf.all.disable_ipv6 2>/dev/null || echo 0)" = 0 ] && ok "IPv6 enabled" || warn "IPv6 is disabled: some parts expect it"
 	if [ "$upf" = eupf ]; then
@@ -208,7 +228,7 @@ EOF
 	{
 		sed "s/^node1 ansible_host=.*/node1 ansible_host=127.0.0.1 ansible_user=$user/" hosts.ini
 	} > hosts.local.ini
-	if ! sudo -n true 2>/dev/null && [ -n "${TOSSI_SUDO_PASS:-}" ]; then
+	if ! sudo -k -n true 2>/dev/null && [ -n "${TOSSI_SUDO_PASS:-}" ]; then
 		sed -i "s/^node1 ansible_host=127.0.0.1 ansible_user=$user\$/& ansible_become_password={{ lookup('env','TOSSI_SUDO_PASS') }}/" hosts.local.ini
 	fi
 }
@@ -466,10 +486,11 @@ cmd_install() {
 	done
 	local t0=$SECONDS
 	mkdir -p logs
-	py_yaml
 	echo
 	ui_box "$C_RUN" "" "TOSSI-DEPLOY $(version)  ·  $(hostname -s)" "Kubernetes, the TOSSI NMS and the deploy agents on this server. Every network is then deployed from the NMS."
 	echo
+	sudo_ok || true
+	py_yaml
 	local tc=$SECONDS
 	release_files
 	QUIET=1 preflight bess
