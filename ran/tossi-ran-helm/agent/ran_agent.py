@@ -1929,6 +1929,7 @@ class Job:
         self.state, self.rc, self.started, self.ended = "running", None, time.time(), None
         self.proc: subprocess.Popen | None = None
         self.cancelled = False
+        self.thread: threading.Thread | None = None
         self.log(f"$ {action} {s['name']}  [{target()}]\n")
         if self.params.get("reason"):
             self.log(f"== why: {self.params['reason']}")
@@ -1949,9 +1950,14 @@ class Job:
         self.proc = None
         return rc == 0
 
+    def alive(self) -> bool:
+        return self.state == "running" or bool(self.thread and self.thread.is_alive())
+
     def cancel(self):
         self.cancelled = True
         self.state = "cancelled"
+        self.ended = self.ended or time.time()
+        E2_HOLD.add(self.stack)
         if self.proc:
             try:
                 os.killpg(self.proc.pid, signal.SIGTERM)
@@ -1961,7 +1967,9 @@ class Job:
     def finish(self, ok: bool):
         self.state = "cancelled" if self.cancelled else "ok" if ok else "failed"
         self.rc = 0 if ok else 1
-        self.ended = time.time()
+        self.ended = self.ended or time.time()
+        if self.user == "e2-link" and not ok:
+            E2_HOLD.add(self.stack)
         self.log(f"\n[{self.state}]")
         (self.dir / "job.json").write_text(json.dumps(self.view()))
 
@@ -2369,13 +2377,26 @@ def dapp_api(method: str, p: str, q: dict, body: dict) -> tuple[int, object]:
 
 
 def start(s: dict, action: str, user: str = "admin", params: dict | None = None) -> tuple[int, dict]:
+    prev = None
     with _jobs_lock:
-        busy = next((j for j in JOBS if j.state == "running" and (j.action == "train") == (action == "train")), None)
-        if busy:
-            return 409, {"detail": f"{busy.action} {busy.stack} is still running ({busy.id})"}
+        busy = next((j for j in JOBS if j.alive() and (j.action == "train") == (action == "train")), None)
+        if busy and action == "stop" and busy.stack == s["name"]:
+            busy.cancel()
+            prev = busy
+        elif busy:
+            return 409, {"detail": f"{busy.action} {busy.stack} is still {'running' if busy.state == 'running' else 'ending'} ({busy.id})"}
+        if action == "deploy" and user != "e2-link":
+            E2_HOLD.discard(s["name"])
         j = Job(s, action, user, params)
         JOBS.insert(0, j)
-    threading.Thread(target=_work, args=(j, s), daemon=True).start()
+
+    def go():
+        if prev is not None and prev.thread is not None:
+            j.log(f"waiting for {prev.action} {prev.stack} ({prev.id}) to end")
+            prev.thread.join(300)
+        _work(j, s)
+    j.thread = threading.Thread(target=go, daemon=True)
+    j.thread.start()
     return 200, j.view()
 
 
@@ -2535,6 +2556,7 @@ def _announce_loop() -> None:
 
 
 E2_EVERY = int(os.environ.get("TOSSI_RAN_E2_EVERY", "60"))
+E2_HOLD: set[str] = set()
 
 
 def e2_want(stack: str) -> str:
@@ -2570,6 +2592,7 @@ def e2_set(stack: str, want: str, apply: bool) -> tuple[int, dict]:
     all_ = saved()
     all_.setdefault(stack, {})["E2"] = want
     SETTINGS.write_text(json.dumps(all_, indent=2))
+    E2_HOLD.discard(stack)
     st = e2_state(stack)
     if apply and st["step"]:
         code, job = start(STACKS[stack], "deploy", "e2-link", {"reason": f"E2 {st['step']}: asked from the NMS"})
@@ -2583,9 +2606,9 @@ def _e2_loop() -> None:
     while True:
         time.sleep(E2_EVERY)
         try:
-            if any(j.state == "running" for j in JOBS):
+            if any(j.alive() for j in JOBS):
                 continue
-            for st in sorted(deployed_stacks()):
+            for st in sorted(set(deployed_stacks()) - E2_HOLD):
                 step = e2_state(st)["step"]
                 if step:
                     start(STACKS[st], "deploy", "e2-link", {"reason": f"E2 {step}: "
