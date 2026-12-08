@@ -82,7 +82,7 @@ release:
     # TossiCore's NWDAF (Tossi_core/nfs/nwdaf, delivery of 2026-11-01): NF_LOAD, SLICE_LOAD_LEVEL and NSI_LOAD_LEVEL
     # analytics, UEs per slice; the AMF and SMF above carry its event exposure (3-way merged, 2026-11-02)
     nwdaf: docker.io/tossifoundation/nwdaf:1.0.0@sha256:c3a49be1393dfeb621d044fd1005de745f9115bc32ceb80c35754db728777e76   # NWDAF 2.0.0-rc1, tossi-nwdaf b27c6b6: history, predictions, ML models from the MTLF
-    nwdaf_mtlf: docker.io/tossifoundation/nwdaf-mtlf:1.0.0   # the NWDAF's MTLF (model training), tossi-nwdaf b27c6b6 mtlf/
+    nwdaf_mtlf: docker.io/tossifoundation/nwdaf-mtlf:1.0.0@sha256:09c9a484c675870f6617a6b1832a6ac3b763cd1c69816d9b6acb6122da1ac737   # the NWDAF's MTLF (model training), tossi-nwdaf b27c6b6 mtlf/
     pod_init: docker.io/tossifoundation/pod-init:1.3.1-6412aad
     upf_bess: docker.io/tossifoundation/upf-bess:1.0.0@sha256:de8316adfaca561e2244bb1155a08e6fdec284d14ff9d53c4b6563b14f5cda87   # tossi-upf 6fc51e3: peak throughput, user-plane counts (2026-12-08)
     upf_pfcp: docker.io/tossifoundation/upf-pfcp:1.0.0@sha256:2d4706c1d81e0bc9a2c739a07b910b57c7abc0d5a01a92bd619a4ab894f75623   # tossi-upf 6fc51e3 (2026-12-08)
@@ -96,7 +96,7 @@ release:
     # (before: r23 1.8.5-20261113-r23, r22 1.8.5-20261106-r22)
     # r25 (11-13): r24 + the RAN proxy's layer-agents route (/api/ran/agents* -> TOSSI_RAN_AGENTS_URL, its token) and the
     # live backend's token (TOSSI_RAN_LIVE_TOKEN): bundle/nms-1.8.5-20261113-r25.tar (before: r24)
-    webui: docker.io/tossifoundation/nms:1.0.0   # tossi-nms-final 7f51a19 (2026-12-08)
+    webui: docker.io/tossifoundation/nms:1.0.0@sha256:46b67f9861cb13b284950f5a2bc095c12303ad0523993fe4ab9e5ad9916991d9   # tossi-nms-final 7f51a19 (2026-12-08)
     # the TOSSI RAN services beside the platform (deps/ran ran-services): the RAN pages' live data (frontend/live, ran-live),
     # reaching each gNB through its cluster's API: bundle/ran-services-11130634.tar. The same image's RAN layer agents
     # (ran-agents) are no longer run: TossiANAF's RAN layers agent took over from them (2026-12-07)
