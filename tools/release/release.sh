@@ -8,15 +8,15 @@
 # that has that tag would keep its old image (ALLOW_EXISTING=1 only to redo a release that never reached a server).
 #
 # Run from any folder; the repositories sit side by side in one folder (the TOSSI-Foundation layout):
-#   TOSSI-DEPLOY (this one), TOSSI-ANAF, tossi-nms, tossi-libs, tossi-ran-helm, tossi-aif, TOSSI-MCX-ANDROID,
-#   kamailio
+#   TOSSI-DEPLOY (this one), TOSSI-ANAF, tossi-nms, tossi-libs, tossi-ran-helm, tossi-aif, kamailio
 #
 # It builds, uploads and pins, in this order, and pins only when every upload went through (a clone must never name an
 # image that is not on the registry):
 #   0  every repository on main with nothing uncommitted; every playbook the install runs loads
 #   1  the agents and the RAN package into this release folder (what the playbooks copy): smo, smo-ops, ric, o1 from
 #      TOSSI-ANAF, tossi-aif, ran/tossi-ran-helm from tossi-ran-helm
-#   2  the NMS image: its tossi-libs from the tossi-libs repository, the TOSSI MCX app built from TOSSI-MCX-ANDROID
+#   2  the NMS image: its tossi-libs from the tossi-libs repository (the TOSSI MCX app is not in it: the NMS links to
+#      tossi.org for it)
 #   3  the agents image and the deploy agent (TOSSI-ANAF deploy/bundle.sh), under a new agents tag
 #   4  the deploy agent into bundle/, beside ran/ smo/ smo-ops/ ric/ o1/ ims/ (step 1): committed with the pins, so a
 #      clone holds every file of the release and fetches nothing
@@ -24,9 +24,6 @@
 #
 # Every copy is `git archive` of main: an uncommitted or git-ignored file never reaches a release.
 # Settings (environment, all optional):
-#   MCX_APK          the TOSSI MCX app to serve (default: the one TOSSI-MCX-ANDROID's tools/gradle-build.sh made,
-#                    app/build/outputs/apk/release/, else $MCX_APK_DIR/tossi-mcx-<its version>.apk). Its version must be
-#                    TOSSI-MCX-ANDROID's versionName.
 #   BUILDX_BUILDER   a docker buildx builder (default: docker's own)
 #   NO_PUSH=1        build only: nothing uploaded, release.yaml put back at the end
 set -euo pipefail
@@ -35,7 +32,7 @@ nms_tag=${1:?usage: tools/release/release.sh <version> ["what changed"]}   # the
 what=${2:-release}
 R=$(cd "$(dirname "$0")/../.." && pwd)               # TOSSI-DEPLOY
 F=$(dirname "$R")                                  # the folder with every repository
-N=$F/tossi-nms; A=$F/TOSSI-ANAF; L=$F/tossi-libs; H=$F/tossi-ran-helm; I=$F/tossi-aif; M=$F/TOSSI-MCX-ANDROID
+N=$F/tossi-nms; A=$F/TOSSI-ANAF; L=$F/tossi-libs; H=$F/tossi-ran-helm; I=$F/tossi-aif
 K=$F/kamailio
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 say() { echo "== $(date +%T) $*"; }
@@ -65,7 +62,7 @@ fi
 # who commits the pins: checked now, not after the uploads (live 2026-12-03: exit 128 at the last step)
 git -C "$R" config user.email >/dev/null || [ -n "${GIT_AUTHOR_EMAIL:-}" ] ||
 	stop "git does not know who commits here: set git config user.name and user.email (or GIT_AUTHOR_NAME, GIT_AUTHOR_EMAIL, GIT_COMMITTER_NAME, GIT_COMMITTER_EMAIL)"
-for r in "$R" "$A" "$N" "$L" "$H" "$I" "$M" "$K"; do
+for r in "$R" "$A" "$N" "$L" "$H" "$I" "$K"; do
 	[ -d "$r/.git" ] || stop "$(basename "$r") is not next to TOSSI-DEPLOY"
 	[ "$(git -C "$r" branch --show-current)" = main ] || stop "$(basename "$r") is not on main"
 	[ -z "$(git -C "$r" status --porcelain --untracked-files=no)" ] ||
@@ -100,18 +97,7 @@ echo "   ims/kamailio <- kamailio $(git -C "$K" rev-parse --short main)"
 say "2 NMS image"
 from_main "$L" . "$work/libs"; rsync -a --delete "$work/libs/" "$N/tossi-libs/"   # backend/go.mod: replace => ../tossi-libs
 echo "   tossi-nms/tossi-libs <- tossi-libs $(git -C "$L" rev-parse --short main)"
-ver=$(sed -n 's/.*versionName *= *"\([^"]*\)".*/\1/p' "$M/app/build.gradle.kts" | head -1)
-apk=${MCX_APK:-}
-[ -n "$apk" ] || apk=$(ls -t "$M"/app/build/outputs/apk/release/*.apk 2>/dev/null | head -1 || true)
-[ -n "$apk" ] || apk=${MCX_APK_DIR:+$MCX_APK_DIR/tossi-mcx-$ver.apk}
-[ -n "$apk" ] && [ -f "$apk" ] || stop "no TOSSI MCX app $ver: build it in TOSSI-MCX-ANDROID (tools/gradle-build.sh :app:assembleRelease) or set MCX_APK"
-case "$(basename "$apk")" in *"$ver"*.apk | app-release.apk) ;; *) stop "the MCX app $(basename "$apk") is not version $ver (TOSSI-MCX-ANDROID)";; esac
-mkdir -p "$N/frontend/public/mcx"; rm -f "$N/frontend/public/mcx/"*.apk
-cp "$apk" "$N/frontend/public/mcx/tossi-mcx-$ver.apk"
-# what the NMS's MCX page reads (Get the app): the file, its version, size and checksum
-printf '{"file":"tossi-mcx-%s.apk","version":"%s","size":%s,"sha256":"%s"}\n' "$ver" "$ver" "$(stat -c %s "$apk")" \
-	"$(sha256sum "$apk" | cut -d' ' -f1)" >"$N/frontend/public/mcx/app.json"
-echo "   the TOSSI MCX app $ver <- TOSSI-MCX-ANDROID $(git -C "$M" rev-parse --short main)"
+rm -rf "$N/frontend/public/mcx"   # no APK in the NMS image: its MCX page links to the app on tossi.org
 X=github.com/TOSSI-Foundation/Tossi-libs/util/logger
 build=$(git -C "$N" rev-parse --short=7 main)
 docker_ buildx build ${BUILDX_BUILDER:+--builder "$BUILDX_BUILDER"} --load -q \
