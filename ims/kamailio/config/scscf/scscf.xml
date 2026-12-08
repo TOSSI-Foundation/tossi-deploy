@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-FileCopyrightText: 2026 TOSSI Foundation -->
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
 <!--
   cdp (C Diameter Peer) config for the SD-Core S-CSCF.
   It dials the cx-hss-shim as its Cx "HSS" peer (application 16777216, vendor 10415).

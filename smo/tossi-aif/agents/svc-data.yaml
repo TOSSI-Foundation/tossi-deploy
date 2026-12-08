@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
 # Service & Data Monitoring — DME/SME plane · rApp alerts & services
 # Generated from UNMS AGENT_GRANTS['svc-data'] (15 tools, 1 destructive: dme.delete_job).
 name: svc-data

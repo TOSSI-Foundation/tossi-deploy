@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-FileCopyrightText: 2026 TOSSI Foundation -->
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
 <!--
   cdp (C Diameter Peer) config for the Kamailio P-CSCF.
   It dials the rx-n5-gateway as its Rx "PCRF" peer (application 16777236).

@@ -1,0 +1,58 @@
+TOSSI Deploy
+Copyright 2026 TOSSI Foundation
+
+Licensed under the Apache License, Version 2.0 (LICENSE, LICENSES/Apache-2.0.txt). Each file
+states its own copyright and licence in its header, in a .license file next to it, or in
+REUSE.toml.
+
+This product is derived from Aether OnRamp (https://github.com/opennetworkinglab/aether-onramp),
+the Aether installer of the Open Networking Foundation and the Aether project, licensed under
+the Apache License, Version 2.0. Most OnRamp files have no per-file header; REUSE.toml names
+them. Files that carry a notice keep it (Open Networking Foundation, Intel Corporation, The Linux
+Foundation and others).
+
+Modified by the TOSSI Foundation, 2026. Upstream files keep their original notices, including
+files the TOSSI Foundation changed; files that are mostly TOSSI changes on top of an OnRamp file
+also carry the TOSSI Foundation line, and files written by the TOSSI Foundation carry its
+copyright line. Every change is recorded in the git history.
+
+This repository also contains:
+
+- deps/5gc/roles/core/files/tossi-core-chart/: the TossiCore Helm chart, adapted from the SD-Core
+  Helm charts (https://github.com/omec-project/sdcore-helm-charts), Copyright Open Networking
+  Foundation, Intel Corporation and the Aether Project (Linux Foundation), Apache-2.0. Its
+  5g-control-plane chart includes the Bitnami MongoDB and Kafka charts
+  (https://github.com/bitnami/charts), Copyright Broadcom, Inc., Apache-2.0. The NWDAF templates
+  carry a coRAN LABS Private Limited copyright line, Apache-2.0.
+- deps/5gc/roles/core/files/eupf-chart/: the eUPF Helm chart from Edgecom eUPF
+  (https://github.com/edgecomllc/eupf), Copyright 2023-2025 Edgecom LLC, Apache-2.0.
+- ims/kamailio/config/: the TOSSI IMS P-, I- and S-CSCF configuration from TOSSI-Foundation/kamailio.
+  Most of these files are Kamailio's IMS example configuration (https://www.kamailio.org), and the
+  TOSSI files there are under the same licence: GNU General Public License, version 2 or later
+  (LICENSES/GPL-2.0-or-later.txt). They are configuration files read by the Kamailio image, not
+  linked with the rest of this repository.
+- ran/tossi-ran-helm/: the release copy of TOSSI RAN Helm (https://github.com/TOSSI-Foundation/tossi-ran-helm),
+  which includes Helm charts, chart documentation and configuration from OCUDU
+  (https://gitlab.com/ocudu), Copyright (C) 2021-2026 Software Radio Systems Limited,
+  BSD-3-Clause-Open-MPI (LICENSES/BSD-3-Clause-Open-MPI.txt), and the OCUDU dApp-platform package
+  manifest schema, Copyright (C) 2026 DeepSig Inc., BSD-3-Clause-Clear
+  (LICENSES/BSD-3-Clause-Clear.txt; it grants no patent rights). See that repository's NOTICE.
+- ric/ric-agent/, smo/smo-agent/, o1/o1-agent/ and smo-ops/smo-ops-agent/: release copies of the
+  Tossi ANAF agents. They include O-RAN Software Community xApp chart templates and recipe
+  (Copyright AT&T Intellectual Property, Nokia, HCL Technologies, Samsung Electronics) and, as
+  test fixtures, files from the O-RAN SC it/dep SMO installation (Copyright AT&T Intellectual
+  Property; Amdocs, Bell Canada; OpenInfra Foundation Europe), all Apache-2.0.
+- smo/tossi-aif/: the release copy of the TOSSI Agent Identity Fabric, which includes
+  network/peercfg/core.yaml from Hyperledger Fabric, Copyright IBM Corp., Apache-2.0.
+
+The software this installer downloads and runs (container images, Helm charts, Kubernetes, RKE2,
+Calico, Multus, Helm, MongoDB, Kafka, O-RAN SC and ONAP components, OCUDU, OpenAirInterface,
+srsRAN 4G, Kamailio and others) is not part of this repository and stays under its own licence.
+Some of those images contain copyleft software (for example srsRAN 4G under AGPL-3.0, Kamailio
+under GPL-2.0-or-later and OpenAirInterface under the OAI Public License); anyone who distributes
+those images must meet their licences, including offering the corresponding source.
+
+TOSSI Deploy is not affiliated with or endorsed by the Open Networking Foundation, the Aether
+project, the Linux Foundation, Intel, Broadcom (Bitnami), Edgecom, the Kamailio project, the
+O-RAN Alliance, the O-RAN Software Community, ONAP, OCUDU, Software Radio Systems or DeepSig Inc.
+Their names are used only to say where the code comes from or what it works with.

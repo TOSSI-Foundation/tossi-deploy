@@ -1,0 +1,350 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
+version = 1
+
+# Files from Aether OnRamp (github.com/opennetworkinglab/aether-onramp), the installer TOSSI Deploy
+# started from, which have no per-file headers. Some were changed by the TOSSI Foundation (see git history).
+[[annotations]]
+path = [
+    ".github/WORKFLOWS.md",
+    ".github/scripts/collect-core-logs.sh",
+    ".github/scripts/generate-local-hosts.sh",
+    ".github/scripts/run-cleanup-targets.sh",
+    "ansible.cfg",
+    "catalog/5gc.yaml",
+    "catalog/README.md",
+    "catalog/cluster.yaml",
+    "catalog/k8s.yaml",
+    "debug.yml",
+    "deps/5gc/Makefile",
+    "deps/5gc/README.md",
+    "deps/5gc/ansible.cfg",
+    "deps/5gc/core.yml",
+    "deps/5gc/debug.yml",
+    "deps/5gc/pingall.yml",
+    "deps/5gc/roles/core/defaults/main.yml",
+    "deps/5gc/roles/core/tasks/install.yml",
+    "deps/5gc/roles/core/tasks/main.yml",
+    "deps/5gc/roles/core/tasks/uninstall.yml",
+    "deps/5gc/roles/router/defaults/main.yml",
+    "deps/5gc/roles/router/tasks/install.yml",
+    "deps/5gc/roles/router/tasks/main.yml",
+    "deps/5gc/roles/router/tasks/uninstall.yml",
+    "deps/5gc/roles/upf/defaults/main.yml",
+    "deps/5gc/roles/upf/tasks/install.yml",
+    "deps/5gc/roles/upf/tasks/main.yml",
+    "deps/5gc/roles/upf/tasks/uninstall.yml",
+    "deps/5gc/router.yml",
+    "deps/5gc/upf.yml",
+    "deps/5gc/vars/main.yml",
+    "deps/common/roles/preflight/README.md",
+    "deps/common/roles/preflight/defaults/main.yml",
+    "deps/common/roles/preflight/meta/argument_specs.yml",
+    "deps/common/roles/preflight/meta/main.yml",
+    "deps/common/roles/preflight/tasks/bootstrap_kubeconfig.yml",
+    "deps/common/roles/preflight/tasks/docker_cpu.yml",
+    "deps/common/roles/preflight/tasks/helm.yml",
+    "deps/common/roles/preflight/tasks/kubeconfig.yml",
+    "deps/common/roles/preflight/tasks/main.yml",
+    "deps/common/roles/preflight/tasks/sriov_upf_pools.yml",
+    "deps/k8s/Makefile",
+    "deps/k8s/debug.yml",
+    "deps/k8s/helm.yml",
+    "deps/k8s/roles/helm/defaults/main.yml",
+    "deps/k8s/roles/helm/tasks/install.yml",
+    "deps/k8s/roles/helm/tasks/main.yml",
+    "deps/k8s/roles/helm/tasks/uninstall.yml",
+    "deps/k8s/vars/main.yml",
+    "group_vars/all/computed.yml",
+    "group_vars/all/vault.yml.example",
+    "hosts.ini",
+    "pingall.yml",
+    "requirements.yml",
+    "vars/main-gNB.yml",
+    "vars/main-ims.yml",
+    "vars/main-quickstart.yml",
+    "vars/main-sriov.yml",
+    "vars/main-upf.yml",
+]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "Aether OnRamp contributors <https://github.com/opennetworkinglab/aether-onramp>"
+SPDX-License-Identifier = "Apache-2.0"
+
+# Aether OnRamp files that the TOSSI Foundation rewrote for the most part.
+[[annotations]]
+path = [
+    "Makefile",
+    "README.md",
+    "deps/common/roles/preflight/tasks/python_kubernetes.yml",
+    "vars/README.md",
+    "vars/main.yml",
+]
+precedence = "aggregate"
+SPDX-FileCopyrightText = ["Aether OnRamp contributors <https://github.com/opennetworkinglab/aether-onramp>", "2026 TOSSI Foundation"]
+SPDX-License-Identifier = "Apache-2.0"
+
+# TossiCore umbrella chart, adapted from the SD-Core umbrella chart (github.com/omec-project/sdcore-helm-charts);
+# the holders are those of the SD-Core chart's own values.yaml. Helm drops comments from packaged chart files.
+[[annotations]]
+path = [
+    "deps/5gc/roles/core/files/tossi-core-chart/Chart.yaml",
+    "deps/5gc/roles/core/files/tossi-core-chart/values.yaml",
+]
+precedence = "aggregate"
+SPDX-FileCopyrightText = ["2024-present Aether Project (Part of Linux Foundation) <dev@lists.aetherproject.org>", "2021-present Open Networking Foundation"]
+SPDX-License-Identifier = "Apache-2.0"
+
+# SD-Core 5g-control-plane chart files without comments (holders as in the chart's values.yaml).
+[[annotations]]
+path = [
+    "deps/5gc/roles/core/files/tossi-core-chart/charts/5g-control-plane/Chart.lock",
+    "deps/5gc/roles/core/files/tossi-core-chart/charts/5g-control-plane/Chart.yaml",
+]
+precedence = "aggregate"
+SPDX-FileCopyrightText = ["2022-present Intel Corporation", "2020-present Open Networking Foundation"]
+SPDX-License-Identifier = "Apache-2.0"
+
+# SD-Core bess-upf chart file without comments (holder as in the chart's values.yaml).
+[[annotations]]
+path = [
+    "deps/5gc/roles/core/files/tossi-core-chart/charts/bess-upf/Chart.yaml",
+]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2020-present Open Networking Foundation"
+SPDX-License-Identifier = "Apache-2.0"
+
+# Bitnami MongoDB and Kafka charts (github.com/bitnami/charts), sub-charts of the SD-Core control-plane chart.
+[[annotations]]
+path = [
+    "deps/5gc/roles/core/files/tossi-core-chart/charts/5g-control-plane/charts/kafka/.helmignore",
+    "deps/5gc/roles/core/files/tossi-core-chart/charts/5g-control-plane/charts/kafka/Chart.lock",
+    "deps/5gc/roles/core/files/tossi-core-chart/charts/5g-control-plane/charts/kafka/Chart.yaml",
+    "deps/5gc/roles/core/files/tossi-core-chart/charts/5g-control-plane/charts/kafka/charts/common/.helmignore",
+    "deps/5gc/roles/core/files/tossi-core-chart/charts/5g-control-plane/charts/kafka/charts/common/Chart.yaml",
+    "deps/5gc/roles/core/files/tossi-core-chart/charts/5g-control-plane/charts/kafka/templates/NOTES.txt",
+    "deps/5gc/roles/core/files/tossi-core-chart/charts/5g-control-plane/charts/mongodb/.helmignore",
+    "deps/5gc/roles/core/files/tossi-core-chart/charts/5g-control-plane/charts/mongodb/Chart.lock",
+    "deps/5gc/roles/core/files/tossi-core-chart/charts/5g-control-plane/charts/mongodb/Chart.yaml",
+    "deps/5gc/roles/core/files/tossi-core-chart/charts/5g-control-plane/charts/mongodb/charts/common/.helmignore",
+    "deps/5gc/roles/core/files/tossi-core-chart/charts/5g-control-plane/charts/mongodb/charts/common/Chart.yaml",
+    "deps/5gc/roles/core/files/tossi-core-chart/charts/5g-control-plane/charts/mongodb/templates/NOTES.txt",
+    "deps/5gc/roles/core/files/tossi-core-chart/charts/5g-control-plane/charts/mongodb/values.schema.json",
+]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "Broadcom, Inc."
+SPDX-License-Identifier = "Apache-2.0"
+
+# eUPF Helm chart from Edgecom eUPF (github.com/edgecomllc/eupf, .deploy/helm/eupf), unchanged.
+[[annotations]]
+path = [
+    "deps/5gc/roles/core/files/eupf-chart/.gitignore",
+    "deps/5gc/roles/core/files/eupf-chart/.helmignore",
+    "deps/5gc/roles/core/files/eupf-chart/Chart.yaml",
+    "deps/5gc/roles/core/files/eupf-chart/Makefile",
+    "deps/5gc/roles/core/files/eupf-chart/templates/NOTES.txt",
+    "deps/5gc/roles/core/files/eupf-chart/templates/configmap.yaml",
+    "deps/5gc/roles/core/files/eupf-chart/templates/deployment.yaml",
+    "deps/5gc/roles/core/files/eupf-chart/templates/helpers/_common.tpl",
+    "deps/5gc/roles/core/files/eupf-chart/templates/helpers/_helpers.tpl",
+    "deps/5gc/roles/core/files/eupf-chart/templates/helpers/_pod.tpl",
+    "deps/5gc/roles/core/files/eupf-chart/templates/helpers/extra.yaml",
+    "deps/5gc/roles/core/files/eupf-chart/templates/ingress.yaml",
+    "deps/5gc/roles/core/files/eupf-chart/templates/job.yaml",
+    "deps/5gc/roles/core/files/eupf-chart/templates/service-bird.yaml",
+    "deps/5gc/roles/core/files/eupf-chart/templates/service.yaml",
+    "deps/5gc/roles/core/files/eupf-chart/templates/serviceaccount.yaml",
+    "deps/5gc/roles/core/files/eupf-chart/templates/servicemonitor.yaml",
+    "deps/5gc/roles/core/files/eupf-chart/templates/statefulset.yaml",
+    "deps/5gc/roles/core/files/eupf-chart/values.yaml",
+]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2023-2025 Edgecom LLC"
+SPDX-License-Identifier = "Apache-2.0"
+
+# Kamailio IMS example configuration (misc/examples/ims in github.com/kamailio/kamailio), as copied into the
+# TOSSI IMS (TOSSI-Foundation/kamailio, tossi/config). CxDataType_Rel7.xsd is Kamailio's copy of the 3GPP TS 29.229
+# Cx data-type schema.
+[[annotations]]
+path = [
+    "ims/kamailio/config/icscf/icscf.cfg",
+    "ims/kamailio/config/icscf/kamailio.cfg",
+    "ims/kamailio/config/pcscf/dispatcher.list",
+    "ims/kamailio/config/pcscf/kamailio.cfg",
+    "ims/kamailio/config/pcscf/pcscf.cfg",
+    "ims/kamailio/config/pcscf/route/mo.cfg",
+    "ims/kamailio/config/pcscf/route/mt.cfg",
+    "ims/kamailio/config/pcscf/route/register.cfg",
+    "ims/kamailio/config/pcscf/route/rtp.cfg",
+    "ims/kamailio/config/pcscf/route/websocket.cfg",
+    "ims/kamailio/config/pcscf/route/xmlrpc.cfg",
+    "ims/kamailio/config/scscf/CxDataType_Rel7.xsd",
+    "ims/kamailio/config/scscf/dispatcher.list",
+    "ims/kamailio/config/scscf/kamailio.cfg",
+    "ims/kamailio/config/scscf/scscf.cfg",
+]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "Kamailio project contributors <https://www.kamailio.org>"
+SPDX-License-Identifier = "GPL-2.0-or-later"
+
+# ran/tossi-ran-helm (release copy of TOSSI RAN Helm): OCUDU Helm chart documentation copied from ocudu_helm
+# (gitlab.com/ocudu/ocudu_elements/ocudu_helm) and OCUDU configuration READMEs.
+[[annotations]]
+path = [
+    "ran/tossi-ran-helm/charts/tossi-ran-cu/docs/ipsec.md",
+    "ran/tossi-ran-helm/charts/tossi-ran-du/docs/ipsec.md",
+    "ran/tossi-ran-helm/charts/tossi-ran/docs/hugepages.md",
+    "ran/tossi-ran-helm/charts/tossi-ran/docs/ipsec.md",
+    "ran/tossi-ran-helm/charts/tossi-ran/docs/network-modes.md",
+    "ran/tossi-ran-helm/charts/tossi-ran/docs/networkpolicy.md",
+    "ran/tossi-ran-helm/charts/tossi-ran/docs/o1.md",
+    "ran/tossi-ran-helm/charts/tossi-ran/docs/security.md",
+    "ran/tossi-ran-helm/charts/tossi-ran/docs/sriov-setup.md",
+    "ran/tossi-ran-helm/charts/tossi-ran/docs/storage.md",
+    "ran/tossi-ran-helm/ocudu/configs/ntn_examples/README.md",
+    "ran/tossi-ran-helm/ocudu/configs/readme.md",
+]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "Copyright (C) 2021-2026 Software Radio Systems Limited"
+SPDX-License-Identifier = "BSD-3-Clause-Open-MPI"
+
+# ran/tossi-ran-helm: OCUDU dApp-platform package manifest schema (DeepSig Inc.); its SPDX tags are JSON fields.
+[[annotations]]
+path = [
+    "ran/tossi-ran-helm/agent/dapp/package-manifest-v1.schema.json",
+]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "Copyright (C) 2026 DeepSig Inc."
+SPDX-License-Identifier = "BSD-3-Clause-Clear"
+
+# ran/tossi-ran-helm: files written by the TOSSI Foundation in formats without comments (JSON, Helm lock file,
+# git patches).
+[[annotations]]
+path = [
+    "ran/tossi-ran-helm/agent/dapp-catalog.json",
+    "ran/tossi-ran-helm/charts/tossi-ran-rfsim-testbed/Chart.lock",
+    "ran/tossi-ran-helm/patches/OCUDU-RAN/0001-channel-build-sionna-only-with-zeromq.patch",
+    "ran/tossi-ran-helm/patches/OCUDU-RAN/0002-rfsim-harness-fixes.patch",
+]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 TOSSI Foundation"
+SPDX-License-Identifier = "Apache-2.0"
+
+# ran/tossi-ran-helm: packaged copies of its own charts (helm dependency update): OCUDU chart parts under
+# BSD-3-Clause-Open-MPI and TOSSI parts under Apache-2.0, as marked inside each packaged file.
+[[annotations]]
+path = [
+    "ran/tossi-ran-helm/charts/tossi-ran-rfsim-testbed/charts/oai-nrue-rfsim-0.1.0.tgz",
+    "ran/tossi-ran-helm/charts/tossi-ran-rfsim-testbed/charts/tossi-ran-0.3.0.tgz",
+    "ran/tossi-ran-helm/charts/tossi-ran-rfsim-testbed/charts/tossi-ran-cu-0.1.0.tgz",
+    "ran/tossi-ran-helm/charts/tossi-ran-rfsim-testbed/charts/tossi-ran-du-0.1.0.tgz",
+]
+precedence = "aggregate"
+SPDX-FileCopyrightText = ["Copyright (C) 2021-2026 Software Radio Systems Limited", "2026 TOSSI Foundation"]
+SPDX-License-Identifier = "BSD-3-Clause-Open-MPI AND Apache-2.0"
+
+# smo/tossi-aif (release copy of the Agent Identity Fabric): Go module files and JSON data written by the TOSSI Foundation.
+[[annotations]]
+path = [
+    "smo/tossi-aif/chaincode/agentregistry/go.mod",
+    "smo/tossi-aif/chaincode/agentregistry/go.sum",
+    "smo/tossi-aif/chaincode/delegationchain/go.mod",
+    "smo/tossi-aif/chaincode/delegationchain/go.sum",
+    "smo/tossi-aif/chaincode/revocationmgr/go.mod",
+    "smo/tossi-aif/chaincode/revocationmgr/go.sum",
+    "smo/tossi-aif/cmd/aif/go.mod",
+    "smo/tossi-aif/cmd/aif/go.sum",
+    "smo/tossi-aif/cmd/provision-agents/go.mod",
+    "smo/tossi-aif/cmd/provision-agents/go.sum",
+    "smo/tossi-aif/cmd/revocation-service/go.mod",
+    "smo/tossi-aif/gateway/go.mod",
+    "smo/tossi-aif/gateway/go.sum",
+    "smo/tossi-aif/identity-service/go.mod",
+    "smo/tossi-aif/identity-service/go.sum",
+    "smo/tossi-aif/mcp-demo/go.mod",
+    "smo/tossi-aif/monitoring/grafana/dashboards/aif-overview.json",
+    "smo/tossi-aif/oauth/realm-export.json",
+    "smo/tossi-aif/scripts/go.mod",
+    "smo/tossi-aif/sdk/typescript/package-lock.json",
+    "smo/tossi-aif/sdk/typescript/package.json",
+    "smo/tossi-aif/sdk/typescript/tsconfig.json",
+]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 TOSSI Foundation"
+SPDX-License-Identifier = "Apache-2.0"
+
+# RIC, SMO, O1 and SMO-ops agents (release copies from Tossi ANAF): TOSSI data files that cannot carry a comment header.
+[[annotations]]
+path = [
+    "ric/ric-agent/tests/golden/image-map-ric.json",
+    "ric/ric-agent/tests/golden/rendered-images-hub-on.json",
+    "ric/ric-agent/tests/golden/rendered-images-upstream.json",
+    "smo/smo-agent/smo_agent/hub_overrides.json",
+    "smo/smo-agent/tests/fixtures/live-smo-images.txt",
+]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 TOSSI Foundation"
+SPDX-License-Identifier = "Apache-2.0"
+
+# RIC agent: O-RAN SC xApp chart templates (xapp_std, handover-xapp) and the O-RAN SC M-release recipe used as a
+# test fixture.
+[[annotations]]
+path = [
+    "ric/ric-agent/ric_agent/xapp_charts/handover-xapp/Chart.yaml",
+    "ric/ric-agent/ric_agent/xapp_charts/handover-xapp/config/config-file.json",
+    "ric/ric-agent/ric_agent/xapp_charts/handover-xapp/descriptors/schema.json",
+    "ric/ric-agent/ric_agent/xapp_charts/handover-xapp/templates/_helpers.tpl",
+    "ric/ric-agent/ric_agent/xapp_charts/handover-xapp/templates/appconfig.yaml",
+    "ric/ric-agent/ric_agent/xapp_charts/handover-xapp/templates/appenv.yaml",
+    "ric/ric-agent/ric_agent/xapp_charts/handover-xapp/templates/deployment.yaml",
+    "ric/ric-agent/ric_agent/xapp_charts/handover-xapp/templates/service-http.yaml",
+    "ric/ric-agent/ric_agent/xapp_charts/handover-xapp/templates/service-rmr.yaml",
+    "ric/ric-agent/ric_agent/xapp_charts/handover-xapp/values.yaml",
+    "ric/ric-agent/ric_agent/xapp_std/Chart.yaml",
+    "ric/ric-agent/ric_agent/xapp_std/templates/_helpers.tpl",
+    "ric/ric-agent/ric_agent/xapp_std/templates/appconfig.yaml",
+    "ric/ric-agent/ric_agent/xapp_std/templates/appenv.yaml",
+    "ric/ric-agent/ric_agent/xapp_std/templates/deployment.yaml",
+    "ric/ric-agent/ric_agent/xapp_std/templates/service-http.yaml",
+    "ric/ric-agent/ric_agent/xapp_std/templates/service-rmr.yaml",
+    "ric/ric-agent/ric_agent/xapp_std/values.yaml",
+    "ric/ric-agent/tests/golden/example_recipe_oran_m_release.yaml",
+]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "O-RAN Software Community contributors"
+SPDX-License-Identifier = "Apache-2.0"
+
+# RIC agent: a TOSSI Foundation patch to the O-RAN SC ric-dep chart.
+[[annotations]]
+path = [
+    "ric/ric-agent/ric_agent/patches/ric-dep-m-release-ingress.patch",
+]
+precedence = "aggregate"
+SPDX-FileCopyrightText = ["2026 TOSSI Foundation", "O-RAN Software Community contributors"]
+SPDX-License-Identifier = "Apache-2.0"
+
+# SMO agent: test fixtures copied from O-RAN SC it/dep (smo-install), which carry O-RAN SC and ONAP notices.
+[[annotations]]
+path = [
+    "smo/smo-agent/tests/fixtures/it-dep/smo-install/helm-override/default/onap-override.yaml",
+    "smo/smo-agent/tests/fixtures/it-dep/smo-install/helm-override/default/oran-override.yaml",
+    "smo/smo-agent/tests/fixtures/it-dep/smo-install/helm-override/standalone-nonrtric/onap-flavour-config.yaml",
+    "smo/smo-agent/tests/fixtures/it-dep/smo-install/scripts/sub-scripts/install-nonrtric.sh",
+    "smo/smo-agent/tests/fixtures/it-dep/smo-install/scripts/sub-scripts/install-onap.sh",
+    "smo/smo-agent/tests/fixtures/it-dep/smo-install/scripts/sub-scripts/install-smo.sh",
+    "smo/smo-agent/tests/fixtures/it-dep/smo-install/scripts/sub-scripts/preconfigure-smo.sh",
+]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "O-RAN Software Community and ONAP contributors"
+SPDX-License-Identifier = "Apache-2.0"
+
+# Files written by the TOSSI Foundation that cannot carry a header: the TossiCore deploy agent archive of this
+# release (its files carry their own headers) and NOTICE.
+[[annotations]]
+path = [
+    "NOTICE",
+    "bundle/tossi-deploy-agent.tar.gz",
+]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 TOSSI Foundation"
+SPDX-License-Identifier = "Apache-2.0"

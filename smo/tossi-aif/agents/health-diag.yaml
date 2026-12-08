@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
 # Health & Diagnostics Agent — SMO health · log triage · root-cause
 # Generated from UNMS AGENT_GRANTS['health-diag'] (21 tools, 3 destructive: k8s.restart_deployment, k8s.delete_pod, node.prune_images).
 name: health-diag

@@ -1,3 +1,6 @@
+<!-- SPDX-FileCopyrightText: 2026 TOSSI Foundation -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
 # TOSSI platform: dashboard, core, agents and RAN
 
 What `./tossi install` puts on a server, how the pieces talk to each other, how TossiCore is deployed, how the agents

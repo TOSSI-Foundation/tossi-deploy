@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
 # Policy Enforcer — A1 policies → Near-RT RIC via PMS
 # Generated from UNMS AGENT_GRANTS['policy-enforcer'] (11 tools, 1 destructive: a1.delete_policy).
 name: policy-enforcer

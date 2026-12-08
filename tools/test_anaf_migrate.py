@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
 """The move to the ANAF names (anaf_migrate.py): python3 -m pytest tools/test_anaf_migrate.py (or python3 tools/test_anaf_migrate.py)"""
 import os
 import sys

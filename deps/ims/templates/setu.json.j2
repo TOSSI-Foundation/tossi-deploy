@@ -1,3 +1,5 @@
+{# SPDX-FileCopyrightText: 2026 TOSSI Foundation #}
+{# SPDX-License-Identifier: Apache-2.0 #}
 {
   "plmn": {"mcc": "{{ ims.plmn.mcc }}", "mnc": "{{ '%02d' | format(ims.plmn.mnc | int) if (ims.plmn.mnc | string | length) < 3 else ims.plmn.mnc }}"},
   "core": "sdcore",

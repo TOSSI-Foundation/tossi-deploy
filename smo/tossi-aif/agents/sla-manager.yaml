@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
 # SLA Manager — slice-SLA assurance · capacity
 # Generated from UNMS AGENT_GRANTS['sla-manager'] (11 tools, read/build only).
 name: sla-manager

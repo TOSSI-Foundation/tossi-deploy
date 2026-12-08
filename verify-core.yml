@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
 ---
 # make tossi-verify : post-install health gate for the TossiCore 5G core.
 # Checks node, all pods Ready, UPF<->SMF PFCP association (auto-heals the

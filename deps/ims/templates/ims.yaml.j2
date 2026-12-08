@@ -1,3 +1,5 @@
+{# SPDX-FileCopyrightText: 2026 TOSSI Foundation #}
+{# SPDX-License-Identifier: Apache-2.0 #}
 # our IMS (deps/ims/ims.yml renders this): Kamailio P/I/S-CSCF, SETU, rtpengine, MySQL on {{ ims_node }} ({{ ims_addr }})
 {% set udr_url = 'https://udr.' ~ core_ns ~ '.svc.cluster.local:29504' %}
 {% set fill = {'__IMS_ADDR__': ims_addr, '__IMS_DOMAIN__': ims_domain, '__DB_PASS__': db_pass, '__UDR_URL__': udr_url} %}

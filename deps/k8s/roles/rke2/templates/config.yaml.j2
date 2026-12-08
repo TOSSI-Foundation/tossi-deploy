@@ -1,3 +1,5 @@
+{# SPDX-FileCopyrightText: 2026 TOSSI Foundation #}
+{# SPDX-License-Identifier: Apache-2.0 #}
 # TOSSI's RKE2 (deps/k8s/roles/rke2): written by ./tossi install, removed by ./tossi uninstall --all
 {% if rke2_unit == 'rke2-agent' %}
 server: https://{{ hostvars[groups['master_nodes'][0]]['rke2_node_ip'] | default(hostvars[groups['master_nodes'][0]]['ansible_host']) }}:9345

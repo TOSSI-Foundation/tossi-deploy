@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
 """TOSSI Agent Control (Q140): the deploy agents (systemd) on and off, without any agent running; the core deploy agent included."""
 import os
 import sys
