@@ -419,9 +419,12 @@ are 24-hour in the operator's chosen zone. Exports never contain keys.
 
 ### TOSSI Agents
 
-- **Agents:** one column per family. Each agent's checks, failing ones first; a number keeps its unit; a silent
-  agent's checks are shown as its last report. The RAN column has each RAN stack's RAN layers agent. **RAN layers agent** (`?view=ran-layers`): its layers with their advice, its change log, the
-  autonomy level and the kill switch.
+- **Agents:** **Overview**: how every agent stands, the topology (the MDO, a column per family headed by its domain's
+  MAO, the shared services) and what the agents may do. Then a tab per family: **Core agents**, **RAN agents** (with the
+  RAN layers agent's autonomy level, kill switch, layers and change log), **Infrastructure agents**, **SMO agents** (the
+  SMO team's six). Each family tab: its requests for an admin (approved or declined there), every agent with all its
+  checks (failing first; a silent agent's are its last report) and recent actions, and its open incidents. **Control**:
+  install, reinstall and turn on and off every part.
 - **Incidents:** every incident's steps as the agents recorded them, how long it took and how it ended (fixed, cleared
   without a fix, still open), the recurring tag, and a summary of what is open and what was resolved in 24 h.
 - **Changes:** change requests with their exact parameter changes, impact, plan, check and undo, and the executor's
