@@ -6,6 +6,8 @@
 # the master. Each deployed TossiCore has its own NMS as its configuration server; this one deploys and watches them.
 {% set ns = "tossi-nms" %}
 {% set mongo = "mongodb://mongodb-0.mongodb." ~ ns ~ ".svc.cluster.local:27017/?replicaSet=rs0" %}
+{# the same server asked directly (no replica set needed to connect): "are you the writable primary?" #}
+{% set mongo_direct = "mongodb://mongodb-0.mongodb." ~ ns ~ ".svc.cluster.local:27017/?directConnection=true&serverSelectionTimeoutMS=2000" %}
 apiVersion: v1
 kind: Namespace
 metadata: {name: {{ ns }}}
@@ -32,7 +34,10 @@ spec:
           image: {{ release.images.mongodb }}
           args: ["--replSet", "rs0", "--bind_ip_all"]
           ports: [{containerPort: 27017}]
-          readinessProbe: {exec: {command: [mongosh, --quiet, --eval, "db.adminCommand('ping').ok"]}, periodSeconds: 10}
+          # ready = mongod accepts connections. Not mongosh: a Node.js program that needs more than the probe's 1 s to
+          # start on a small or busy machine (live 2026-12-08 VM 6.105: MongoDB "not ready" for 11 min, the install
+          # waited for it before making the replica set)
+          readinessProbe: {tcpSocket: {port: 27017}, periodSeconds: 5}
           volumeMounts: [{name: data, mountPath: /data/db}]
       volumes: [{name: data, hostPath: {path: /var/lib/tossi/nms-mongodb, type: DirectoryOrCreate}}]
 ---
@@ -167,6 +172,19 @@ spec:
       serviceAccountName: tossi-nms        # the read-only cluster view above
       nodeSelector: {node-role.kubernetes.io/control-plane: ""}
       tolerations: [{key: node-role.kubernetes.io/control-plane, operator: Exists, effect: NoSchedule}]
+      # the NMS starts once its database's replica set has a primary. Before, it started with MongoDB, crashed while
+      # the install had not made the replica set yet, and Kubernetes' growing restart delay (up to 5 min) kept it
+      # down long after the database was there (live 2026-12-08 VM 6.105: the NMS step took 9 min, 2 restarts)
+      initContainers:
+        - name: wait-for-database
+          image: {{ release.images.mongodb }}
+          imagePullPolicy: IfNotPresent
+          command:
+            - sh
+            - -c
+            - >-
+              until mongosh --quiet '{{ mongo_direct }}' --eval 'db.hello().isWritablePrimary' 2>/dev/null | grep -q true;
+              do sleep 2; done
       containers:
         - name: nms
           image: {{ release.images.webui }}
