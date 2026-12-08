@@ -200,7 +200,7 @@ class Integrator:
             raise ValueError("ws_port: 1-65535")
         pm = str(r.get("pm_target") or "").strip()
         if pm and not re.fullmatch(r"https?://[A-Za-z0-9.\-]+(:\d{1,5})?(/[A-Za-z0-9._~/%\-]*)?", pm):
-            raise ValueError("pm_target: an http(s) address without a login, for example http://192.168.1.50:8080/pm")
+            raise ValueError("pm_target: an http(s) address without a login, for example http://192.0.2.50:8080/pm")
         r["pm_target"] = pm
         return r
 

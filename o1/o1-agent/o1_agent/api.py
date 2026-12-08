@@ -47,7 +47,7 @@ def route(d: Integrator, method: str, path: str, q: dict, body: dict) -> tuple[i
     try:
         if method == "GET" and p == "/config":
             return 200, {"images": {"adapter": d.cfg.adapter_image, "netconf": d.cfg.netconf_image}, "namespace": d.cfg.namespace,
-                         "pm_example": "http://192.168.1.50:8080/pm",
+                         "pm_example": "http://192.0.2.50:8080/pm",
                          "pm_help": "The address an rApp (or any consumer) listens on for the RAN's performance data: it must be reachable from the "
                                     "RAN's cluster. The adapter POSTs one JSON envelope per second to it. Leave it empty to set none: PM is then off.",
                          "needs": ["the RAN's gNB with remote_control enabled (port 8001), reachable from this server and from the RAN's cluster",

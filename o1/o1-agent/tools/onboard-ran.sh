@@ -5,14 +5,14 @@
 # Onboards a RAN's Kubernetes cluster for the O1 integration agent. Run it ONCE, by the RAN's administrator, with
 # cluster-admin rights (kubectl as admin):
 #
-#   ./onboard-ran.sh <api-server-url> [namespace]       e.g.  ./onboard-ran.sh https://192.168.1.117:6443
+#   ./onboard-ran.sh <api-server-url> [namespace]       e.g.  ./onboard-ran.sh https://192.0.2.17:6443
 #
 # It makes a namespace (default tossi-o1), an account that can work ONLY in that namespace, and prints a kubeconfig for that
 # account on stdout. Paste it into the agent's "add a RAN" form. The account can: create, change and delete Deployments and
 # Services, and read Pods, their log and their health API, in that one namespace. It cannot read Secrets, touch other
 # namespaces, or do anything cluster-wide. Revoke it any time:  kubectl delete namespace tossi-o1
 set -euo pipefail
-server=${1:?"the API server's address, as the agent's server reaches it, e.g. https://192.168.1.117:6443"}
+server=${1:?"the API server's address, as the agent's server reaches it, e.g. https://192.0.2.17:6443"}
 ns=${2:-tossi-o1}
 sa=o1-agent
 
