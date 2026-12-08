@@ -56,6 +56,17 @@ pulling() {
 			tail -1 | awk '$1 == "Pulling" {sub(/^Pulling Pulling image /, ""); print; exit}'
 	done | head -1
 }
+# "<container> <exit code> <reason>" lines -> the ones that say why it stopped, in words
+ended() {
+	awk 'NF >= 2 && $2 != "" {
+		m = ""
+		if ($2 == 132) m = "illegal instruction: the image was built for CPU features this server does not have (AVX-512?)"
+		else if ($2 == 137) m = ($3 == "OOMKilled" ? "out of memory (OOMKilled)" : "killed (SIGKILL)")
+		else if ($2 == 139) m = "crashed (segmentation fault)"
+		else if ($2 == 134) m = "aborted (SIGABRT)"
+		if (m != "") print "  " $1 " stopped: exit " $2 ", " m
+	}'
+}
 why=""
 unplaced=0       # since when (SECONDS) the scheduler refuses a pod of it; 0 = not refused
 while :; do
@@ -104,6 +115,9 @@ echo "$obj in $ns: $why"
 $kc -n "$ns" get pods -l "$sel" --no-headers 2>&1 | sed 's/^/  /'
 pod=$($kc -n "$ns" get pods -l "$sel" --no-headers 2>/dev/null | awk '{split($2, r, "/"); if (r[1] != r[2]) {print $1; exit}}')
 if [ -n "$pod" ]; then
+	# how its containers last ended: the reason a log may not say (live 2026-12-08 VM: bessd died of an illegal
+	# instruction without a line, and the UPF's other containers' "BESS not reachable" lines read as the cause)
+	$kc -n "$ns" get pod "$pod" -o jsonpath='{range .status.containerStatuses[*]}{.name}{" "}{.lastState.terminated.exitCode}{" "}{.lastState.terminated.reason}{"\n"}{end}' 2>/dev/null | ended
 	echo "  its last lines:"
 	$kc -n "$ns" logs "$pod" --all-containers --tail=4 2>&1 | sed 's/\x1b\[[0-9;]*m//g' | sed 's/^/    /'
 	$kc -n "$ns" get events --field-selector "involvedObject.name=$pod" --sort-by=.lastTimestamp --no-headers 2>/dev/null |

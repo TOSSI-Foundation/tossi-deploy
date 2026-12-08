@@ -17,7 +17,7 @@ release:
   # checks it the same way (tools/deploy_agent_source.py); deploy/bundle.sh writes version and sha256 when it makes it
   deploy_agent:
     version: "1.0.0"   # + the SMO deploy and ops agents in ./tossi install; + Kubernetes only on a server (the RAN Server card's Install Kubernetes), never beside an RKE2/K3s; passwordless-sudo reason (RAN team); ./tossi install: one line per step
-    sha256: 9334a0eeeea88cfe3a579bc467cbc1c2118c60d1d13b6eda05432d8fdc733080
+    sha256: 6e01b082c8306483880436c24f93102e3ebe2f674e96f7f17a3d8cd1bc578cff
     url: ""   # empty until TossiANAF is on GitHub: https://github.com/<org>/TossiANAF/releases/download/{version}/tossi-deploy-agent.tar.gz
   # TOSSI RAN, AI studio: the image the RAN deploy agent trains AI-RAN models with (OCUDU's ml/ trainers, tossi-ran-helm
   # images/tossi-ran-ml). Not in images: no install pre-pulls its 1.3 GB, the agent pulls it onto the training node itself.
@@ -84,7 +84,7 @@ release:
     nwdaf: docker.io/tossifoundation/nwdaf:1.0.0@sha256:c3a49be1393dfeb621d044fd1005de745f9115bc32ceb80c35754db728777e76   # NWDAF 2.0.0-rc1, tossi-nwdaf b27c6b6: history, predictions, ML models from the MTLF
     nwdaf_mtlf: docker.io/tossifoundation/nwdaf-mtlf:1.0.0@sha256:09c9a484c675870f6617a6b1832a6ac3b763cd1c69816d9b6acb6122da1ac737   # the NWDAF's MTLF (model training), tossi-nwdaf b27c6b6 mtlf/
     pod_init: docker.io/tossifoundation/pod-init:1.3.1-6412aad
-    upf_bess: docker.io/tossifoundation/upf-bess:1.0.0@sha256:de8316adfaca561e2244bb1155a08e6fdec284d14ff9d53c4b6563b14f5cda87   # tossi-upf 6fc51e3: peak throughput, user-plane counts (2026-12-08)
+    upf_bess: docker.io/tossifoundation/upf-bess:1.0.0@sha256:58cba37e5a9e52158f31c3fe2fe6ccbe574c3f8017a6414695726cb9ceeaaa2f   # tossi-upf 6fc51e3 + 904ec5a: CNDP built for AVX2 (was SIGILL on AVX2-only CPUs), 2026-12-08
     upf_pfcp: docker.io/tossifoundation/upf-pfcp:1.0.0@sha256:2d4706c1d81e0bc9a2c739a07b910b57c7abc0d5a01a92bd619a4ab894f75623   # tossi-upf 6fc51e3 (2026-12-08)
     # ready, not pinned: upf-pfcp:2.6.3-f95cc48-nwdaf2-11020825 (+ NRF registration, Nupf_EventExposure for the NWDAF;
     # bundle/tossi-nwdaf2-11020840.tar) - pin it once the BESS UPF path with the NWDAF is tested
