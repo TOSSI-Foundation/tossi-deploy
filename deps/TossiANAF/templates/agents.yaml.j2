@@ -157,11 +157,8 @@ spec:
                 {name: MASTER_STATUS_PORT, value: "8090"}, {name: AGENT_MAX_STATE_CHANGES, value: "0"},
                 {name: TOSSIANAF_GOVERNANCE_MODE, value: "off"}, {name: TOSSIANAF_FREEZE_ACTIONS, value: "on"},
                 {name: AGENT_ADVERTISE_URL, value: "http://master-a2a.{{ ns }}:8000"},
-                # the TOSSI RAN layer agents (deps/ran: ran-services): their state as facts, their cards in the registry
-                {name: TOSSI_RAN_AGENTS_URL, value: "http://ran-agents.{{ TossiANAF.nms_namespace | default('tossi-nms') }}.svc.cluster.local:8100"},
                 # the NMS keeps the servers: the master's registry follows its list (2026-12-06)
                 {name: TOSSI_NMS_URL, value: "http://nms.{{ TossiANAF.nms_namespace | default('tossi-nms') }}.svc.cluster.local:5000"},
-                {name: TOSSI_RAN_AGENTS_TOKEN, valueFrom: {secretKeyRef: {name: tossi-anaf-tokens, key: TOSSI_RAN_AGENTS_TOKEN, optional: true}}},
                 # the TOSSI SMO ops agent (deps/smo-ops, a host service): its state as facts (SMO domain), its card in the registry
                 {name: TOSSI_SMO_OPS_URL, value: "http://{{ core.amf.ip }}:8101"},
                 {name: TOSSI_SMO_OPS_TOKEN, valueFrom: {secretKeyRef: {name: tossi-anaf-tokens, key: TOSSI_SMO_OPS_TOKEN, optional: true}}},
@@ -224,8 +221,10 @@ apiVersion: v1
 kind: Service
 metadata: {name: infra-agent, namespace: {{ ns }}}
 spec: {selector: {app: infra-agent}, ports: [{port: 8000, targetPort: 8000}]}
+{# one agent per RAN stack (2026-12-07): the RAN layers agent took over from the CU agent, the DU agent and the RAN
+    team's layer agents; their Deployments are removed after the apply (TossiANAF.yml) #}
 {% for a in [{"name": "tossicore-cp-agent", "module": "tossicore_cp_agent"}, {"name": "tossicore-upf-agent", "module": "tossicore_upf_agent"},
-              {"name": "cu-agent", "module": "cu_agent"}, {"name": "du-agent", "module": "du_agent"}] %}
+              {"name": "ran-layers-agent", "module": "ran_layers_agent"}] %}
 ---
 # {{ a.name }}: a template at 0 replicas; the fleet supervisor runs it when the operator watches (or the deploy agent
 # deploys) its stack on a server, with that stack's target and access
@@ -246,13 +245,13 @@ spec:
           imagePullPolicy: IfNotPresent
           env: [{name: AGENT_MODULE, value: {{ a.module }}}, {name: AGENT_NAME, value: {{ a.name }}},
                 {name: AGENT_ADVERTISE_URL, value: "http://{{ a.name }}.{{ ns }}:8000"},
-                {# the RAN agents execute their own stack's repairs (ocudu-agent-config lists them as executors): frozen only when the install freezes all #}
-                {name: TOSSIANAF_FREEZE_ACTIONS, value: "{{ TossiANAF.freeze if a.module in ('cu_agent', 'du_agent') else 'on' }}"}, {name: TOSSIANAF_GOVERNANCE_MODE, value: "off"},
+                {# the RAN agent executes its own stack's repairs (ocudu-agent-config lists it as an executor): frozen only when the install freezes all #}
+                {name: TOSSIANAF_FREEZE_ACTIONS, value: "{{ TossiANAF.freeze if a.module == 'ran_layers_agent' else 'on' }}"}, {name: TOSSIANAF_GOVERNANCE_MODE, value: "off"},
                 {name: AGENT_MAX_STATE_CHANGES, value: "0"},
                 {name: AGENT_SELF_MONITOR, value: "on"}, {name: SELF_MONITOR_INTERVAL_S, value: "60"},
                 {name: TOSSIANAF_STOP_WAIT_S, value: "{{ grace - 40 }}"},
                 {{ token("TOSSIANAF_AGENT_TOKEN", "TOSSIANAF_AGENT_TOKEN") }}]
-          envFrom: [{configMapRef: {name: tossi-anaf-config}}{% if a.module in ("cu_agent", "du_agent") %}, {configMapRef: {name: ocudu-agent-config}}{% endif %}, {secretRef: {name: tossi-anaf-models, optional: true}}, {secretRef: {name: tossi-anaf-kb, optional: true}}{{ site(a.name) }}]
+          envFrom: [{configMapRef: {name: tossi-anaf-config}}{% if a.module == "ran_layers_agent" %}, {configMapRef: {name: ocudu-agent-config}}{% endif %}, {secretRef: {name: tossi-anaf-models, optional: true}}, {secretRef: {name: tossi-anaf-kb, optional: true}}{{ site(a.name) }}]
           ports: [{containerPort: 8000}]
 {{ ready() }}          volumeMounts: [{name: state, mountPath: "{{ state_dir }}"}]
       volumes: [{name: state, hostPath: {path: "{{ state_dir }}", type: DirectoryOrCreate}}]
@@ -269,7 +268,7 @@ metadata: {name: ocudu-agent-config, namespace: {{ ns }}}
 data:
   TOSSICORE_NS: "{{ TossiANAF.ran.namespace }}"             # the RAN's namespace (named so for the shared code)
   TOSSIANAF_NAMESPACES: "{{ TossiANAF.ran.namespace }}"
-  TOSSIANAF_EXECUTORS: "infra-agent,cu-agent,du-agent"
+  TOSSIANAF_EXECUTORS: "infra-agent,ran-layers-agent"
   TOSSIANAF_FREEZE_ACTIONS: "{{ TossiANAF.freeze }}"
   AGENT_MIN_CONFIDENCE: "0.8"
   AGENT_MAX_STATE_CHANGES: "0"

@@ -72,7 +72,6 @@ if __name__ == "__main__":
 
 
 class NetworkErrors(unittest.TestCase):
-    """operator 2026-12-07 on four: one TLS handshake timeout failed the whole SMO deploy."""
     def test_a_tls_timeout_is_asked_again_and_a_missing_image_is_not(self):
         import subprocess, tempfile, os
         from smo_agent import pull
@@ -92,7 +91,7 @@ echo ok
         self.assertEqual(pulled, ["a/b:1"], out)
         self.assertIn("Docker Hub did not answer (TLS handshake timeout)", out)
         self.assertEqual(list(failed), ["a/gone:1"])
-        self.assertEqual(open(os.path.join(d, "n-docker.io_a_gone_1")).read().strip(), "1")      # not found: asked once
+        self.assertEqual(open(os.path.join(d, "n-docker.io_a_gone_1")).read().strip(), "1")
         self.assertTrue(pull.missing(failed["a/gone:1"]))
         self.assertFalse(pull.missing("net/http: TLS handshake timeout"))
         self.assertIn("par=${TOSSI_PULL_PARALLEL:-1}", pull.script(["a/b:1"], parallel=1))

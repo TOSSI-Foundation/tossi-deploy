@@ -82,12 +82,12 @@ class Servers(unittest.TestCase):
         with self.assertRaises(ValueError):
             d.select("nowhere")
         job = d.deploy({})
-        d.select("host")                                  # operator 2026-12-07: another server is chosen and checked meanwhile
+        d.select("host")
         self.assertEqual(d.selected(), "host")
         with self.assertRaises(Busy):
-            d.deploy({})                                  # a second deploy still waits for the first
+            d.deploy({})
         finish(d, job)
-        self.assertEqual(job.target, "edge1")             # the job stayed on the server it was started for
+        self.assertEqual(job.target, "edge1")
 
 
 class Runners(unittest.TestCase):

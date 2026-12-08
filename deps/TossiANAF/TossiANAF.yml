@@ -29,7 +29,7 @@
     - name: the TOSSI RAN, SMO, Near-RT RIC and O1 agents' tokens (made once on an install from before them; not shown)
       ansible.builtin.shell: |
         umask 077; f=/etc/tossi/secrets.env
-        for k in TOSSI_RAN_DEPLOY_TOKEN TOSSI_RAN_LIVE_TOKEN TOSSI_RAN_AGENTS_TOKEN TOSSI_SMO_DEPLOY_TOKEN TOSSI_SMO_OPS_TOKEN TOSSI_RIC_DEPLOY_TOKEN TOSSI_XAPP_DEPLOY_TOKEN TOSSI_AGENT_CONTROL_TOKEN; do
+        for k in TOSSI_RAN_DEPLOY_TOKEN TOSSI_RAN_LIVE_TOKEN TOSSI_SMO_DEPLOY_TOKEN TOSSI_SMO_OPS_TOKEN TOSSI_RIC_DEPLOY_TOKEN TOSSI_XAPP_DEPLOY_TOKEN TOSSI_AGENT_CONTROL_TOKEN; do
           grep -q "^$k=" $f || echo "$k=$(openssl rand -hex 32)" >> $f
         done
         # the O1 agent token: one that o1-agent/start.sh already made is adopted (the agent keeps running on it), else a new one
@@ -95,7 +95,7 @@
         set -eo pipefail
         umask 077
         t=$(mktemp)
-        grep -E '^(TOSSIANAF_(AGENT|OPERATOR)_TOKEN|TOSSI_RAN_AGENTS_TOKEN|TOSSI_SMO_OPS_TOKEN)=' /etc/tossi/secrets.env > "$t"
+        grep -E '^(TOSSIANAF_(AGENT|OPERATOR)_TOKEN|TOSSI_SMO_OPS_TOKEN)=' /etc/tossi/secrets.env > "$t"
         {{ kubectl }} create namespace {{ TossiANAF.namespace }} --dry-run=client -o yaml | {{ kubectl }} apply -f - >/dev/null
         {{ kubectl }} -n {{ TossiANAF.namespace }} create secret generic tossi-anaf-tokens \
           --from-env-file="$t" --dry-run=client -o yaml | {{ kubectl }} apply -f -
@@ -155,6 +155,31 @@
       become: true
       tags: install
 
+    # one agent per RAN stack (2026-12-07): the RAN layers agent took over from the CU and DU agents. An apply never
+    # removes what the manifest no longer has, so an install from before keeps their Deployments (the master's fleet
+    # only stops them): removed here. What they learned is the RAN layers agent's (AGENT_FORMER_NAMES)
+    - name: the retired CU and DU agents removed
+      ansible.builtin.command: >-
+        {{ kubectl }} -n {{ TossiANAF.namespace }} delete deploy/cu-agent deploy/du-agent svc/cu-agent svc/du-agent
+        --ignore-not-found
+      register: retired
+      changed_when: "' deleted' in retired.stdout"
+      become: true
+      tags: install
+
+    # it ran in shadow beside them (phases 1 to 4): an apply removes only what it applied itself, and the master's fleet
+    # keeps the live Deployment's settings, so the shadow setting is taken off here once
+    - name: the RAN layers agent out of shadow
+      ansible.builtin.shell: |
+        d={{ TossiANAF.namespace }}
+        if {{ kubectl }} -n $d get deploy/ran-layers-agent -o jsonpath='{.spec.template.spec.containers[0].env[*].name}' 2>/dev/null | tr ' ' '\n' | grep -qx TOSSIANAF_SHADOW; then
+          {{ kubectl }} -n $d set env deploy/ran-layers-agent TOSSIANAF_SHADOW- && echo "@@CHANGED"
+        fi
+      register: unshadowed
+      changed_when: "'@@CHANGED' in unshadowed.stdout"
+      become: true
+      tags: install
+
     # a pod reads its settings when it starts: changed settings with an unchanged image left the agents on the old ones
     # (2026-10-29: semantic memory switched on in the ConfigMap, every agent still ran with it off)
     - name: agents restarted onto changed settings (the ones this apply did not already roll)
@@ -208,6 +233,37 @@
       delay: 10
       until: nms_applied.rc == 0
       changed_when: "' created' in nms_applied.stdout or ' configured' in nms_applied.stdout"
+      become: true
+      tags: nms
+
+    # the RAN team's layer agents (ran-agents) retired for the RAN layers agent (2026-12-07): the NMS's right to switch
+    # them on and off goes with them (an apply never removes what its manifest no longer has)
+    - name: the NMS's control of the retired RAN layer agents service removed
+      ansible.builtin.command: >-
+        {{ kubectl }} -n tossi-nms delete role/tossi-nms-ran-agents-control rolebinding/tossi-nms-ran-agents-control
+        --ignore-not-found
+      register: nms_retired
+      changed_when: "' deleted' in nms_retired.stdout"
+      become: true
+      tags: nms
+
+    # an apply never removes a key taken out of a Secret's stringData: the retired layer agents' address and token go here
+    - name: the retired RAN layer agents' settings taken out of the NMS's
+      ansible.builtin.shell: |
+        for k in TOSSI_RAN_AGENTS_URL TOSSI_RAN_AGENTS_TOKEN; do
+          if [ -n "$({{ kubectl }} -n tossi-nms get secret nms-env -o jsonpath="{.data.$k}" 2>/dev/null)" ]; then
+            {{ kubectl }} -n tossi-nms patch secret nms-env --type=json -p "[{\"op\":\"remove\",\"path\":\"/data/$k\"}]" >/dev/null && echo "@@CHANGED $k"
+          fi
+        done
+      args: {executable: /bin/bash}
+      register: nms_unset
+      changed_when: "'@@CHANGED' in nms_unset.stdout"
+      become: true
+      tags: nms
+
+    - name: the NMS restarted without them
+      ansible.builtin.command: "{{ kubectl }} -n tossi-nms rollout restart deploy/nms"
+      when: nms_unset is changed
       become: true
       tags: nms
 

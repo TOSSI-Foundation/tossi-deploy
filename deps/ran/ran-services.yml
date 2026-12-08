@@ -1,10 +1,11 @@
 # SPDX-FileCopyrightText: 2026 TOSSI Foundation
 # SPDX-License-Identifier: Apache-2.0
 
-# The TOSSI RAN services beside the platform (templates/ran-services.yaml.j2): the RAN pages' live backend and the RAN
-# layer agents, after the TOSSI RAN deploy agent (ran-agent.yml), whose kubeconfig and selected cluster they read.
-# Their tokens come from /etc/tossi/secrets.env (made here when missing; never shown).
-#   tag install     applies them            tag uninstall   removes them (the layer agents' state stays on disk)
+# The TOSSI RAN services beside the platform (templates/ran-services.yaml.j2): the RAN pages' live backend, after the
+# TOSSI RAN deploy agent (ran-agent.yml), whose kubeconfig and selected cluster it reads. Its token comes from
+# /etc/tossi/secrets.env (made here when missing; never shown). The RAN layer agents (ran-agents) retired on 2026-12-07
+# (TossiANAF's RAN layers agent took over): an install from before has its Deployment removed.
+#   tag install     applies them            tag uninstall   removes them (the old layer agents' state stays on disk)
 - name: TOSSI RAN services
   hosts: master_nodes[0]
   gather_facts: false
@@ -16,7 +17,7 @@
     - name: their tokens (made once, kept; not shown)
       ansible.builtin.shell: |
         umask 077; f=/etc/tossi/secrets.env
-        for k in TOSSI_RAN_LIVE_TOKEN TOSSI_RAN_AGENTS_TOKEN; do
+        for k in TOSSI_RAN_LIVE_TOKEN; do
           grep -q "^$k=" $f || echo "$k=$(openssl rand -hex 32)" >> $f
         done
       no_log: true
@@ -71,8 +72,32 @@
       # 900 s like every platform wait: the first install downloads the image on a line that may be slow (R9)
       ansible.builtin.script: "{{ ROOT_DIR }}/deps/TossiANAF/files/wait-ready.sh {{ ns }} deploy/{{ item }} 900"
       environment: {KUBECTL: "{{ kubectl }}"}
-      loop: [ran-live, ran-agents]
+      loop: [ran-live]
       changed_when: false
+      tags: install
+
+    # an apply never removes a key taken out of a Secret's stringData: what only the layer agents used goes here
+    - name: the retired RAN layer agents' settings taken out of ran-live's
+      ansible.builtin.shell: |
+        for k in TOSSI_AGENTS_TOKEN TOSSI_MASTER_LEASE_URL TOSSI_MASTER_LEASE_TOKEN; do
+          if [ -n "$({{ kubectl }} -n {{ ns }} get secret ran-services-env -o jsonpath="{.data.$k}" 2>/dev/null)" ]; then
+            {{ kubectl }} -n {{ ns }} patch secret ran-services-env --type=json -p "[{\"op\":\"remove\",\"path\":\"/data/$k\"}]" >/dev/null && echo "@@CHANGED $k"
+          fi
+        done
+      args: {executable: /bin/bash}
+      register: live_unset
+      changed_when: "'@@CHANGED' in live_unset.stdout"
+      tags: install
+
+    - name: ran-live restarted without them
+      ansible.builtin.command: "{{ kubectl }} -n {{ ns }} rollout restart deploy/ran-live"
+      when: live_unset is changed
+      tags: install
+
+    - name: the retired RAN layer agents removed (their state in /var/lib/tossi/ran-agents stays)
+      ansible.builtin.command: "{{ kubectl }} -n {{ ns }} delete deploy/ran-agents svc/ran-agents --ignore-not-found"
+      register: ran_retired
+      changed_when: "' deleted' in ran_retired.stdout"
       tags: install
 
     - name: removed (the layer agents' state in /var/lib/tossi/ran-agents stays)

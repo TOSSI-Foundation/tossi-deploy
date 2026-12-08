@@ -86,11 +86,10 @@ stringData:
   # the TOSSI O1 integration agent (deps/o1): the TOSSI O1 pages, through /api/o1
   TOSSI_O1_URL: "http://{{ core.amf.ip }}:8098"
   TOSSI_O1_TOKEN: "{{ sec.TOSSI_O1_TOKEN | default('') }}"
-  # the TOSSI RAN services (deps/ran ran-services): the RAN pages' live data and the RAN layer agents
+  # the TOSSI RAN services (deps/ran ran-services): the RAN pages' live data (the RAN layer agents are TossiANAF's RAN
+  # layers agent since 2026-12-07, read through /api/agents)
   TOSSI_RAN_URL: "http://ran-live.{{ ns }}.svc.cluster.local:8102"
   TOSSI_RAN_LIVE_TOKEN: "{{ sec.TOSSI_RAN_LIVE_TOKEN | default('') }}"
-  TOSSI_RAN_AGENTS_URL: "http://ran-agents.{{ ns }}.svc.cluster.local:8100"
-  TOSSI_RAN_AGENTS_TOKEN: "{{ sec.TOSSI_RAN_AGENTS_TOKEN | default('') }}"
   # the TOSSI ISAC simulation service (nms185/isac-sim, on a GPU host; set in /etc/tossi/secrets.env): TossiRAN Scenes,
   # Scenario builder and ISAC simulations, through /api/ran/isac-sim. Unset: those pages say it is not connected
   TOSSI_ISAC_SIM_URL: "{{ sec.TOSSI_ISAC_SIM_URL | default('') }}"
@@ -154,27 +153,6 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata: {name: tossi-nms-agent-control, namespace: {{ TossiANAF.namespace }}}
 roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: tossi-nms-agent-control}
-subjects: [{kind: ServiceAccount, name: tossi-nms, namespace: {{ ns }}}]
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: Role
-metadata: {name: tossi-nms-ran-agents-control, namespace: {{ ns }}}
-rules:
-  - apiGroups: ["apps"]
-    resources: ["deployments", "deployments/scale"]
-    resourceNames: ["ran-agents"]
-    verbs: ["get", "patch", "update"]
-  - apiGroups: ["apps"]
-    resources: ["deployments"]
-    verbs: ["list"]
-  - apiGroups: [""]
-    resources: ["pods"]
-    verbs: ["list"]
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: RoleBinding
-metadata: {name: tossi-nms-ran-agents-control, namespace: {{ ns }}}
-roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: tossi-nms-ran-agents-control}
 subjects: [{kind: ServiceAccount, name: tossi-nms, namespace: {{ ns }}}]
 ---
 apiVersion: apps/v1

@@ -1,5 +1,3 @@
-"""Cancel and Stop during an install (operator 2026-12-07: Cancel showed cancelled, then the same deploy ran again; the
-timer went on; Stop did nothing while it installed)."""
 import os
 import tempfile
 import threading
@@ -24,8 +22,8 @@ def test_a_cancelled_job_stops_its_time_holds_e2_and_stays_busy_until_its_worker
     j.cancel()
     ended = j.ended
     assert j.state == "cancelled" and ended
-    assert "isac-live-sim" in r.E2_HOLD                     # the E2 loop leaves it alone now
-    assert j.alive()                                       # its worker still runs: nothing new starts
+    assert "isac-live-sim" in r.E2_HOLD
+    assert j.alive()
     code, _ = r.start(_stack(), "deploy", "admin")
     assert code == 409
     gate.set(); j.thread.join(5)
@@ -49,7 +47,7 @@ def test_stop_during_the_same_stacks_deploy_cancels_it_and_runs_after_it(monkeyp
     assert code == 200 and dep.state == "cancelled"
     stop = r.JOBS[0]
     time.sleep(0.2)
-    assert order == []                                     # the stop waits for the deploy to end
+    assert order == []
     gate.set(); stop.thread.join(5)
     assert order == ["deploy ended", "stop ran"] and stop.state == "ok"
 

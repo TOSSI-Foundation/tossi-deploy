@@ -669,7 +669,6 @@ def running_everywhere() -> list[dict]:
                           "state": runlist.state_of([rels[r] for r in mine], name in busy),
                           # its parts: the Helm releases it runs, each with Helm's word for it
                           "parts": [{"name": r, "state": rels[r]} for r in mine]})
-        # isac-live-sim deployed = its simulation service up; its own pods come with a run: shown, waiting for one
         if ISAC_SIM_RELEASE in rels and "isac-live-sim" in STACKS and "isac-live-sim" not in on:
             found.append({"stack": "isac-live-sim", "group": STACKS["isac-live-sim"]["group"], "server": c,
                           "address": ips[0] if len(ips) == 1 else "", "state": "waiting for a run",
@@ -931,7 +930,6 @@ def isac_pull_stuck(pods: list | None = None) -> bool:
 
 
 def isac_service_pods() -> list[dict]:
-    """The ISAC simulation service's pods as components ([] when it is not deployed on the selected server)."""
     rc, out, _ = k("get", "pods", "-l", f"app.kubernetes.io/instance={ISAC_SIM_RELEASE}", "-o", "json")
     out_ = []
     for p in (json.loads(out).get("items") or [] if rc == 0 and out.strip() else []):
@@ -1931,7 +1929,7 @@ class Job:
         self.state, self.rc, self.started, self.ended = "running", None, time.time(), None
         self.proc: subprocess.Popen | None = None
         self.cancelled = False
-        self.thread: threading.Thread | None = None     # its worker: a cancelled job is busy until this ends
+        self.thread: threading.Thread | None = None
         self.log(f"$ {action} {s['name']}  [{target()}]\n")
         if self.params.get("reason"):
             self.log(f"== why: {self.params['reason']}")
@@ -1953,15 +1951,13 @@ class Job:
         return rc == 0
 
     def alive(self) -> bool:
-        """Running, or cancelled while its worker still winds down (a download in progress): nothing new starts meanwhile
-        (operator 2026-12-07: Cancel, and the E2 loop started the same deploy again at once)."""
         return self.state == "running" or bool(self.thread and self.thread.is_alive())
 
     def cancel(self):
         self.cancelled = True
         self.state = "cancelled"
-        self.ended = self.ended or time.time()           # its time stops when it is cancelled, not when the worker ends
-        E2_HOLD.add(self.stack)                           # the operator stopped it: the E2 loop does not start it again
+        self.ended = self.ended or time.time()
+        E2_HOLD.add(self.stack)
         if self.proc:
             try:
                 os.killpg(self.proc.pid, signal.SIGTERM)
@@ -1973,7 +1969,7 @@ class Job:
         self.rc = 0 if ok else 1
         self.ended = self.ended or time.time()
         if self.user == "e2-link" and not ok:
-            E2_HOLD.add(self.stack)                       # one automatic try: a failed one waits for the operator
+            E2_HOLD.add(self.stack)
         self.log(f"\n[{self.state}]")
         (self.dir / "job.json").write_text(json.dumps(self.view()))
 
@@ -2385,14 +2381,12 @@ def start(s: dict, action: str, user: str = "admin", params: dict | None = None)
     with _jobs_lock:
         busy = next((j for j in JOBS if j.alive() and (j.action == "train") == (action == "train")), None)
         if busy and action == "stop" and busy.stack == s["name"]:
-            # Stop during this stack's own job (operator 2026-12-07: Stop did nothing while it installed): that job is
-            # cancelled, and the stop runs as soon as it has ended
             busy.cancel()
             prev = busy
         elif busy:
             return 409, {"detail": f"{busy.action} {busy.stack} is still {'running' if busy.state == 'running' else 'ending'} ({busy.id})"}
         if action == "deploy" and user != "e2-link":
-            E2_HOLD.discard(s["name"])                    # the operator deploys it: E2 may follow it again
+            E2_HOLD.discard(s["name"])
         j = Job(s, action, user, params)
         JOBS.insert(0, j)
 
@@ -2562,8 +2556,6 @@ def _announce_loop() -> None:
 
 
 E2_EVERY = int(os.environ.get("TOSSI_RAN_E2_EVERY", "60"))
-# stacks the E2 loop leaves alone: the operator cancelled or stopped their job, or an automatic E2 deploy failed; an
-# operator's deploy or E2 setting frees them again
 E2_HOLD: set[str] = set()
 
 
@@ -3913,8 +3905,6 @@ def api(method: str, path: str, q: dict, body: dict) -> tuple[int, object]:
     if method == "GET" and rest == "status":
         comps = components(s)
         if s["name"] == "isac-live-sim" and not comps:
-            # its deploy puts up the ISAC simulation service only; a run starts the stack's own pods (operator
-            # 2026-12-07: deployed OK, then "Not deployed" everywhere): the service shows, and what starts the rest
             svc = isac_service_pods()
             if svc:
                 return 200, {"stack": s["name"], "components": svc, "pass": None, "waiting": 'The ISAC simulation service runs; the CU, DU and ISAC UE start when a run starts: ISAC > Simulation, pick a scene, Start.'}

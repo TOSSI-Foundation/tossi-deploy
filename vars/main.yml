@@ -36,6 +36,8 @@ core:
   nwdaf:                     # TossiCore's NWDAF (Tossi_core/nfs/nwdaf): NF_LOAD + SLICE_LOAD_LEVEL analytics
     enabled: true            # also needs release.images.nwdaf; off = no NWDAF objects
     nf_load_cpus: 2          # an NF's load = its CPU use as a share of this many CPUs (the NFs run without limits)
+    history: true            # one-minute aggregates in the core MongoDB (35 days): what predictions learn from
+    mtlf: true               # the MTLF (model training) beside it; also needs release.images.nwdaf_mtlf
     # slices: set by the deploy agent (the deployed slice and the PDU sessions it is sized for)
   lmf:                       # TossiCore's LMF (TossiCore nfs/lmf): UE positioning for the AMF (Cell ID, NR E-CID)
     enabled: true            # also needs release.images.lmf; off = no LMF objects

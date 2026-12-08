@@ -264,8 +264,6 @@ class Deployer:
                 "servers": [{k: t[k] for k in ("name", "address", "user", "port", "host", "connected", "reachable") if k in t} for t in ts]}
 
     def select(self, name: str) -> None:
-        """The server the page shows. A running job keeps its own server (_tl), so another one can be chosen and checked
-        meanwhile (operator 2026-12-07); a second deploy still waits for the first (_start)."""
         self._target(name)
         (self.cfg.state_dir / "target").write_text(name)
 
@@ -858,8 +856,6 @@ class Deployer:
             job.log("(no crictl on this server: the kubelet pulls the images during the install)")
             return True
         pulled, here, failed = pull.parse(out)
-        # one image the line dropped no longer fails the whole deploy (operator 2026-12-07: 69 of 70 pulled, one TLS
-        # timeout, 28 min lost): what failed for the line gets a second round, one at a time, now that the line is free
         again = [r for r, w in failed.items() if not pull.missing(w)]
         if again and not job.cancelled:
             job.log(f"{len(again)} of {len(refs)} could not be pulled in the first round: asked again, one at a time")

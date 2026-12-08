@@ -1,13 +1,9 @@
 # The TOSSI RAN services beside the platform (deps/ran/ran-services.yml), in the NMS's namespace: the RAN pages' live
-# backend (ran-live) and the RAN layer agents (ran-agents), one image. They reach each RAN cluster through its API with
-# the TOSSI RAN deploy agent's kubeconfig, on the server picked in the RAN Deploy tab (its "target" file): read only.
+# backend (ran-live). It reaches each RAN cluster through its API with the TOSSI RAN deploy agent's kubeconfig, on the
+# server picked in the RAN Deploy tab (its "target" file): read only. The same image's RAN layer agents (ran-agents)
+# retired on 2026-12-07: TossiANAF's RAN layers agent took over from them.
 {% set ns = TossiANAF.nms_namespace | default('tossi-nms') %}
-{% set env = {"TOSSI_RAN_LIVE_TOKEN": sec.TOSSI_RAN_LIVE_TOKEN, "TOSSI_AGENTS_TOKEN": sec.TOSSI_RAN_AGENTS_TOKEN} %}
-{% if sec.TOSSIANAF_AGENT_TOKEN | default('') %}
-{#- the TossiANAF master's change lock: the layer agents' gateway takes it before every change (ran-agents master_lease) #}
-{% set _ = env.update({"TOSSI_MASTER_LEASE_URL": "http://master-agent." ~ TossiANAF.namespace ~ ".svc.cluster.local:8090/api/v1/agents/lease",
-                       "TOSSI_MASTER_LEASE_TOKEN": sec.TOSSIANAF_AGENT_TOKEN}) %}
-{% endif %}
+{% set env = {"TOSSI_RAN_LIVE_TOKEN": sec.TOSSI_RAN_LIVE_TOKEN} %}
 apiVersion: v1
 kind: Secret
 metadata: {name: ran-services-env, namespace: {{ ns }}}
@@ -15,9 +11,7 @@ stringData:
 {% for k, v in env.items() %}
   {{ k }}: {{ v | to_json }}
 {% endfor %}
-{% for s in [{"name": "ran-live", "port": 8102, "cmd": ["node", "/opt/tossi/live/ran-serve.mjs"], "dir": "/opt/tossi"},
-             {"name": "ran-agents", "port": 8100, "cmd": ["/opt/tossi/venv/bin/python", "-m", "uvicorn", "app.main:app",
-                                                           "--host", "0.0.0.0", "--port", "8100"], "dir": "/opt/tossi/ran-agents"}] %}
+{% for s in [{"name": "ran-live", "port": 8102, "cmd": ["node", "/opt/tossi/live/ran-serve.mjs"], "dir": "/opt/tossi"}] %}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -41,7 +35,6 @@ spec:
           workingDir: {{ s.dir }}
           env:
             - {name: TOSSI_RAN_LIVE_ADDR, value: "0.0.0.0:8102"}
-            - {name: TOSSI_AGENTS_STATE, value: /var/lib/tossi-ran-agents}
             # the RAN deploy agent's clusters and the one picked in the TossiRAN tab, and each gNB's remote control
             # through that cluster's API (it stays on loopback): live 2026-11-14 none was set, kubectl used this
             # cluster only and the RAN layer agents never saw the gNB running on another server
@@ -58,19 +51,12 @@ spec:
           resources: {requests: {cpu: 50m, memory: 96Mi}, limits: {memory: 1Gi}}
           volumeMounts:
             - {name: ran-agent, mountPath: /var/lib/tossi/ran-agent, readOnly: true}
-{% if s.name == "ran-agents" %}
-            - {name: state, mountPath: /var/lib/tossi-ran-agents}
-{% endif %}
 {% if s.name == "ran-live" %}
             - {name: runs, mountPath: /var/lib/tossi-ran-runs}
 {% endif %}
       volumes:
         - name: ran-agent
           hostPath: {path: /var/lib/tossi/ran-agent, type: Directory}
-{% if s.name == "ran-agents" %}
-        - name: state                                  # its ledger, grants and LLM connections: kept across updates
-          hostPath: {path: /var/lib/tossi/ran-agents, type: DirectoryOrCreate}
-{% endif %}
 {% if s.name == "ran-live" %}
         - name: runs                                   # every RAN run's files (the Logs page): kept across updates
           hostPath: {path: /var/lib/tossi/ran-runs, type: DirectoryOrCreate}

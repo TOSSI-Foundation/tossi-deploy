@@ -27,7 +27,7 @@
 #   ./tossi version
 #
 # Settings are rendered into vars/local.yml and hosts.local.ini (not tracked).
-# If sudo needs a password, it is asked once at the start (or export TOSSI_SUDO_PASS).
+# If sudo needs a password, export TOSSI_SUDO_PASS before running.
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")"
 ROOT=$PWD
@@ -148,9 +148,6 @@ py_yaml() {
 	quiet sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3-yaml
 }
 
-# sudo for this run. Passwordless sudo, or TOSSI_SUDO_PASS, or - on a terminal - the password asked here once (operator
-# 2026-12-07: typed at sudo's own prompt it was not used, and the install stopped asking for an export). It stays in this
-# run's memory only (Ansible reads it from the environment), never in a file.
 sudo_ok() {
 	if sudo -n true 2>/dev/null; then return 0; fi
 	if [ -n "${TOSSI_SUDO_PASS:-}" ] && printf '%s\n' "$TOSSI_SUDO_PASS" | sudo -S -p "" -v 2>/dev/null; then sudo_keepalive; return 0; fi
@@ -170,7 +167,6 @@ sudo_ok() {
 	return 1
 }
 
-# sudo remembers a password for some minutes: kept fresh while this run lasts (Kubernetes alone can take 20 minutes)
 sudo_keepalive() {
 	[ -n "${SUDO_KEEP:-}" ] && return 0
 	(while kill -0 $$ 2>/dev/null; do sudo -n -v 2>/dev/null; sleep 50; done) </dev/null >/dev/null 2>&1 &
@@ -232,7 +228,7 @@ EOF
 	{
 		sed "s/^node1 ansible_host=.*/node1 ansible_host=127.0.0.1 ansible_user=$user/" hosts.ini
 	} > hosts.local.ini
-	if ! sudo -k -n true 2>/dev/null && [ -n "${TOSSI_SUDO_PASS:-}" ]; then   # -k: a password sudo remembers for this terminal does not count
+	if ! sudo -k -n true 2>/dev/null && [ -n "${TOSSI_SUDO_PASS:-}" ]; then
 		sed -i "s/^node1 ansible_host=127.0.0.1 ansible_user=$user\$/& ansible_become_password={{ lookup('env','TOSSI_SUDO_PASS') }}/" hosts.local.ini
 	fi
 }
@@ -493,7 +489,7 @@ cmd_install() {
 	echo
 	ui_box "$C_RUN" "" "TOSSI-DEPLOY $(version)  ·  $(hostname -s)" "Kubernetes, the TOSSI NMS and the deploy agents on this server. Every network is then deployed from the NMS."
 	echo
-	sudo_ok || true                                 # asked here, once, before anything uses sudo (the checks below say it if it failed)
+	sudo_ok || true
 	py_yaml
 	local tc=$SECONDS
 	release_files
