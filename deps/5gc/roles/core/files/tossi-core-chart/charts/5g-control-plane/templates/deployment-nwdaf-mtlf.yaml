@@ -1,0 +1,144 @@
+{{/*
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+*/}}
+
+{{- /* The NWDAF's MTLF (tossi-nwdaf mtlf/, as its deploy/mtlf/mtlf.yaml): it trains models on the NWDAF's history
+       (database nwdaf, collection agg_series) and provides them to the NWDAF (Nnwdaf_MLModelProvision); the NWDAF
+       reaches it at http://nwdaf-mtlf:8080 (analytics.prediction.mtlf.apiRoot), it notifies the NWDAF over https with
+       this chart's CA. As shipped, training is paused (historySince in the future) and promotion is manual: the NWDAF
+       answers predictions with its baseline until a model is validated. Its model registry is pod-local (emptyDir),
+       as this chart's MongoDB runs without persistence: nothing is kept across a restart. */}}
+{{- if and .Values.config.nwdaf.deploy .Values.config.nwdafMtlf.deploy }}
+{{- $m := .Values.config.nwdafMtlf }}
+{{- $image := $m.image | default (printf "%s%s" .Values.images.repository (.Values.images.tags.nwdafMtlf | default "")) }}
+{{- if not $image }}{{ fail "config.nwdafMtlf.image is required" }}{{ end }}
+{{- $clusterDomain := include "5g-control-plane.cluster-domain" . | trim }}
+{{- $anlf := printf "nwdaf.%s.svc" .Release.Namespace }}
+{{- if $clusterDomain }}{{ $anlf = printf "%s.%s" $anlf $clusterDomain }}{{ end }}
+{{- $anlf = printf "https://%s:%d" $anlf (int .Values.config.nwdaf.sbi.port) }}
+apiVersion: v1
+kind: Secret
+type: Opaque
+metadata:
+  name: nwdaf-mtlf-mongodb-url
+  labels:
+{{ tuple "nwdaf-mtlf" . | include "5g-control-plane.metadata_labels" | indent 4 }}
+stringData:
+  # the NWDAF's MongoDB (config.mongodb.url unless config.nwdafMtlf.mongodbUrl); on a MongoDB with users it must be
+  # the MTLF's own read-only user (tossi-nwdaf deploy/mtlf/mongodb), which the MTLF checks at start
+  url: {{ $m.mongodbUrl | default .Values.config.mongodb.url | quote }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: nwdaf-mtlf
+  labels:
+{{ tuple "nwdaf-mtlf" . | include "5g-control-plane.metadata_labels" | indent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+{{ tuple "nwdaf-mtlf" . | include "5g-control-plane.metadata_labels" | indent 4 }}
+  ports:
+  - name: sbi
+    port: 8080
+    targetPort: 8080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nwdaf-mtlf
+  labels:
+{{ tuple "nwdaf-mtlf" . | include "5g-control-plane.metadata_labels" | indent 4 }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate           # one writer of the model registry
+  selector:
+    matchLabels:
+{{ tuple "nwdaf-mtlf" . | include "5g-control-plane.metadata_labels" | indent 6 }}
+  template:
+    metadata:
+      labels:
+{{ tuple "nwdaf-mtlf" . | include "5g-control-plane.metadata_labels" | indent 8 }}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        fsGroup: 10001
+    {{- if .Values.nodeSelectors.enabled }}
+      nodeSelector:
+        {{ .Values.nodeSelectors.label }}: {{ .Values.nodeSelectors.value | quote }}
+    {{- end }}
+      containers:
+      - name: mtlf
+        image: {{ $image }}
+        imagePullPolicy: {{ $m.imagePullPolicy | default .Values.images.pullPolicy }}
+        args:
+        - python
+        - -m
+        - nwdaf_mtlf.server
+        - --registry
+        - /data/registry
+        - --base-url
+        - http://nwdaf-mtlf:8080
+        - --bind
+        - 0.0.0.0:8080
+        - --mongo-url-file
+        - /etc/nwdaf/mongodb/url
+        - --database
+        - nwdaf
+        - --train-every
+        - {{ $m.trainEvery | quote }}
+        - --notify-ca
+        - /etc/mtlf/ca/ca.crt
+        - --horizon-limited
+        - --anlf-api-root
+        - {{ $anlf | quote }}
+        - --accuracy-threshold
+        - {{ $m.accuracyThreshold | toString | quote }}
+        - --history-since
+        - {{ $m.historySince | quote }}
+        ports:
+        - containerPort: 8080
+          name: sbi
+        readinessProbe:
+          httpGet: {path: /healthz, port: 8080}
+          periodSeconds: 10
+        livenessProbe:
+          httpGet: {path: /healthz, port: 8080}
+          periodSeconds: 30
+          failureThreshold: 4
+      {{- with $m.resources }}
+        resources:
+{{ toYaml . | indent 10 }}
+      {{- end }}
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: [ALL]
+        volumeMounts:
+        - name: registry
+          mountPath: /data/registry
+        - name: mongodb-url
+          mountPath: /etc/nwdaf/mongodb
+          readOnly: true
+        - name: ca
+          mountPath: /etc/mtlf/ca
+          readOnly: true
+      volumes:
+      - name: registry
+        emptyDir: {}
+      - name: mongodb-url
+        secret:
+          secretName: nwdaf-mtlf-mongodb-url
+          defaultMode: 0400
+          items:
+          - {key: url, path: url}
+      - name: ca
+        secret:
+          secretName: {{ include "5g-control-plane.shared-ca-secret-name" . }}
+          items:
+          - {key: ca.crt, path: ca.crt}
+{{- end }}

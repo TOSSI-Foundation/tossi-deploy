@@ -152,6 +152,11 @@
     core_nwdaf_on: "{{ (core.nwdaf.enabled | default(false) | bool) and (release.images.nwdaf | default('')) != '' }}"
   when: inventory_hostname in groups['master_nodes']
 
+# the NWDAF's MTLF (model training) with it: on, and its image pinned by the release
+- set_fact:
+    core_nwdaf_mtlf_on: "{{ (core_nwdaf_on | bool) and (core.nwdaf.mtlf | default(true) | bool) and (release.images.nwdaf_mtlf | default('')) != '' }}"
+  when: inventory_hostname in groups['master_nodes']
+
 # TossiCore's LMF the same way: on, and its image pinned by the release
 - set_fact:
     core_lmf_on: "{{ (core.lmf.enabled | default(false) | bool) and (release.images.lmf | default('')) != '' }}"

@@ -827,6 +827,22 @@ config:
             brokerPort: 9092
             topicName: "tossi-data-source-smf"
 
+  # The NWDAF's MTLF (model training, tossi-nwdaf mtlf/): needs nwdaf.deploy, and in nwdafcfg.yaml
+  # analytics.history and analytics.prediction.mtlf.apiRoot (http://nwdaf-mtlf:8080). Off by default.
+  nwdafMtlf:
+    deploy: false
+    image: ""
+    imagePullPolicy: ""
+    # the NWDAF's MongoDB for the MTLF; empty = config.mongodb.url (database nwdaf)
+    mongodbUrl: ""
+    trainEvery: 6h
+    # training reads history from this time on: in the future = training paused (as tossi-nwdaf ships it)
+    historySince: "2100-01-01T00:00:00Z"
+    accuracyThreshold: 50
+    resources:
+      requests: {cpu: 50m, memory: 128Mi}
+      limits: {cpu: "1", memory: 1Gi}
+
   # Network Data Analytics Function (3GPP Release 18). Off by default.
   nwdaf:
     deploy: false

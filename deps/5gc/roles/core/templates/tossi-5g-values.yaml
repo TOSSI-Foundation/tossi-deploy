@@ -350,7 +350,20 @@ global:
       cfgFiles:
         nwdafcfg.yaml:
           configuration:
+{% if core_nwdaf_mtlf_on | default(false) | bool %}
+            sbiClient: {h2c: true}       # the MTLF answers plain HTTP/2 (http://nwdaf-mtlf:8080), as in tossi-nwdaf's ML test
+{% endif %}
             analytics:
+{% if core.nwdaf.history | default(true) | bool %}
+              # one-minute aggregates in the core MongoDB (collection agg_series, 35 days): what predictions and the
+              # MTLF learn from. The core MongoDB runs without persistence: they are lost when it restarts
+              history: {enabled: true}
+              prediction:
+                enabled: true
+{% if core_nwdaf_mtlf_on | default(false) | bool %}
+                mtlf: {apiRoot: "http://nwdaf-mtlf:8080"}
+{% endif %}
+{% endif %}
 {% if core.nwdaf.slices | default([]) %}
               engines: [NF_LOAD, SLICE_LOAD_LEVEL, NSI_LOAD_LEVEL]
               sliceLoad:
@@ -379,6 +392,15 @@ global:
 {% if core.nwdaf.upf | default(true) | bool %}
             nrf:
               statusSubscriptionNfTypes: [AMF, SMF, UPF]   # the producers it follows; the UPF for its Nupf
+{% endif %}
+{% if core_nwdaf_mtlf_on | default(false) | bool %}
+
+    # the NWDAF's MTLF (tossi-nwdaf mtlf/): trains models on the NWDAF's history and provides them to it. Training
+    # paused and promotion manual as shipped: the NWDAF answers predictions with its baseline until then
+    nwdafMtlf:
+      deploy: true
+      image: "{{ release.images.nwdaf_mtlf }}"
+      imagePullPolicy: IfNotPresent
 {% endif %}
 {% endif %}
 {% if core_lmf_on | default(false) | bool %}
