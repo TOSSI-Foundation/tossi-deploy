@@ -278,6 +278,22 @@
       become: true
       tags: nms
 
+    # a StatefulSet does not replace a pod that is not ready, so a MongoDB pod made with older settings (the old
+    # mongosh readiness check, never ready on a slow machine) stayed, and the wait below waited 15 min for a pod
+    # with the new ones that never came (live 2026-12-08 VM 6.105). Its data is on the host: replacing it is safe
+    - name: its database on the current settings
+      ansible.builtin.shell: |
+        want=$({{ kubectl }} -n tossi-nms get sts mongodb -o jsonpath='{.status.updateRevision}' 2>/dev/null)
+        have=$({{ kubectl }} -n tossi-nms get pod mongodb-0 -o jsonpath='{.metadata.labels.controller-revision-hash}' 2>/dev/null)
+        if [ -n "$want" ] && [ -n "$have" ] && [ "$want" != "$have" ]; then
+          {{ kubectl }} -n tossi-nms delete pod mongodb-0 --wait=false >/dev/null && echo "@@REPLACED $have -> $want"
+        fi
+      args: {executable: /bin/bash}
+      register: mdb_old
+      changed_when: "'@@REPLACED' in mdb_old.stdout"
+      become: true
+      tags: nms
+
     - name: its database running
       ansible.builtin.script: files/wait-ready.sh tossi-nms statefulset/mongodb 900
       environment: {KUBECTL: "{{ kubectl }}"}
