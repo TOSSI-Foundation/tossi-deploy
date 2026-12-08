@@ -449,7 +449,7 @@
     # by the server's whole memory first (operator 2026-12-08: "learning memory runs fully where there is sufficient
     # RAM, less where less, not where there is none"): the rest of TOSSI (core, NMS, MongoDB, Kafka, RAN, agents)
     # reserves little but uses much, so "unreserved" alone gave TEI 12Gi on an 18 GB VM, which then ran out of memory
-    # (load 166, SSH gone). 48 GB and more: the full TEI; 32-48: a smaller one; under 32: none. Never more than the
+    # (load 166, SSH gone). 40 GB and more: the full TEI; 20-40: a smaller one (6Gi); under 20: none. Never more than the
     # unreserved memory less 3Gi either
     - name: the memory numbers
       ansible.builtin.set_fact:
@@ -460,7 +460,7 @@
     - name: TEI's size on this server
       ansible.builtin.set_fact:
         tei_gib: >-
-          {% set want = 12 if (tei_total | int) >= 48 else (6 if (tei_total | int) >= 32 else 0) %}{{
+          {% set want = 12 if (tei_total | int) >= 40 else (6 if (tei_total | int) >= 20 else 0) %}{{
           want if (tei_unres | int) - 3 >= want else (((tei_unres | int) - 3) if want > 0 and (tei_unres | int) - 3 >= 4 else 0) }}
       tags: learning
 
@@ -484,7 +484,7 @@
       tags: learning
 
     # the install screen shows task names: why the learning memory stays off is said there, in one line (Q273)
-    - name: "learning memory off: this server has {{ tei_total }} GB, it needs 32 (the agents work without it)"
+    - name: "learning memory off: this server has {{ tei_total }} GB, it needs 20 (the agents work without it)"
       ansible.builtin.debug: {msg: "TEI stays off"}
       when: tei_gib | int == 0
       tags: learning
