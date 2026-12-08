@@ -7,7 +7,7 @@ from smo_agent import unms
 
 class Unms(unittest.TestCase):
     def test_the_operator_entry_is_the_one_unms_computes(self):
-        # the same password and salt hashed by UNMS's own scryptSync (node, in the unms:3349254 image), 2026-11-25
+        # the same password and salt hashed by UNMS's own scryptSync (node, in the unms 1.0.0 image), 2026-11-25
         self.assertEqual(unms.operator_entry("admin", "admin", "test-pass-123", salt="00112233445566778899aabbccddeeff"),
                          "admin:admin:00112233445566778899aabbccddeeff:scrypt$e3c78d0441544fcccf0cdbe38ec919f4973ed794e8b7161ebb40d6107fe0e0fc")
 
@@ -29,7 +29,7 @@ class Unms(unittest.TestCase):
     def test_helm_settings_follow_the_aif_box(self):
         on = unms.helm_args("smo1", aif=True, aif_home="/var/lib/tossi-aif/AgentIdentityFabric")
         self.assertIn("aif.enabled=true", on)
-        self.assertIn("image.tag=3349254", on)
+        self.assertIn("image.tag=1.0.0", on)
         self.assertIn("aif.enabled=false", unms.helm_args("smo1", aif=False))
 
 
