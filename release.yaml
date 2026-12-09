@@ -96,7 +96,7 @@ release:
     # (before: r23 1.8.5-20261113-r23, r22 1.8.5-20261106-r22)
     # r25 (11-13): r24 + the RAN proxy's layer-agents route (/api/ran/agents* -> TOSSI_RAN_AGENTS_URL, its token) and the
     # live backend's token (TOSSI_RAN_LIVE_TOKEN): bundle/nms-1.8.5-20261113-r25.tar (before: r24)
-    webui: docker.io/tossifoundation/nms:1.0.0@sha256:46b67f9861cb13b284950f5a2bc095c12303ad0523993fe4ab9e5ad9916991d9   # tossi-nms-final 7f51a19 (2026-12-08)
+    webui: docker.io/tossifoundation/nms:1.0.0@sha256:9dbc6c1cdbe255b302a5cf2a2543e55c33b7ddd1b88f4b697af9c1b18bcec2c5   # tossi-nms-final 546e0df (2026-12-09)
     # the TOSSI RAN services beside the platform (deps/ran ran-services): the RAN pages' live data (frontend/live, ran-live),
     # reaching each gNB through its cluster's API: bundle/ran-services-11130634.tar. The same image's RAN layer agents
     # (ran-agents) are no longer run: TossiANAF's RAN layers agent took over from them (2026-12-07)
