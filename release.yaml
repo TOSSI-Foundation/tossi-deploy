@@ -102,7 +102,7 @@ release:
     # (ran-agents) are no longer run: TossiANAF's RAN layers agent took over from them (2026-12-07)
     ran_services: docker.io/tossifoundation/ran-services:0.1.7-dapp   # dApps (ran-live /api/dapps, ran-agents dApp tools) on the ANAF names; from the same merge as NMS 0.1.21 (RAN team's 0.1.4-ai data lake and logs) (was 0.1.5-11170616)
     # TossiANAF: the agents that watch, diagnose and repair TossiCore, and their A2A-T registry and orchestration
-    TossiANAF_agents: docker.io/tossifoundation/tossi-anaf-agents:1.0.0@sha256:45323f0a104332d9d4470bbc49039e9f3aac129fe298b352cd0f6e544476aa42   # TOSSI-ANAF-nms anaf-on-github 3345bf6 (UTC log times, NRF registration path + slot, ConfigMap by component, config URLs vs Service ports, two investigation rounds; 2026-12-11)
+    TossiANAF_agents: docker.io/tossifoundation/tossi-anaf-agents:1.0.0@sha256:ff5842c06b9c293329da541fd29573f2d7a5c2fb275a7e036e7c3a13a2cacda7   # TOSSI-ANAF-nms anaf-on-github 3b7cf29 (12-11 self-heal fixes: UTC logs, NRF registration, ConfigMap/Service evidence, two rounds, stale SMF records; 2026-12-11)
     registry_center: docker.io/tossifoundation/tossi-anaf-registry:1.0.0
     orchestration_center: docker.io/tossifoundation/tossi-anaf-orchestration:1.0.0
     # the agents' learning memory: the embedding server (bge-m3 on CPU)
