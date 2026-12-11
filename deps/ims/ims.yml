@@ -173,6 +173,19 @@
       ansible.builtin.file: {path: /tmp/tossi-ims.yaml, state: absent}
       tags: install
 
+    # an empty CSCF config is a deploy that cannot work: Kamailio starts with no kamailio.cfg and exits. Say so now, with
+    # the reason, instead of after the 15 min wait for pods that crash (field report 12-10: empty ConfigMaps, IMS down,
+    # the deploy reported done)
+    - name: every CSCF config holds its files (pcscf, icscf, scscf)
+      ansible.builtin.command: "{{ kubectl }} -n {{ ims_ns }} get configmap {{ item }}-cfg -o json"
+      register: ims_cm
+      changed_when: false
+      failed_when: >-
+        ims_cm.rc != 0 or (ims_cm.stdout | from_json).data | default({}, true) | length == 0
+        or 'kamailio.cfg' not in ((ims_cm.stdout | from_json).data | default({}, true))
+      loop: [pcscf, icscf, scscf]
+      tags: install
+
     # a changed config is a new pod: the CSCFs read their config at start
     - name: the CSCFs and SETU take a changed config
       ansible.builtin.command: "{{ kubectl }} -n {{ ims_ns }} rollout restart deploy/setu deploy/scscf deploy/icscf deploy/pcscf"
