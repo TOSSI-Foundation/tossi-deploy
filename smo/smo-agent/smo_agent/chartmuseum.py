@@ -137,39 +137,31 @@ def unms_address_problem(st: dict) -> str:
     return ""
 
 
-def issues(st: dict) -> list[dict]:
-    """The ChartMuseum issue for the UNMS page: none when all is in place; a stop-and-report one (no automatic fix) when
-    a precondition is missing; else the fixable one, saying what is missing."""
-    from .unms_issues import issue
-    if not st["unms"] and not st["ns"]:
-        return []
+def status(st: dict) -> dict:
+    """ChartMuseum as the UNMS page's own card shows it: state ready | incomplete | blocked, what is missing, why it cannot
+    be installed (a precondition of the spec: stop and report, never work around), and what can be done."""
+    blocked = ""
     if not st["ns"]:
-        return [issue("chartmuseum", "rApp onboarding: namespace nonrtric does not exist",
-                      f"ChartMuseum belongs in namespace {NS} (the SMO's Non-RT RIC), which this cluster does not have.",
-                      "Deploy the SMO's Non-RT RIC first; then ChartMuseum can be installed.", False)]
-    if not st["cm"]:
-        return [issue("chartmuseum", "rApp onboarding: the ACM Kubernetes participant's settings are missing",
-                      f"ConfigMap {PPNT_CM} is not in namespace {PPNT_NS}; UNMS reads that exact name.",
-                      "Deploy the SMO with the ACM Kubernetes participant (onap-policy) first.", False)]
+        blocked = f"namespace {NS} does not exist: deploy the SMO's Non-RT RIC first"
+    elif not st["cm"]:
+        blocked = f"ConfigMap {PPNT_CM} is not in namespace {PPNT_NS} (UNMS reads that exact name): deploy the SMO with the ACM Kubernetes participant first"
     addr = unms_address_problem(st)
+    if not blocked and addr and "CHART_REPO_ADDRESS" in addr:
+        blocked = addr
+    running = st["svc_port"] == str(PORT) and st["ready"]
     missing = []
-    if st["svc_port"] != str(PORT) or not st["ready"]:
-        missing.append(f"ChartMuseum is not running at {URL}" if st["svc_port"] != str(PORT) else "ChartMuseum is not ready")
-    if not st["whitelisted"]:
-        missing.append(f"the ACM Kubernetes participant does not allow {URL}")
-    if addr and "CHART_REPO_ADDRESS" in addr:
-        return [issue("chartmuseum", "rApp onboarding: UNMS uses another chart repository address", addr,
-                      f"Set CHART_REPO_ADDRESS to {URL} in UNMS's settings.", False)]
-    if addr:
+    if st["ns"] and st["svc_port"] != str(PORT):
+        missing.append(f"ChartMuseum is not installed (no Service {SVC}.{NS}:{PORT})")
+    elif st["ns"] and not st["ready"]:
+        missing.append("ChartMuseum is installed but not ready")
+    if st["cm"] and not st["whitelisted"]:
+        missing.append("the ACM Kubernetes participant does not allow it yet")
+    if addr and not blocked:
         missing.append(addr)
-    if not missing:
-        return []
-    return [issue("chartmuseum", "rApp onboarding: ChartMuseum is missing or not registered",
-                  "; ".join(missing) + ". Onboarding an rApp then fails with \"getaddrinfo ENOTFOUND chartmuseum.nonrtric\".",
-                  f"Install ChartMuseum ({IMAGE}, Service {SVC}.{NS}:{PORT}), allow it in the ACM Kubernetes participant, and "
-                  f"verify it with an upload test.", True,
-                  "Creates a 2 Gi volume, a Deployment and a Service in nonrtric, and adds one repo to the participant's "
-                  "allowed list (then restarts the participant). Nothing else is installed or changed.")]
+    state = "blocked" if blocked else ("ready" if not missing else "incomplete")
+    return {"state": state, "url": URL, "image": IMAGE, "running": running, "registered": st["whitelisted"],
+            "unms": st["unms"], "missing": missing, "blocked": blocked,
+            "can_install": not blocked, "can_verify": running and not blocked}
 
 
 def test_chart() -> bytes:
@@ -304,6 +296,11 @@ def checks_cmds(chart: bytes, unms: bool) -> list[tuple[str, str]]:
             ("UNMS: check 2, health and index from inside the cluster", c2),
             (f"UNMS: check 3, upload test ({TEST_CHART} {TEST_VERSION}) twice, list, clean up", c3),
             ("UNMS: check 4, the participant allows ChartMuseum and runs", c4)]
+
+
+def verify_steps(st: dict) -> list[tuple[str, str]]:
+    """Step 4, checks 1-4 on what is installed now (nothing is changed)."""
+    return checks_cmds(test_chart(), st.get("unms", False))
 
 
 def fix_steps(st: dict) -> list[tuple[str, str]]:

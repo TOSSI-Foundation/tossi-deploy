@@ -6,10 +6,9 @@ import shlex
 import time
 from pathlib import Path
 
-from . import aif, chartmuseum, unms, unms_ops
+from . import aif, unms, unms_ops
 
-IDS = ("outside-unms", "outside-aif", "unms-crash", "unms-pull", "aif-down", "aif-delegations", "aif-tool-cert", "aif-agent-creds", "aif-source",
-       "chartmuseum")
+IDS = ("outside-unms", "outside-aif", "unms-crash", "unms-pull", "aif-down", "aif-delegations", "aif-tool-cert", "aif-agent-creds", "aif-source")
 CRASH = ("CrashLoopBackOff", "Error")
 PULL = ("ImagePullBackOff", "ErrImagePull")
 SOON_S = 3 * 86400
@@ -102,9 +101,7 @@ def creds_issues(st: dict, sh) -> list[dict]:
 
 def detect(st: dict, sh, source: str = "") -> list[dict]:
     probe = sh(PROBE, 30)[1]
-    st["chartmuseum"] = chartmuseum.look(sh)          # what rApp onboarding needs (kept for the fix's steps)
-    res = (outside_issues(st) + pod_issues(st, sh) + aif_issues(st, probe) + creds_issues(st, sh)
-           + chartmuseum.issues(st["chartmuseum"]))
+    res = outside_issues(st) + pod_issues(st, sh) + aif_issues(st, probe) + creds_issues(st, sh)
     src = Path(source) if source else None
     if not src or not src.is_dir() or not aif.definitions(str(src)):
         res.append(issue("aif-source", "The AIF source is missing", f"{source or 'TOSSI_AIF_SOURCE is not set'}: no agents/*.yaml found.",
@@ -147,8 +144,6 @@ def fix_steps(id_: str, st: dict) -> list[tuple[str, str]]:
         d = shlex.quote(f"{aif.HOME}/unms-tool-tls")
         return [("AIF: a new tool-server certificate", f"rm -f {d}/server.crt {d}/server.key; {aif.tls_cmd(aif.HOME)}"),
                 ("AIF: the gateway uses it (AIF's deploy again: the certificate is part of its settings)", aif.play(aif.HOME, "install"))] + restart_if(st)
-    if id_ == "chartmuseum":
-        return chartmuseum.fix_steps(st.get("chartmuseum") or {})
     if id_ == "aif-agent-creds":
         return [("AIF: the agents' credentials readable by UNMS", f"cd {shlex.quote(aif.HOME)} && chown -R 1000:1000 agents/provisioned")] + restart_if(st)
     return []

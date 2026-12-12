@@ -33,7 +33,7 @@ import time
 import uuid
 from pathlib import Path
 
-from . import aif, components, diagnose, health, images, master, ops_unit, pms, preflight, pull, unms, unms_issues, unms_ops, unms_view
+from . import aif, chartmuseum, components, diagnose, health, images, master, ops_unit, pms, preflight, pull, unms, unms_issues, unms_ops, unms_view
 from .config import Config
 from .runner import Runner
 from .targets import Targets
@@ -711,6 +711,23 @@ class Deployer:
         if not found or not found["fixable"]:
             raise ValueError("this issue is not present, or has no automatic fix")
         return self._steps_job("unms-fix", id_, user, unms_issues.fix_steps(id_, st))
+
+    # ChartMuseum for rApp onboarding: its own card on the UNMS page (operator 2026-12-12: not an issue to attend to)
+    def chartmuseum_status(self) -> dict:
+        return chartmuseum.status(chartmuseum.look(self.sh))
+
+    def chartmuseum_install(self, user: str) -> Job:
+        st = chartmuseum.look(self.sh)
+        why = chartmuseum.status(st)["blocked"]
+        if why:
+            raise ValueError(why)
+        return self._steps_job("unms-chartmuseum-install", "chartmuseum", user, chartmuseum.fix_steps(st))
+
+    def chartmuseum_verify(self, user: str) -> Job:
+        st = chartmuseum.look(self.sh)
+        if not chartmuseum.status(st)["can_verify"]:
+            raise ValueError("ChartMuseum is not running here: install it first")
+        return self._steps_job("unms-chartmuseum-verify", "chartmuseum", user, chartmuseum.verify_steps(st))
 
     def unms_logs(self, src: str, tail: int = 300) -> dict:
         tail = max(20, min(2000, int(tail)))

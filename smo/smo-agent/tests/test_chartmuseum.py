@@ -27,26 +27,29 @@ def st(**kw):
     return v
 
 
-class Detect(unittest.TestCase):
-    def test_all_in_place_is_no_issue(self):
-        self.assertEqual(cm.issues(st()), [])
+class Status(unittest.TestCase):
+    def test_all_in_place_is_ready(self):
+        s = cm.status(st())
+        self.assertEqual((s["state"], s["can_install"], s["can_verify"]), ("ready", True, True))
 
-    def test_missing_chartmuseum_is_fixable(self):
-        i = cm.issues(st(svc_port="", ready=False, whitelisted=False))[0]
-        self.assertTrue(i["fixable"])
-        self.assertIn("not running at http://chartmuseum.nonrtric:8080", i["detail"])
-        self.assertIn("does not allow", i["detail"])
+    def test_missing_chartmuseum_is_incomplete_and_installable(self):
+        s = cm.status(st(svc_port="", ready=False, whitelisted=False))
+        self.assertEqual((s["state"], s["can_install"], s["can_verify"]), ("incomplete", True, False))
+        self.assertIn("not installed", s["missing"][0])
+        self.assertIn("does not allow", s["missing"][1])
 
-    def test_stop_and_report_cases_have_no_fix(self):
-        self.assertFalse(cm.issues(st(ns=False))[0]["fixable"])
-        self.assertFalse(cm.issues(st(cm=False))[0]["fixable"])
-        self.assertFalse(cm.issues(st(env={"CHART_REPO_ADDRESS": "http://other:8080"}))[0]["fixable"])
-
-    def test_no_smo_and_no_unms_says_nothing(self):
-        self.assertEqual(cm.issues(st(ns=False, unms=False)), [])
+    def test_stop_and_report_cases_block_the_install(self):
+        for kw in ({"ns": False}, {"cm": False}, {"env": {"CHART_REPO_ADDRESS": "http://other:8080"}}):
+            s = cm.status(st(**kw))
+            self.assertEqual((s["state"], s["can_install"]), ("blocked", False), kw)
+            self.assertTrue(s["blocked"])
 
     def test_host_network_without_cluster_dns_needs_the_cluster_ip(self):
-        self.assertIn("ClusterIP", cm.issues(st(dns="true/ClusterFirst"))[0]["detail"])
+        self.assertIn("ClusterIP", " ".join(cm.status(st(dns="true/ClusterFirst"))["missing"]))
+
+    def test_verify_runs_the_four_checks_only(self):
+        titles = [t for t, _ in cm.verify_steps(st(unms=True))]
+        self.assertEqual([t.split(",")[0] for t in titles], ["UNMS: check 1", "UNMS: check 2", "UNMS: check 3", "UNMS: check 4"])
 
 
 class Steps(unittest.TestCase):

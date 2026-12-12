@@ -173,6 +173,8 @@ def _unms_route(d: Deployer, method: str, p: str, q: dict, body: dict, user: str
             return 200, d.unms_status()
         if p == "/unms/issues":
             return 200, d.unms_issues()
+        if p == "/unms/chartmuseum":
+            return 200, d.chartmuseum_status()
         if p == "/unms/logs":
             return 200, d.unms_logs(str((q.get("src") or [""])[0])[:120], _tail(q))
         return 404, {"detail": f"cannot {method} {p}"}
@@ -187,6 +189,10 @@ def _unms_route(d: Deployer, method: str, p: str, q: dict, body: dict, user: str
         return 200, d.unms_password(user, _text(body, "old"), _password(body, "new", True)).view()
     if p == "/unms/restart":
         return 200, d.unms_restart(user).view()
+    if p == "/unms/chartmuseum/install":
+        return 200, d.chartmuseum_install(user).view()
+    if p == "/unms/chartmuseum/verify":
+        return 200, d.chartmuseum_verify(user).view()
     if p == "/aif/sync":
         return 200, d.aif_sync(_text(body, "target", 40))
     if p == "/unms/fix":
