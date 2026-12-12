@@ -348,3 +348,10 @@ path = [
 precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 TOSSI Foundation"
 SPDX-License-Identifier = "Apache-2.0"
+
+# ran/tossi-ran-helm: xSM / WLS sources (Intel's WLS library and the OCUDU contributors' xSM over it), for libxsm.so on
+# arm64 in images/tossi-ran-arm64: each file keeps its own Apache-2.0 header
+[[annotations]]
+path = "ran/tossi-ran-helm/images/xsm/**"
+SPDX-FileCopyrightText = ["Copyright (c) 2021 Intel", "Copyright (c) 2026 ocudu contributors"]
+SPDX-License-Identifier = "Apache-2.0"
