@@ -17,7 +17,7 @@ release:
   # checks it the same way (tools/deploy_agent_source.py); deploy/bundle.sh writes version and sha256 when it makes it
   deploy_agent:
     version: "1.0.0"   # + the SMO deploy and ops agents in ./tossi install; + Kubernetes only on a server (the RAN Server card's Install Kubernetes), never beside an RKE2/K3s; passwordless-sudo reason (RAN team); ./tossi install: one line per step
-    sha256: 650f3462172aaa8e229df9bd6e0fe1c6ab56fa0579bfd45d1f4ba59c07ed12f5
+    sha256: b887bae6ae86a4e76efc6de1f89c4081657509b62401578f52c2bcf1471d2d60
     url: ""   # empty until TossiANAF is on GitHub: https://github.com/<org>/TossiANAF/releases/download/{version}/tossi-deploy-agent.tar.gz
   # TOSSI RAN, AI studio: the image the RAN deploy agent trains AI-RAN models with (OCUDU's ml/ trainers, tossi-ran-helm
   # images/tossi-ran-ml). Not in images: no install pre-pulls its 1.3 GB, the agent pulls it onto the training node itself.
@@ -102,7 +102,7 @@ release:
     # (ran-agents) are no longer run: TossiANAF's RAN layers agent took over from them (2026-12-07)
     ran_services: docker.io/tossifoundation/ran-services:0.1.7-dapp   # dApps (ran-live /api/dapps, ran-agents dApp tools) on the ANAF names; from the same merge as NMS 0.1.21 (RAN team's 0.1.4-ai data lake and logs) (was 0.1.5-11170616)
     # TossiANAF: the agents that watch, diagnose and repair TossiCore, and their A2A-T registry and orchestration
-    TossiANAF_agents: docker.io/tossifoundation/tossi-anaf-agents:1.0.0@sha256:4b673cc1787bb2a804c40e5fc83fe39ccdeec566c60583c86c410a27e1523971   # TOSSI-ANAF-nms anaf-on-github 1dbd008 (12-11/12 fixes incl. gateway MAC check; 2026-12-12)
+    TossiANAF_agents: docker.io/tossifoundation/tossi-anaf-agents:1.0.0@sha256:3c3f482198d34d7614f94810bb913bfdf9fee591be1f1dce3a479ab553cfd242   # TOSSI-ANAF-nms anaf-on-github baf9c7b (12-11/12 fixes incl. free UPF subnets on a shared LAN; 2026-12-12)
     registry_center: docker.io/tossifoundation/tossi-anaf-registry:1.0.0
     orchestration_center: docker.io/tossifoundation/tossi-anaf-orchestration:1.0.0
     # the agents' learning memory: the embedding server (bge-m3 on CPU)
