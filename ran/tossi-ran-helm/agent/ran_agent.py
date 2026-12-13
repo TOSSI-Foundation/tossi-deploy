@@ -48,6 +48,7 @@ from urllib.parse import parse_qs, urlparse
 import yaml
 
 import e2link
+import o1link
 import runlist
 import llm
 import ran_master
@@ -799,6 +800,17 @@ def running_everywhere() -> list[dict]:
                           "parts": [{"name": ISAC_SIM_RELEASE, "state": rels[ISAC_SIM_RELEASE]}]})
     _run_cache.update(t=time.time(), v=found)
     return found
+
+
+def o1_gnbs() -> list[dict]:
+    """Every gNB/DU pod on the clusters this agent reaches, with its stack (o1link.gnbs): what the O1 agent fills a RAN in from."""
+    by_rel = {(r["server"], part["name"]): r["stack"] for r in running_everywhere() for part in r.get("parts") or []}
+    rc, out, _ = run(["kubectl", "config", "view", "-o", "json"], 10)
+    try:
+        ctxs = runlist.clusters(json.loads(out)) if rc == 0 else []
+    except ValueError:
+        ctxs = []
+    return o1link.gnbs(ctxs, run, by_rel)
 
 
 def rics(fresh: bool = False) -> list[dict]:
@@ -4004,6 +4016,16 @@ def api(method: str, path: str, q: dict, body: dict) -> tuple[int, object]:
         return e2_set(str(body.get("stack", "")), str(body.get("e2", "")), bool(body.get("apply")))
     if method == "GET" and p == "/running":
         return 200, {"running": running_everywhere()}
+    if method == "GET" and p == "/o1/gnbs":            # the O1 agent's "add a RAN": every gNB it could connect (o1link.py)
+        return 200, {"gnbs": o1_gnbs()}
+    if method == "POST" and p == "/o1/onboard":        # the O1 agent's own account on one RAN cluster -> its kubeconfig
+        ctx = str(body.get("server") or "")
+        if ctx not in contexts():
+            return 400, {"detail": f"{ctx or '(none)'} is not a cluster this agent reaches"}
+        try:
+            return 200, o1link.onboard(ctx, run)
+        except RuntimeError as e:
+            return 502, {"detail": str(e)}
     if method == "GET" and p == "/radios":               # each node's radio record (the MACs its deploys use)
         return 200, {"radios": radios()}
     if method == "POST" and p == "/radios":
