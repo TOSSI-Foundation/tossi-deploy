@@ -133,6 +133,11 @@ def check_ran(lk: Look) -> dict:
     if res["ok"]:
         return hop("ran", "ok", f"the gNB at {where} sends metrics ({', '.join(res.get('keys') or [])}) after {res.get('first_frame_s')} s",
                    "the gNB answers and sends metrics")
+    if lk.ran.get("ws_in_cluster"):
+        # the gNB's remote control is a pod IP inside the RAN's cluster: the O1 adapter there reaches it, this server may not.
+        # Not a fault: the adapter's own link to the gNB (the next checks) says whether the gNB answers.
+        return hop("ran", "warn", f"{where} is inside the RAN's cluster and not reachable from this server ({res.get('reason')})",
+                   "the gNB answers and sends metrics", note="The O1 adapter's connection to the gNB is the check for this RAN.")
     return hop("ran", "problem", f"{where}: {res.get('reason')}", "the gNB answers and sends metrics", evidence=res.get("reason", ""), diag=dg.gnb_ws(res))
 
 

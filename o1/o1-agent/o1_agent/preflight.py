@@ -38,6 +38,10 @@ def run(cfg: Config, w, ran: dict, all_rans: list[dict]) -> dict:
     where = f"{ran['ws_host']}:{ran['ws_port']}"
     if res["ok"]:
         checks.append(_c("gnb", "The gNB is running", "ok", f"{where} sends metrics", "the gNB answers on its remote-control WebSocket and sends metrics"))
+    elif ran.get("ws_in_cluster"):
+        checks.append(_c("gnb", "The gNB is running", "warn", f"{where}: inside the RAN's cluster, not reachable from this server ({res.get('reason')})",
+                         "the gNB answers on its remote-control WebSocket and sends metrics",
+                         "The O1 adapter, on the RAN's cluster, connects to it: the deploy checks that link."))
     else:
         d = dg.gnb_ws(res)
         checks.append(_c("gnb", "The gNB is running", "problem", f"{where}: {res.get('reason')}", "the gNB answers on its remote-control WebSocket and sends metrics", d["fix"]))
@@ -48,7 +52,9 @@ def run(cfg: Config, w, ran: dict, all_rans: list[dict]) -> dict:
         checks.append(_c("sdnc", "SDNC (RESTCONF)", "ok", "answers, the agent's login works", "answers"))
     else:
         d = dg.mount(st, None, text) if st in (0, 401) else {"fix": "Check SDNC (the SMO deploy agent shows it)."}
-        checks.append(_c("sdnc", "SDNC (RESTCONF)", "problem", f"{st or 'no answer'} {dg.short(text, 100)}", "answers, the agent's login works", d["fix"]))
+        why = getattr(w, "sdnc_login_why", "") if st == 401 else ""      # no password set and the SMO's Secret unreadable: say so
+        checks.append(_c("sdnc", "SDNC (RESTCONF)", "problem", f"{st or 'no answer'} {dg.short(text, 100)}", "answers, the agent's login works",
+                         f"{why}. {d['fix']}" if why else d["fix"]))
     if not (ran.get("ves_host") or cfg.ves_host):
         checks.append(_c("ves", "The VES collector's address", "problem", "not set", "an address of this server that the RAN's cluster can route to",
                          "Set TOSSI_O1_VES_HOST (this server's LAN address) in the agent's environment."))

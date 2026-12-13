@@ -558,5 +558,106 @@ class WsProbe(unittest.TestCase):
         self.assertIn("refused", r["reason"])
 
 
+GNB = {"suggested_name": "rfsim-gnb", "server": "kubernetes-admin@kubernetes", "stack": "rfsim-gnb", "release": "rfsim", "pod": "rfsim-gnb-0",
+       "namespace": "tossi-ran", "node": "node1", "node_ip": "192.168.1.111", "ws_host": "10.42.166.50", "ws_port": 8001,
+       "host_network": False, "usable": True, "why": ""}
+RAPP = {"metadata": {"name": "congestion-rapp-nodeport"}, "spec": {"type": "NodePort", "ports": [{"name": "http", "port": 8080, "nodePort": 30892}]}}
+
+
+class Discover(unittest.TestCase):
+    """"Add a RAN" is filled in by the agent: the RAN deploy agent's gNBs, its onboarding for the kubeconfig, an rApp for PM."""
+
+    def test_a_found_gnb_is_a_ready_form(self):
+        d, w = agent(ran_deploy_url="http://ran")
+        w.ran_gnbs, w.smo_services = [GNB], [RAPP, {"metadata": {"name": "rappmanager"}, "spec": {"type": "ClusterIP"}}]
+        got = d.discover()
+        self.assertTrue(got["available"])
+        f = got["rans"][0]
+        self.assertEqual((f["name"], f["node_ip"], f["ws_host"], f["ws_port"], f["netconf_node_port"]),
+                         ("rfsim-gnb", "192.168.1.111", "10.42.166.50", 8001, 30830))
+        self.assertEqual(f["pm_target"], "http://192.168.1.114:30892/pm")       # the rApp's NodePort at this server's address
+        self.assertTrue(f["usable"] and f["ws_in_cluster"])
+        self.assertEqual(got["pm"]["rapp"], "congestion-rapp")
+
+    def test_kpi_monitoring_is_preferred_and_no_rapp_means_no_pm(self):
+        d, w = agent(ran_deploy_url="http://ran")
+        w.ran_gnbs = [GNB]
+        self.assertEqual(d.discover()["rans"][0]["pm_target"], "")
+        kpi = {"metadata": {"name": "kpi-monitoring-rapp"}, "spec": {"type": "NodePort", "ports": [{"nodePort": 30096}]}}
+        w.smo_services = [RAPP, kpi]
+        self.assertEqual(d.discover()["pm"]["url"], "http://192.168.1.114:30096/pm")
+
+    def test_add_without_a_kubeconfig_asks_the_ran_deploy_agent(self):
+        d, w = agent(ran_deploy_url="http://ran")
+        w.ran_gnbs, w.onboard_kubeconfig = [GNB], KUBECONFIG
+        f = d.discover()["rans"][0]
+        r = d.add_ran({k: f[k] for k in ("name", "server", "stack", "node_ip", "ws_host", "ws_port", "netconf_node_port", "pm_target", "ws_in_cluster")})
+        self.assertEqual(w.onboarded, ["kubernetes-admin@kubernetes"])
+        self.assertEqual((r["name"], r["server"], r["ws_in_cluster"]), ("rfsim-gnb", "kubernetes-admin@kubernetes", True))
+        self.assertNotIn("kubeconfig", r)
+        st = deployed(d, "rfsim-gnb")
+        self.assertEqual(st["phase"], "healthy", st["reason"])
+        # once added, the same gNB is listed with its RAN, not offered again
+        again = d.discover()["rans"][0]
+        self.assertEqual((again["usable"], again["added_as"]), (False, "rfsim-gnb"))
+
+    def test_onboarding_refused_is_said_and_nothing_is_added(self):
+        d, w = agent(ran_deploy_url="http://ran")
+        w.onboard_error = "cannot make namespace tossi-o1 on c1: forbidden"
+        with self.assertRaisesRegex(ValueError, "forbidden"):
+            d.add_ran({"name": "r1", "server": "c1", "node_ip": "192.168.1.111", "ws_host": "10.42.0.9"})
+        self.assertEqual(d.rans(), [])
+
+    def test_unusable_gnbs_are_listed_with_the_reason(self):
+        d, w = agent(ran_deploy_url="http://ran")
+        w.ran_gnbs = [{**GNB, "host_network": True, "ws_host": "192.168.1.111", "usable": False, "why": "loopback only"}]
+        f = d.discover()["rans"][0]
+        self.assertEqual((f["usable"], f["why"], f["netconf_node_port"]), (False, "loopback only", None))
+
+    def test_without_the_ran_deploy_agent(self):
+        d, w = agent()
+        w.ran_agent_down = True
+        got = d.discover()
+        self.assertFalse(got["available"])
+        self.assertIn("did not answer", got["why"])
+
+    def test_a_gnb_inside_the_cluster_is_not_a_blocker_when_this_server_cannot_reach_it(self):
+        d, w = agent()
+        d.add_ran({**RAN, "ws_host": "10.42.0.9", "ws_in_cluster": True})
+        w.gnb_up = False
+        rep = d.check("ran1")
+        self.assertEqual(next(c for c in rep["checks"] if c["id"] == "gnb")["state"], "warn")
+        self.assertTrue(rep["ok"], rep)
+
+
+class NoShellWords(unittest.TestCase):
+    """A RAN's record never becomes a shell word (the context reached a bash -c line)."""
+
+    def test_context_and_hosts_are_checked(self):
+        d, _ = agent()
+        for k, v in (("context", "x; touch /tmp/pwned"), ("context", "--kubeconfig=/etc/x"), ("ves_host", "a b"), ("server", "$(id)"), ("stack", "a`b`")):
+            with self.assertRaises(ValueError, msg=k):
+                d.add_ran({**RAN, k: v})
+
+    def test_kubectl_quotes_the_record(self):
+        from o1_agent.world import World
+        seen = []
+
+        class R:
+            def __init__(self, env=None):
+                pass
+
+            def run(self, cmd, timeout=600):
+                seen.append(cmd)
+                return 0, ""
+        import o1_agent.world as wm
+        old, wm.Runner = wm.Runner, R
+        try:
+            World(Config()).kubectl({"kubeconfig": "/k f", "context": "a b"}, "get pods")
+        finally:
+            wm.Runner = old
+        self.assertIn("--kubeconfig '/k f' --context 'a b'", seen[0])
+
+
 if __name__ == "__main__":
     unittest.main()

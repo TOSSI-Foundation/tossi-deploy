@@ -29,13 +29,16 @@ import uuid
 from pathlib import Path
 
 from . import diagnose as dg
-from . import hops, manifests, preflight
+from . import discover, hops, manifests, preflight
 from .config import Config
 from .runner import Runner
 from .world import World
 
 NAME_RE = re.compile(r"^[a-z][a-z0-9-]{1,30}$")
 IP_RE = re.compile(r"^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$")
+# a kube context, a RAN cluster's name at the RAN deploy agent, a stack: never a shell word or an option
+CONTEXT_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9@._:/-]{0,99}$")
+HOST_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.\-]{0,252}$")
 PM_METRICS = ["DlUeThroughput_Cell", "UlUeThroughput_Cell", "VirtualResUtilization", "DLLat_gNB-DU"]
 # SDNC's node description of a RAN's NETCONF server
 NODE_FIELDS = {"netconf-node-topology:tcp-only": False, "netconf-node-topology:keepalive-delay": 0, "netconf-node-topology:sleep-factor": 1.5,
@@ -178,9 +181,17 @@ class Integrator:
 
     def _validate(self, b: dict, existing: dict | None = None) -> dict:
         r = dict(existing or {})
-        for k in ("name", "node_ip", "ws_host", "ws_port", "netconf_port_wanted", "pm_target", "context", "ves_host"):
+        for k in ("name", "node_ip", "ws_host", "ws_port", "netconf_port_wanted", "pm_target", "context", "ves_host", "server", "stack"):
             if k in b and b[k] not in (None, ""):
                 r[k] = b[k]
+        if "ws_in_cluster" in b:
+            r["ws_in_cluster"] = b["ws_in_cluster"] is True
+        for k, rx, what in (("context", CONTEXT_RE, "a kube context name"), ("server", CONTEXT_RE, "a RAN cluster's name"),
+                            ("stack", CONTEXT_RE, "a stack's name"), ("ves_host", HOST_RE, "a host name or an IPv4 address")):
+            if k in r:
+                r[k] = str(r[k])
+                if not rx.fullmatch(r[k]):
+                    raise ValueError(f"{k}: {what}")
         if "pm_target" in b and b["pm_target"] in (None, ""):
             r["pm_target"] = ""
         name = str(r.get("name", ""))
@@ -234,13 +245,20 @@ class Integrator:
         finally:
             tmp.unlink(missing_ok=True)
 
+    def discover(self) -> dict:
+        """The gNBs the RAN deploy agent sees, each as a ready "add a RAN" form (discover.py)."""
+        return discover.found(self.cfg, self.w, self._records())
+
     def add_ran(self, b: dict, user: str = "admin") -> dict:
         recs = self._records()
         r = self._validate(b)
         if r["name"] in recs:
             raise ValueError("a RAN of that name exists")
         text = str(b.get("kubeconfig") or "")
-        why = self._kubeconfig_ok(text) if text else "the RAN's kubeconfig is needed (what the onboarding script prints)"
+        if not text and r.get("server"):
+            # found by the agent: the RAN deploy agent makes the O1 agent's own account on that cluster (nothing pasted)
+            text = discover.kubeconfig(self.cfg, self.w, r["server"])
+        why = self._kubeconfig_ok(text) if text else "the RAN's kubeconfig is needed: pick a RAN the agent found, or paste what the onboarding script prints"
         if why:
             raise ValueError(why)
         p = self.cfg.state_dir / "kubeconfigs" / f"{r['name']}.conf"
@@ -256,7 +274,8 @@ class Integrator:
         r["created"] = self.clock()
         recs[r["name"]] = r
         self._save_records(recs)
-        self.event(r["name"], "info", f"RAN added by {user}")
+        self.event(r["name"], "info", f"RAN added by {user}" + (f" (found on {r['server']}, stack {r.get('stack') or '?'}; access made by the RAN deploy agent)"
+                                                                 if r.get("server") and not b.get("kubeconfig") else ""))
         return self.public(r)
 
     def update_ran(self, name: str, b: dict, user: str = "admin") -> dict:

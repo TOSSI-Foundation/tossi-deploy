@@ -32,6 +32,10 @@ class Config:
     sdnc_url: str = "http://127.0.0.1:30267"
     sdnc_user: str = "admin"
     sdnc_password: str = ""
+    # No password set: the agent takes the SMO's own login for SDNC from this Secret in sdnc_namespace (keys login, password),
+    # so a fresh install needs nothing typed. A password set here (TOSSI_O1_SDNC_PASSWORD) is used instead, with TOSSI_O1_SDNC_USER.
+    sdnc_login_secret: str = "onap-sdnc-odl-creds"
+    sdnc_user_set: bool = False           # TOSSI_O1_SDNC_USER was given: it wins over the Secret's login
     # the SMO's VES collector, as the RAN's pods reach it (an address of this server that the RAN can route to)
     ves_host: str = ""
     ves_port: int = 30417
@@ -52,6 +56,12 @@ class Config:
     sdnc_namespace: str = "onap"
     sdnc_pod: str = "onap-sdnc-0"
     smo_kubeconfig: str = ""
+    # the TOSSI RAN deploy agent: it reaches every RAN cluster, so "add a RAN" is filled in from it (its gNBs) and the RAN
+    # cluster's kubeconfig is made by it (the agent's own account there, one namespace). Unset: the form is typed in by hand.
+    ran_deploy_url: str = ""
+    ran_deploy_token: str = ""
+    # where an rApp that takes the adapter's PM (POST /pm) runs on the SMO: its NodePort, at ves_host (this server)
+    pm_namespace: str = "nonrtric"
 
     @classmethod
     def from_env(cls) -> "Config":
@@ -66,6 +76,8 @@ class Config:
         c.netconf_password = e.get("TOSSI_O1_NETCONF_PASSWORD", c.netconf_password)
         c.sdnc_url = e.get("TOSSI_O1_SDNC_URL", c.sdnc_url).rstrip("/")
         c.sdnc_user = e.get("TOSSI_O1_SDNC_USER", c.sdnc_user)
+        c.sdnc_user_set = bool(e.get("TOSSI_O1_SDNC_USER"))
+        c.sdnc_login_secret = e.get("TOSSI_O1_SDNC_LOGIN_SECRET", c.sdnc_login_secret)
         c.sdnc_password = e.get("TOSSI_O1_SDNC_PASSWORD", c.sdnc_password)
         c.ves_host = e.get("TOSSI_O1_VES_HOST", c.ves_host)
         c.ves_port = _int("TOSSI_O1_VES_PORT", c.ves_port)
@@ -77,4 +89,7 @@ class Config:
         c.monitor_s = _int("TOSSI_O1_MONITOR_S", c.monitor_s)
         c.max_cycles = _int("TOSSI_O1_CYCLES", c.max_cycles)
         c.smo_kubeconfig = e.get("TOSSI_O1_SMO_KUBECONFIG", c.smo_kubeconfig)
+        c.ran_deploy_url = e.get("TOSSI_O1_RAN_DEPLOY_URL", c.ran_deploy_url).rstrip("/")
+        c.ran_deploy_token = e.get("TOSSI_O1_RAN_DEPLOY_TOKEN", c.ran_deploy_token)
+        c.pm_namespace = e.get("TOSSI_O1_PM_NAMESPACE", c.pm_namespace)
         return c

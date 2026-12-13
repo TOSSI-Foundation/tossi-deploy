@@ -4,7 +4,10 @@
 
   GET    /api/o1/config                     the images, the example consumer address, what a RAN needs (to fill the "add a RAN" form)
   GET    /api/o1/rans                       every RAN, with its phase
-  POST   /api/o1/rans                       {name, kubeconfig, node_ip, ws_host, ws_port?, pm_target?, netconf_node_port?} add one
+  GET    /api/o1/discover                   the gNBs the RAN deploy agent sees, each a ready "add a RAN" form (nothing to type or paste)
+  POST   /api/o1/rans                       {name, kubeconfig, node_ip, ws_host, ws_port?, pm_target?, netconf_node_port?} add one;
+                                            {..., server, stack?, ws_in_cluster?} and no kubeconfig: a RAN from /discover, its access
+                                            made by the RAN deploy agent
   PUT    /api/o1/rans/<name>                {node_ip?, ws_host?, ws_port?, pm_target?} change its settings
   DELETE /api/o1/rans/<name>                forget a RAN that is stopped
   GET    /api/o1/rans/<name>/status         phase (idle | deploying | healthy | degraded | failing), the checks along the data path,
@@ -50,11 +53,15 @@ def route(d: Integrator, method: str, path: str, q: dict, body: dict) -> tuple[i
                          "pm_example": "http://192.0.2.50:8080/pm",
                          "pm_help": "The address an rApp (or any consumer) listens on for the RAN's performance data: it must be reachable from the "
                                     "RAN's cluster. The adapter POSTs one JSON envelope per second to it. Leave it empty to set none: PM is then off.",
-                         "needs": ["the RAN's gNB with remote_control enabled (port 8001), reachable from this server and from the RAN's cluster",
-                                   "a kubeconfig for the RAN's cluster, made by the onboarding script (tools/onboard-ran.sh)",
+                         "discover": bool(d.cfg.ran_deploy_url),
+                         "needs": ["the RAN's gNB with remote_control enabled (port 8001), reachable from the RAN's cluster",
+                                   "access to the RAN's cluster: made by the RAN deploy agent for a RAN the agent found, else a kubeconfig "
+                                   "the onboarding script makes (tools/onboard-ran.sh)",
                                    "the node's IP: the address SDNC reaches the RAN by"]}
         if method == "GET" and p == "/rans":
             return 200, d.rans()
+        if method == "GET" and p == "/discover":
+            return 200, d.discover()
         if method == "POST" and p == "/rans":
             return 201, d.add_ran(body, user)
         if method == "GET" and p == "/jobs":

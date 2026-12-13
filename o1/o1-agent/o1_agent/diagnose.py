@@ -80,7 +80,8 @@ def mount(status: int, node: dict | None, text: str = "") -> dict:
     if status == 0:
         return _r(f"SDNC does not answer ({text[:120]}).", "Check that SDNC (onap-sdnc-0) is running; the SMO deploy agent shows it.", "smo")
     if status == 401:
-        return _r("SDNC refused the agent's login.", "Set the SDNC user and password the agent uses (TOSSI_O1_SDNC_USER, TOSSI_O1_SDNC_PASSWORD).", "admin")
+        return _r("SDNC refused the agent's login.", "The agent takes the SMO's SDNC login from its Secret onap/onap-sdnc-odl-creds, unless TOSSI_O1_SDNC_PASSWORD is set: check that the Secret is readable "
+                         "from this server and that a password set in /etc/tossi/o1-agent.env is SDNC's current one (TOSSI_O1_SDNC_USER, TOSSI_O1_SDNC_PASSWORD).", "admin")
     if status == 404 or node is None:
         return _r("The RAN is not registered in SDNC.", "Deploy it again: the agent mounts it.", "agent")
     cs = node.get("netconf-node-topology:connection-status")

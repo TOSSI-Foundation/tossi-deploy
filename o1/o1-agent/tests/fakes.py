@@ -57,6 +57,13 @@ class FakeWorld:
         self.deleted_pods = 0
         self.linger_s = 0.0                 # a deleted pod stays listed (terminating) this long
         self.old_pod_until = 0.0
+        # the RAN deploy agent: the gNBs it sees, the kubeconfig its onboarding gives; the SMO's Services (the rApps)
+        self.ran_agent_down = False
+        self.ran_gnbs: list[dict] = []
+        self.onboard_kubeconfig = ""
+        self.onboard_error = ""
+        self.onboarded: list[str] = []
+        self.smo_services: list[dict] = []
 
     # ---- time -----------------------------------------------------------------------------------------------------
     def clock(self) -> float:
@@ -174,7 +181,23 @@ class FakeWorld:
             return 0, "pod deleted"
         if "get pod" in args:
             return 0, "true"
+        if "get svc" in args:
+            return 0, json.dumps({"items": self.smo_services})
         return 0, ""
+
+    # ---- the TOSSI RAN deploy agent ------------------------------------------------------------------------------
+    def ran_agent(self, method: str, path: str, body=None, timeout: int = 60):
+        self.calls.append(f"ran-agent {method} {path}")
+        if self.ran_agent_down:
+            return 0, "ConnectionRefusedError: [Errno 111] Connection refused"
+        if method == "GET" and path == "/o1/gnbs":
+            return 200, {"gnbs": self.ran_gnbs}
+        if method == "POST" and path == "/o1/onboard":
+            self.onboarded.append((body or {}).get("server"))
+            if self.onboard_error:
+                return 502, {"detail": self.onboard_error}
+            return 200, {"kubeconfig": self.onboard_kubeconfig, "server_url": "https://192.168.1.117:6443"}
+        return 404, {"detail": "not found"}
 
     # ---- HTTP: SDNC, VES ------------------------------------------------------------------------------------------
     def _node_status(self) -> str:

@@ -6,8 +6,9 @@
 # docker.io/tossifoundation, pinned in release.yaml), mounts the RAN in the SMO's SDNC and checks the data path from the gNB to the PM
 # consumer. It must run where it reaches SDNC (the SMO's NodePort 30267), so it goes on the SMO server. The RAN's gNB is not restarted or
 # reconfigured; the one exception is the documented deep verify, which writes a slice policy value through SDNC and puts it back. The NMS
-# pages (TOSSI O1: Overview, Setup) talk to it through the NMS (/api/o1). No model is involved. It does not connect any RAN: the operator
-# adds a RAN and deploys it from the NMS.
+# pages (TOSSI O1: Overview, Setup) talk to it through the NMS (/api/o1). No model is involved. It does not connect any RAN by itself: the
+# operator adds a RAN and deploys it from the NMS, and "add a RAN" is filled in by the agent from the RAN deploy agent (the gNBs it sees,
+# and the RAN cluster's access, which that agent makes: one account limited to namespace tossi-o1), so nothing is typed or pasted.
 #
 # It may already run: o1-agent/start.sh starts the same unit name (tossi-o1-agent) as a transient one, with the settings in
 # /etc/tossi/o1-agent.env. This playbook takes it over without losing them: that file is kept (its SDNC password, its VES address), only the
@@ -43,6 +44,10 @@
         # what the operator may have set stays; what is missing is filled in
         grep -q '^TOSSI_O1_VES_HOST=' $e || echo {{ ('TOSSI_O1_VES_HOST=' ~ (cfg.ves_host | default(core.amf.ip))) | quote }} >> $e
         grep -q '^TOSSI_O1_SDNC_PASSWORD=' $e || echo {{ ('TOSSI_O1_SDNC_PASSWORD=' ~ (cfg.sdnc_password | default(''))) | quote }} >> $e
+        # the RAN deploy agent's token (secrets.env, its playbook makes it): "add a RAN" is filled in from that agent, and the
+        # RAN cluster's access is made by it. Always the current one; none yet (no RAN agent installed): the form is typed in.
+        r=$(grep '^TOSSI_RAN_DEPLOY_TOKEN=' $s | cut -d= -f2- | head -1)
+        { grep -v '^TOSSI_O1_RAN_DEPLOY_TOKEN=' $e || true; if [ -n "$r" ]; then echo "TOSSI_O1_RAN_DEPLOY_TOKEN=$r"; fi; } > $e.new && mv $e.new $e
         chmod 600 $e
       no_log: true
       changed_when: false
@@ -77,6 +82,8 @@
           [Service]
           EnvironmentFile=/etc/tossi/o1-agent.env
           Environment=TOSSI_O1_ADDR={{ addr }} TOSSI_O1_VAR={{ var }} TOSSI_O1_SMO_KUBECONFIG=/etc/kubernetes/admin.conf HOME=/root PYTHONUNBUFFERED=1
+          # the RAN deploy agent (deps/ran/ran-agent.yml, on this server): the gNBs "add a RAN" is filled in from, and the RAN clusters' access
+          Environment=TOSSI_O1_RAN_DEPLOY_URL=http://{{ core.amf.ip }}:8096
           # the two images each RAN gets: pinned by the release (release.yaml release.o1; the agent's own defaults are the same)
           Environment=TOSSI_O1_ADAPTER_IMAGE={{ rel.adapter_image | default('docker.io/tossifoundation/ocudu-o1-adapter:0.1.0-62906ab') }} TOSSI_O1_NETCONF_IMAGE={{ rel.netconf_image | default('docker.io/tossifoundation/ocudu-netconf:0.1.0-c3e17d3') }}
           WorkingDirectory={{ home }}/o1-agent

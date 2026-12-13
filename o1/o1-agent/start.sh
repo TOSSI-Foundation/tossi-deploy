@@ -10,7 +10,7 @@
 #   journalctl -u tossi-o1-agent -f           its log
 #
 # Settings (a file /etc/tossi/o1-agent.env, root only, made on the first start; edit it, then restart):
-#   TOSSI_O1_TOKEN          the agent's token (made)            TOSSI_O1_SDNC_PASSWORD   SDNC's password (the SMO's)
+#   TOSSI_O1_TOKEN          the agent's token (made)            TOSSI_O1_SDNC_PASSWORD   SDNC password (optional: empty = read from the SMO)
 #   TOSSI_O1_VES_HOST       this server's address the RANs reach it by (the first non-loopback address, guessed)
 set -euo pipefail
 [ "$(id -u)" = 0 ] || { echo "run it with sudo: sudo $0" >&2; exit 1; }
