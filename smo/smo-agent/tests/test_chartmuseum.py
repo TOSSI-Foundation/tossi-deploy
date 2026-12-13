@@ -124,5 +124,25 @@ helm:
         self.assertEqual((rc, out), (10, None))
 
 
+class Prereq(unittest.TestCase):
+    def test_ready_needs_no_steps(self):
+        self.assertEqual(cm.prereq_steps(st())[1], [])
+
+    def test_no_smo_yet_is_noted_not_installed(self):
+        note, steps = cm.prereq_steps(st(ns=False))
+        self.assertEqual(steps, [])
+        self.assertIn("cannot be installed yet", note)
+
+    def test_missing_runs_the_install_steps(self):
+        note, steps = cm.prereq_steps(st(svc_port="", ready=False))
+        self.assertTrue(steps and steps[0][0].startswith("UNMS: ChartMuseum storage class"))
+
+    def test_no_default_class_makes_the_smo_class_default(self):
+        c = cm.apply_cmd()
+        self.assertIn("for c in smo-storage microk8s-hostpath openebs-hostpath", c)
+        self.assertIn("kubectl patch storageclass \"$SC\"", c)
+        self.assertIn("grep -vx __SC__", c)
+
+
 if __name__ == "__main__":
     unittest.main()

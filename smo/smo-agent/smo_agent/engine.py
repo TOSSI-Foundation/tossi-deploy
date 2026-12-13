@@ -572,6 +572,8 @@ class Deployer:
         return addr
 
     def _unms_install(self, j: Job, password: str, with_aif: bool, owner: str, smo: str, smo_addr: str, pre: list | None = None) -> bool:
+        if not self._chartmuseum_prereq(j, smo):
+            return False
         remote = None
         if smo:
             with self.use(smo):
@@ -713,6 +715,14 @@ class Deployer:
         return self._steps_job("unms-fix", id_, user, unms_issues.fix_steps(id_, st))
 
     # ChartMuseum for rApp onboarding: its own card on the UNMS page (operator 2026-12-12: not an issue to attend to)
+    def _chartmuseum_prereq(self, job: Job, smo: str = "") -> bool:
+        """ChartMuseum on the SMO's cluster (`smo`: another server's SMO), installed and registered when missing.
+        -> False only when its install failed; not installable yet (no SMO) is noted and passes."""
+        with self.use(smo or None):
+            note, steps = chartmuseum.prereq_steps(chartmuseum.look(self.sh))
+            job.log(note)
+            return not steps or unms_ops.run_steps(job, self._run, steps, 900)
+
     def chartmuseum_status(self) -> dict:
         return chartmuseum.status(chartmuseum.look(self.sh))
 
@@ -1059,6 +1069,8 @@ class Deployer:
                 verdict, reason = self._converge(job, done_at)
                 if verdict == "up":
                     self._configure_pms(job)
+                    if not self._chartmuseum_prereq(job):
+                        job.log("!! ChartMuseum (prerequisite of rApp onboarding) did not install; the UNMS deploy tries again")
                     at.update(result="healthy", ended=self.clock())
                     st = self.state()
                     self._set(phase="healthy", reason="", healthy_once=True, healthy_at=self.clock(), attempts=st["attempts"] + [at])

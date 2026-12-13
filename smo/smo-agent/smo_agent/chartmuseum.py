@@ -196,19 +196,27 @@ done
 echo "STOP: the PVC stays $P"; kubectl -n {NS} describe pvc chartmuseum-charts | tail -6; exit 1"""
 
 
+# the classes the SMO's install uses, in order (the SMO team's rule); one of them becomes the default when none is
+SMO_CLASSES = ("smo-storage", "microk8s-hostpath", "openebs-hostpath")
+
+
 def apply_cmd() -> str:
-    """Step 1: the storage class (a default one, else the first existing class), then the three objects."""
+    """Step 1: the cluster needs a default storage class (the volume asks for none by name). None marked default: the class
+    the SMO uses is made the default (smo-storage, microk8s-hostpath on MicroK8s, openebs-hostpath), else the only/first one."""
     man = base64.b64encode(MANIFEST.encode()).decode()
     return (
         "set -eu; kubectl get storageclass; "
         "D=$(kubectl get storageclass -o jsonpath='{range .items[*]}{.metadata.annotations.storageclass\\.kubernetes\\.io/"
         "is-default-class}{.metadata.annotations.storageclass\\.beta\\.kubernetes\\.io/is-default-class}{\"\\n\"}{end}' "
         "| grep -c true || true); "
-        'if [ "$D" = 0 ]; then SC=$(kubectl get storageclass -o jsonpath=\'{.items[0].metadata.name}\'); '
+        'if [ "$D" = 0 ]; then SC=""; for c in ' + " ".join(SMO_CLASSES) + '; do '
+        'kubectl get storageclass "$c" >/dev/null 2>&1 && { SC=$c; break; }; done; '
+        '[ -n "$SC" ] || SC=$(kubectl get storageclass -o jsonpath=\'{.items[0].metadata.name}\'); '
         '[ -n "$SC" ] || { echo "STOP: no storage class on this cluster"; exit 1; }; '
-        'echo "storage class used: $SC (no class is marked default)"; LINE="  storageClassName: $SC"; '
-        'else echo "storage class used: the cluster default"; LINE=""; fi; '
-        f"echo {man} | base64 -d | awk -v l=\"$LINE\" '$0==\"__SC__\"{{ if (l!=\"\") print l; next }} {{print}}' | kubectl apply -f -"
+        'kubectl patch storageclass "$SC" -p \'{"metadata":{"annotations":{"storageclass.kubernetes.io/is-default-class":"true"}}}\'; '
+        'echo "storage class $SC is now the cluster default (none was)"; '
+        'else echo "storage class used: the cluster default"; fi; '
+        f"echo {man} | base64 -d | grep -vx __SC__ | kubectl apply -f -"
     )
 
 
@@ -312,3 +320,14 @@ def fix_steps(st: dict) -> list[tuple[str, str]]:
              ("UNMS: the ACM Kubernetes participant allows ChartMuseum (participant restarted)", allow_cmd()),
              ("UNMS: its ChartMuseum address", unms_cmd())]
             + checks_cmds(test_chart(), st.get("unms", False)))
+
+
+def prereq_steps(st: dict) -> tuple[str, list[tuple[str, str]]]:
+    """ChartMuseum as a prerequisite of rApp onboarding (installed by the SMO and UNMS deploys, no button):
+    -> (note, steps). Ready: no steps. Blocked (no Non-RT RIC / participant yet): no steps, the note says why."""
+    s = status(st)
+    if s["state"] == "ready":
+        return "ChartMuseum (prerequisite of rApp onboarding) is ready", []
+    if s["blocked"]:
+        return f"ChartMuseum (prerequisite) cannot be installed yet: {s['blocked']}", []
+    return "ChartMuseum (prerequisite of rApp onboarding): " + "; ".join(s["missing"]), fix_steps(st)
