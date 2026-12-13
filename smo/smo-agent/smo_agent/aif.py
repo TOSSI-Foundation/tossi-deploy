@@ -190,7 +190,9 @@ def sdk_step(home: str = HOME, node: str = "", image: str = "") -> tuple[str, st
     sdk = f"{home}/sdk/typescript"
     spec = {"restartPolicy": "Never", "securityContext": {"runAsUser": 1000, "runAsGroup": 1000},
             "containers": [{"name": "sdk", "image": image, "workingDir": "/w", "env": [{"name": "HOME", "value": "/tmp"}],
-                            "command": ["sh", "-c", "npm ci --include=dev --no-audit --no-fund && npm run build"],
+                            "command": ["sh", "-c", "for i in 1 2 3; do npm ci --include=dev --no-audit --no-fund --fetch-retries=5 --fetch-retry-mintimeout=5000 "
+                                            "--fetch-timeout=120000 && break; [ $i = 3 ] && exit 1; echo npm install failed, trying again; "
+                                            "sleep 10; done; npm run build"],
                             "volumeMounts": [{"name": "w", "mountPath": "/w"}]}],
             "volumes": [{"name": "w", "hostPath": {"path": sdk, "type": "Directory"}}]}
     if node:
