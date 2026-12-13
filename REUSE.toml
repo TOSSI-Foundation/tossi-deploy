@@ -338,11 +338,12 @@ SPDX-FileCopyrightText = "O-RAN Software Community and ONAP contributors"
 SPDX-License-Identifier = "Apache-2.0"
 
 # Files written by the TOSSI Foundation that cannot carry a header: the TossiCore deploy agent archive of this
-# release (its files carry their own headers) and NOTICE.
+# release (its files carry their own headers), the rApp packages in smo/rapps and NOTICE.
 [[annotations]]
 path = [
     "NOTICE",
     "bundle/tossi-deploy-agent.tar.gz",
+    "smo/rapps/*.csar",
 ]
 precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 TOSSI Foundation"
