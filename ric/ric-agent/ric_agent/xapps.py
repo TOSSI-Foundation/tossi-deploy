@@ -72,6 +72,30 @@ def missing_types(have: str, x: dict) -> list[dict]:
     return [t for t in x.get("a1_types", []) if t["policy_type_id"] not in ids]
 
 
+def pods_of(name: str, items: list[dict]) -> list[dict]:
+    """The pods of one xApp (its Helm release label) with what a log reader needs: name, phase, what it waits for or why it
+    stopped (state), ready, restarts, and its containers."""
+    out = []
+    for p in items:
+        md, sp, st = p.get("metadata") or {}, p.get("spec") or {}, p.get("status") or {}
+        if (md.get("labels") or {}).get("release") != name:
+            continue
+        cs = st.get("containerStatuses") or []
+        state = next((s[k]["reason"] for c in cs for s in [c.get("state") or {}] for k in ("waiting", "terminated") if (s.get(k) or {}).get("reason")),
+                     st.get("phase", ""))
+        out.append({"name": md.get("name", ""), "phase": st.get("phase", ""), "state": state,
+                    "ready": bool(cs) and all(c.get("ready") for c in cs), "restarts": sum(int(c.get("restartCount") or 0) for c in cs),
+                    "containers": [c["name"] for c in sp.get("containers") or [] if c.get("name")]})
+    return sorted(out, key=lambda x: x["name"])
+
+
+def choose(pods: list[dict], pod: str = "", container: str = "") -> tuple[dict, str]:
+    """The pod and container a log is read from: the asked ones when they exist (a name from the user is only ever matched
+    against this list, never put in a command as it came), else the first pod that is not ready, else the first."""
+    p = next((x for x in pods if x["name"] == pod), None) or next((x for x in pods if not x["ready"]), None) or pods[0]
+    return p, container if container in p["containers"] else (p["containers"][0] if p["containers"] else "")
+
+
 def view(x: dict, releases: list[dict], pods: list[dict]) -> dict:
     """One catalog xApp as the NMS shows it: installed or not, its release's state, its pods' readiness."""
     rel = next((r for r in releases if r.get("name") == x["name"]), None)

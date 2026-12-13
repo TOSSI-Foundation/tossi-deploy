@@ -1317,6 +1317,34 @@ cd {q(c.remote_dir)}/work && bash {q(c.dep_dir + '/bin/install')} -f {q(recipe_p
             return {"ok": False, "why": "the RIC's Helm or Kubernetes answered something unreadable", "xapps": []}
         return {"ok": True, "xapps": [self._xapp_view(x, releases, items) for x in self._all_xapps()]}
 
+    def xapp_logs(self, name: str, tail: int = 300, pod: str = "", container: str = "", previous: bool = False) -> dict:
+        """The log of one xApp's pod (a Pod of its Helm release in ricxapp), with every pod of the xApp and their containers, so the
+        page can offer them. `previous`: the container's run before its last restart (a crash loop's reason)."""
+        x = next((o for o in self._all_xapps() if o["name"] == name), None)
+        if not x:
+            raise ValueError(f"no xApp {name!r}")
+        st = self.state()
+        if not st.get("installed") or st.get("phase") == "idle":
+            return {"ok": False, "why": f"no Near-RT RIC of this agent on {self.target()}: deploy it first", "pods": [], "log": ""}
+        q = shlex.quote
+        rc, out = self.sh(f"kubectl get pods -n {xapps.NAMESPACE} -l release={q(x['name'])} -o json", 30)
+        try:
+            items = json.loads(out).get("items", []) if rc == 0 and out.strip() else None
+        except ValueError:
+            items = None
+        if items is None:
+            return {"ok": False, "why": "the RIC's Kubernetes did not answer", "pods": [], "log": ""}
+        pods = xapps.pods_of(x["name"], items)
+        if not pods:
+            return {"ok": True, "xapp": x["name"], "pods": [], "log": "", "why": f"no pod of {x['name']} runs on {self.target()}"}
+        p, c = xapps.choose(pods, pod, container)
+        tail = max(1, min(int(tail), 2000))
+        rl, text = self.sh(f"kubectl logs -n {xapps.NAMESPACE} {q(p['name'])} {'-c ' + q(c) if c else ''} --tail={tail} --timestamps"
+                           f"{' --previous' if previous else ''}", 30)
+        why = "" if rl == 0 else (text.strip()[:300] or "the log could not be read")
+        return {"ok": True, "xapp": x["name"], "pods": pods, "pod": p["name"], "container": c, "previous": bool(previous), "tail": tail,
+                "log": text[-(256 << 10):] if rl == 0 else "", "why": why}
+
     def xapp_install(self, name: str, user: str = "admin") -> Job:
         x = self._xapp(name)
         return self._start("xapp-install", name, user, lambda j: self._xapp_job(j, lambda: self._xapp_install(j, x)))

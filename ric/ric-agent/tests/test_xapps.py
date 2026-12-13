@@ -33,6 +33,30 @@ class Xapps(unittest.TestCase):
         self.assertEqual((v["installed"], v["release_status"], v["pods"], v["ready"], v["a1_types"]), (True, "deployed", 1, 1, [20100]))
         self.assertFalse(xapps.view(x, [], [])["installed"])
 
+    PODS = [
+        {"metadata": {"name": "ho-b", "labels": {"release": "ho"}}, "spec": {"containers": [{"name": "ho"}, {"name": "side"}]},
+         "status": {"phase": "Running", "containerStatuses": [
+             {"ready": False, "restartCount": 4, "state": {"waiting": {"reason": "CrashLoopBackOff"}}}, {"ready": True, "restartCount": 0, "state": {"running": {}}}]}},
+        {"metadata": {"name": "ho-a", "labels": {"release": "ho"}}, "spec": {"containers": [{"name": "ho"}]},
+         "status": {"phase": "Running", "containerStatuses": [{"ready": True, "restartCount": 0, "state": {"running": {}}}]}},
+        {"metadata": {"name": "other", "labels": {"release": "x"}}, "spec": {"containers": [{"name": "o"}]}, "status": {}},
+    ]
+
+    def test_the_log_reader_lists_only_the_pods_of_that_xapp_with_why_one_is_not_ready(self):
+        got = xapps.pods_of("ho", self.PODS)
+        self.assertEqual([(p["name"], p["state"], p["ready"], p["restarts"]) for p in got],
+                         [("ho-a", "Running", True, 0), ("ho-b", "CrashLoopBackOff", False, 4)])
+        self.assertEqual(got[1]["containers"], ["ho", "side"])
+        self.assertEqual(xapps.pods_of("none", self.PODS), [])
+
+    def test_the_log_comes_from_the_pod_that_is_not_ready_unless_one_is_asked_and_a_name_is_only_matched_never_used(self):
+        pods = xapps.pods_of("ho", self.PODS)
+        self.assertEqual(xapps.choose(pods)[0]["name"], "ho-b")                      # a crash loop first
+        self.assertEqual(xapps.choose(pods, "ho-a")[0]["name"], "ho-a")
+        self.assertEqual(xapps.choose(pods, "ho-b", "side")[1], "side")
+        p, c = xapps.choose(pods, "x; rm -rf /", "$(id)")                           # not in the list: ignored
+        self.assertEqual((p["name"], c), ("ho-b", "ho"))
+
 
 if __name__ == "__main__":
     unittest.main()

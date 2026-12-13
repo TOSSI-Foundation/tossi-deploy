@@ -13,6 +13,7 @@ deploy agent installed (operator 2026-11-29: "a deploy agent for xApps too").
   POST /api/xapp/xapps/<name>/remove    {confirm: "remove"} -> Job (helm uninstall); without confirm: what would go
   POST /api/xapp/xapps/<name>/forget    {confirm: "forget"}: drop an onboarded descriptor (not installed)
   GET|POST /api/xapp/xapps/<name>/config   the xApp's controls (a Helm upgrade)
+  GET  /api/xapp/xapps/<name>/logs[?tail=300&pod=&container=&previous=1]   the log of the xApp's pod, and every pod and container of it
   GET  /api/xapp/jobs[/<id>?offset=],  POST /api/xapp/jobs/<id>/cancel
 Every call needs the bearer token (TOSSI_XAPP_DEPLOY_TOKEN). Writes are for admins: the NMS proxy lets only them through.
 """
@@ -68,6 +69,10 @@ def _route(d: Deployer, method: str, path: str, q: dict, body: dict) -> tuple[in
             if body.get("confirm") != "forget":
                 return 200, {"ok": True, "would_remove": [f"the descriptor of {name} kept by this agent"]}
             return 200, d.xapp_forget(name, user)
+        mm = re.fullmatch(r"/xapps/([a-z0-9-]+)/logs", p)
+        if mm and method == "GET":
+            one = lambda k, dflt="": (q.get(k) or [dflt])[0]      # noqa: E731 - a query value, the first one
+            return 200, d.xapp_logs(mm.group(1), int(one("tail", "300")), one("pod"), one("container"), one("previous") in ("1", "true"))
         mm = re.fullmatch(r"/xapps/([a-z0-9-]+)/config", p)
         if mm and method == "GET":
             return 200, d.xapp_config(mm.group(1))
