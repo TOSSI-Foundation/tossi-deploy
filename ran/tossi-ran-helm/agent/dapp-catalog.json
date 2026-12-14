@@ -149,36 +149,6 @@
    "status": "untested",
    "note": "Class C UL spectrum observer as a separate process: no authority, may run beside ref_spectrum_cpu",
    "source": "reference"
-  },
-  {
-   "stem": "ref_srs_channel_estimator_cpu",
-   "package_id": "8f0d0001-4f9c-4e31-8c00-000000000007",
-   "name": "org.ocudu.reference.srs-channel-estimator.cpu",
-   "vendor": "OCUDU reference",
-   "version": "v1",
-   "artifact": "ref_srs_channel_estimator_cpu.so",
-   "manifest": "ref_srs_channel_estimator_cpu.manifest.json",
-   "sbom": "ref_srs_channel_estimator_cpu.spdx.json",
-   "sha256": "4292a25f8787a4b9bc484d14b9295c37a275172a967177d3101b85285882b338",
-   "bytes": 56816,
-   "placements": [
-    "in_process"
-   ],
-   "backends": [
-    "cpu"
-   ],
-   "class": "A",
-   "interfaces": [
-    {
-     "id": 65543,
-     "hex": "0x00010007",
-     "class": "A",
-     "capabilities": 0
-    }
-   ],
-   "status": "untested",
-   "note": "SRS channel estimator, in the DU process",
-   "source": "reference"
   }
  ]
 }

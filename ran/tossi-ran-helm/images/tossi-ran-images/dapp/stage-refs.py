@@ -6,7 +6,8 @@ docs/DAPP_CATALOG.md), each as its three files (artifact, <stem>.manifest.json, 
 one entry per package, from its manifest, with what the port's rfsim runs showed.
 
 Left out: ref_spectrumd_cpu (its worker exits at start-up, a race in the process supervisor: use ref_spectrum_cpu),
-Class A (the GPU receiver is not ported), the CUDA and Python packages, and the failure fixtures."""
+Class A (the GPU receiver is not ported; ref_srs_channel_estimator_cpu, untested, is not offered), the CUDA
+and Python packages, and the failure fixtures."""
 import hashlib
 import json
 import shutil
@@ -24,7 +25,6 @@ REFS = {
                           "survives a worker kill. Needs periodic SRS"),
     "ref_spectrum_observerd_cpu": ("untested", "Class C UL spectrum observer as a separate process: no authority, may run "
                                    "beside ref_spectrum_cpu"),
-    "ref_srs_channel_estimator_cpu": ("untested", "SRS channel estimator, in the DU process"),
 }
 
 
