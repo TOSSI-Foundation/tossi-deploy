@@ -53,42 +53,42 @@ release:
     # amf 11-13: LCS for the LMF (Namf_Location ProvidePositioningInfo, LPP over NAS, NRPPa over NGAP, non-UE N2 transfer
     # and subscriptions) on top of smsnas: bundle/tossi-amf-lmf-11130142.tar
     # (before: docker.io/tossi/amf:3.3.2-edcb4bb-smsnas-11111431, bundle/tossi-amf-smsnas-11111431.tar)
-    amf: docker.io/tossifoundation/amf:1.0.0@sha256:5d8cad33785c46213a3bd1477058649dd71873b42ae43b5e8d8bcdf06d0bc127   # NWDAF 2.0 support (Shiva's licensed repos, license-fixes, 2026-12-08)
-    ausf: docker.io/tossifoundation/ausf:1.0.0@sha256:1d73cc61d04eb36b9975bc1ea186f57401bc8c3bcf76953654b4f8b2998128d2   # NWDAF 2.0 support (Shiva's licensed repos, license-fixes, 2026-12-08)
+    amf: docker.io/tossifoundation/amf:1.0.0@sha256:4069f64aab0daf31926c5d85dfdec20d68b3fdd76df395e9556c8a128e05680a   # NWDAF 2.0 support (Shiva's licensed repos, license-fixes, 2026-12-08)
+    ausf: docker.io/tossifoundation/ausf:1.0.0@sha256:436439010e2ee3e1782c772099091c5942c830954a9ad20301e51b7d4ada0aaa   # NWDAF 2.0 support (Shiva's licensed repos, license-fixes, 2026-12-08)
     # nrf 11-13: keeps an LMF's lmfInfo and default notification subscriptions: bundle/tossi-nrf-lmf-11130142.tar
     # (before: docker.io/tossi/nrf:3.1.3-16d74f4-logs-11041331)
-    nrf: docker.io/tossifoundation/nrf:1.0.0@sha256:6999572e114fd3d1882e124c942d690a76945dad961b0b8935f6e2d472cfee16   # from TOSSI-Foundation: keeps senfInfo (the SenF)
+    nrf: docker.io/tossifoundation/nrf:1.0.0@sha256:325694239e8b3ef83fd418723da9b837f1e60c356d35f2bc4b2c4f5d87361aaf   # from TOSSI-Foundation: keeps senfInfo (the SenF)
     # TossiCore's LMF (TossiCore nfs/lmf, handover of 2026-11-12, TossiCore log format): Cell ID and NR E-CID
     # positioning: bundle/tossi-lmf-11130154.tar
-    lmf: docker.io/tossifoundation/lmf:1.0.0@sha256:a63c94c69702196683793abfb05b8c52ba658d746cc527f79173f6a78566d1df   # from TOSSI-Foundation: log levels (events INFO, traffic DEBUG)
+    lmf: docker.io/tossifoundation/lmf:1.0.0@sha256:0f502e007e73c967880161605f58c8ddbfe2e2fe303b8b67f828cd7376981357   # from TOSSI-Foundation: log levels (events INFO, traffic DEBUG)
     # TossiCore MCX (TossiCore nfs/mcx, deps/mcx): MCPTT, MCData, MCVideo + IdMS; N5 by the UE's address, PCF checked
     # against the core's CA: bundle/tossi-mcx-11130302.tar
-    mcx: docker.io/tossifoundation/mcx:1.0.0@sha256:33a45324076da8ee5628bf762055f708623d09a73ce31a11334b4b7552888235   # from TOSSI-Foundation: log levels (events INFO, traffic DEBUG)
+    mcx: docker.io/tossifoundation/mcx:1.0.0@sha256:9658e4577b5e79af4991d558c8019b69419df77823d3f9e935ab0d38ca95df06   # from TOSSI-Foundation: log levels (events INFO, traffic DEBUG)
     # our IMS (deps/ims, Q177, optional): Kamailio P/I/S-CSCF with the patched ims_auth (UDR auth for the core), SETU (the
     # IMS to 5G core bridge, from coranlabs/setu 42ab33a), rtpengine and the CSCF MySQL - all on our hub, pinned
-    kamailio_ims: docker.io/tossifoundation/kamailio-ims:6.1.3
-    setu: docker.io/tossifoundation/setu:1.0.0
+    kamailio_ims: docker.io/tossifoundation/kamailio-ims:6.1.3@sha256:842e3903a4bb352b8c599daeb8ed95d091dcf2f451c8e48620f18569320fc439
+    setu: docker.io/tossifoundation/setu:1.0.0@sha256:5ac073f10a75199c01d5ec117bb11622785bcc16bfa2d2746f69a143db069e82
     rtpengine: docker.io/tossifoundation/rtpengine:9.4.0.0
     ims_mysql: docker.io/tossifoundation/mysql:8.0
-    nssf: docker.io/tossifoundation/nssf:1.0.0@sha256:94ff5d4988ab7e9b84adf747160215e0b5c8d42bd544b48170e788ae341b734a   # NWDAF 2.0 support (Shiva's licensed repos, license-fixes, 2026-12-08)
+    nssf: docker.io/tossifoundation/nssf:1.0.0@sha256:354489a633984e4e2928d37af1663338b0236979e6c1f069fa8c68315e4949f8   # NWDAF 2.0 support (Shiva's licensed repos, license-fixes, 2026-12-08)
     # pcf 11-12: mission critical QoS (an app session naming an MCPTT ID: voice 5QI 65 GBR, video 67 GBR, signalling 69, ARP 1; GBR rates for every GBR 5QI) on top of inplace: bundle/tossi-pcf-mcqos-11120552.tar
-    pcf: docker.io/tossifoundation/pcf:1.0.0@sha256:936bd5a1a1defcb8654afd021312ba25a11c0c320653feb335806ab1959ee9bc   # NWDAF 2.0 support (Shiva's licensed repos, license-fixes, 2026-12-08)
-    smf: docker.io/tossifoundation/smf:1.0.0@sha256:44ee7e27066147e193cf16cae82f3c412c8f6c4e1d4714307caa8007f45bfd4e   # NWDAF 2.0 support (Shiva's licensed repos, license-fixes, 2026-12-08)
-    udm: docker.io/tossifoundation/udm:1.0.0@sha256:026f4a88c04971842611add7f35ddcd4a2bd5a2e42c7a5d9dc32744abd8b2888   # NWDAF 2.0 support (Shiva's licensed repos, license-fixes, 2026-12-08)
-    udr: docker.io/tossifoundation/udr:1.0.0@sha256:49ae81fd66ee95d25b09d845e760034e1361da9e1f9e01e5ea9bf9576817b81f   # NWDAF 2.0 support (Shiva's licensed repos, license-fixes, 2026-12-08)
-    nef: docker.io/tossifoundation/nef:1.0.0@sha256:2d46f92c6c2939319fc118fd80d72d5fc5917b826464365df0c5a99a0207ebb8   # from TOSSI-Foundation: 3gpp-sensing, relayed to the SenF
-    senf: docker.io/tossifoundation/senf:1.0.0@sha256:29f00f408d4ed7f6ca7ee040a41ad270398d3be9ae29c4132621afc251107ff7   # TossiCore SenF (sensing, TS 23.137), tossi-senf e4dcae0
-    senf_af: docker.io/tossifoundation/senf-af:1.0.0   # the test AF (tossi-senf tools/af): the Sensing page runs it beside the SenF
+    pcf: docker.io/tossifoundation/pcf:1.0.0@sha256:f8b682e92932b5b92e6a696d33cf2339d86e5b5af5426e6e64119fbb424aa96c   # NWDAF 2.0 support (Shiva's licensed repos, license-fixes, 2026-12-08)
+    smf: docker.io/tossifoundation/smf:1.0.0@sha256:36dbb65bd89c9108699541fa36c3b86c72d7fab426ba128820923070ba6569ab   # NWDAF 2.0 support (Shiva's licensed repos, license-fixes, 2026-12-08)
+    udm: docker.io/tossifoundation/udm:1.0.0@sha256:9923b4619b2f607507931031fa99c4befcb175c1226937a7c004b62ca21a4fab   # NWDAF 2.0 support (Shiva's licensed repos, license-fixes, 2026-12-08)
+    udr: docker.io/tossifoundation/udr:1.0.0@sha256:dc7c5f83e5d27f7d77c56c8533f54780c8caa5babfca74b6e4b516d0f3b72cae   # NWDAF 2.0 support (Shiva's licensed repos, license-fixes, 2026-12-08)
+    nef: docker.io/tossifoundation/nef:1.0.0@sha256:30d6a5d7d0b7af64980fd58b6c3510814281cbbcbd47d372e7df74b0bd2b3086   # from TOSSI-Foundation: 3gpp-sensing, relayed to the SenF
+    senf: docker.io/tossifoundation/senf:1.0.0@sha256:eadc0f1fc34bcf080210931a20d4a5769d59d0b9bb99bd7646fdef195fd4fd21   # TossiCore SenF (sensing, TS 23.137), tossi-senf e4dcae0
+    senf_af: docker.io/tossifoundation/senf-af:1.0.0@sha256:e38f0f07663d6756587d1ee470a427663b2e1ed6912f1f90eb25d22c11840344   # the test AF (tossi-senf tools/af): the Sensing page runs it beside the SenF
     # TossiCore's NWDAF (Tossi_core/nfs/nwdaf, delivery of 2026-11-01): NF_LOAD, SLICE_LOAD_LEVEL and NSI_LOAD_LEVEL
     # analytics, UEs per slice; the AMF and SMF above carry its event exposure (3-way merged, 2026-11-02)
-    nwdaf: docker.io/tossifoundation/nwdaf:1.0.0@sha256:c3a49be1393dfeb621d044fd1005de745f9115bc32ceb80c35754db728777e76   # NWDAF 2.0.0-rc1, tossi-nwdaf b27c6b6: history, predictions, ML models from the MTLF
+    nwdaf: docker.io/tossifoundation/nwdaf:1.0.0@sha256:93503cff9ffffdcd7532fbbabb59c54c3f15bf28c394e5f468c55a90822ba849   # NWDAF 2.0.0-rc1, tossi-nwdaf b27c6b6: history, predictions, ML models from the MTLF
     nwdaf_mtlf: docker.io/tossifoundation/nwdaf-mtlf:1.0.0@sha256:09c9a484c675870f6617a6b1832a6ac3b763cd1c69816d9b6acb6122da1ac737   # the NWDAF's MTLF (model training), tossi-nwdaf b27c6b6 mtlf/
     pod_init: docker.io/tossifoundation/pod-init:1.3.1-6412aad
     upf_bess: docker.io/tossifoundation/upf-bess:1.0.0@sha256:58cba37e5a9e52158f31c3fe2fe6ccbe574c3f8017a6414695726cb9ceeaaa2f   # tossi-upf 6fc51e3 + 904ec5a: CNDP built for AVX2 (was SIGILL on AVX2-only CPUs), 2026-12-08
-    upf_pfcp: docker.io/tossifoundation/upf-pfcp:1.0.0@sha256:2d4706c1d81e0bc9a2c739a07b910b57c7abc0d5a01a92bd619a4ab894f75623   # tossi-upf 6fc51e3 (2026-12-08)
+    upf_pfcp: docker.io/tossifoundation/upf-pfcp:1.0.0@sha256:4648ad5d8fb0438a62f178a22974c672ccfedaec7226d4c12055eae158514486   # tossi-upf 6fc51e3 (2026-12-08)
     # ready, not pinned: upf-pfcp:2.6.3-f95cc48-nwdaf2-11020825 (+ NRF registration, Nupf_EventExposure for the NWDAF;
     # bundle/tossi-nwdaf2-11020840.tar) - pin it once the BESS UPF path with the NWDAF is tested
-    eupf: docker.io/tossifoundation/eupf:1.0.0@sha256:7c6f9dec7ca3d73c325b5adc2de0bf48ee0d21579b233927f7df85dbdeeae470
+    eupf: docker.io/tossifoundation/eupf:1.0.0@sha256:559ca806543e8d19f791dbb66d3c16cd364a82ba038afeeb2139907e2b96b654
     # TOSSI NMS: configuration server for the NFs (/nfconfig on 5001), subscribers, dashboard
     # r24 (11-13): r23 (Deploy form from the deployed core's answers, SIM keys kept in the tab, no TossiCore chip, mcx DNN
     # removed) + the RAN team's NMS merged (TossiRAN deploy via Helm, UE pods, ISAC, AI studio, scenarios) + the RAN
@@ -113,5 +113,5 @@ release:
     mongodb: docker.io/library/mongo:7.0
     # the core's message bus and database (Bitnami charts; their images moved to bitnamilegacy in 2025)
     kafka: docker.io/bitnamilegacy/kafka:4.0.0-debian-12-r10
-    core_mongodb: docker.io/bitnamilegacy/mongodb:8.0.13-debian-12-r0
+    core_mongodb: docker.io/tossifoundation/mongodb:8.0.13@sha256:4831e83c43ff1a01f52f9a8f9b6549303120f1b6eba496b05c57965054cc036c
     cni: docker.io/tossifoundation/tossi-sriov-cni:1.0.0
