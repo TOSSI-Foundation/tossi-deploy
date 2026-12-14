@@ -66,6 +66,18 @@
   changed_when: "'removed' in rules.stdout"
   become: true
 
+- name: NetworkManager's Calico setting the install added
+  file:
+    path: /etc/NetworkManager/conf.d/calico.conf
+    state: absent
+  register: nm_calico_gone
+  become: true
+
+- name: NetworkManager re-reads its settings
+  shell: systemctl is-active --quiet NetworkManager && nmcli general reload conf || true
+  when: nm_calico_gone.changed
+  become: true
+
 - name: Kubernetes packages and their repository
   shell:
     executable: /bin/bash

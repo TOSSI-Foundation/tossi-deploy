@@ -436,6 +436,41 @@
     - old_rules.changed
   changed_when: true
 
+# NetworkManager takes every new interface it sees for a wired connection, Calico's pod interfaces (cali*) too: each
+# failed try wipes that pod's routes, probes fail with "connect: Invalid argument" and every pod restarts (live 12-14,
+# three: 500-650 restarts each). Calico's own advice: NetworkManager leaves its interfaces alone. Only its configuration
+# is reloaded (no restart: no connection drops); interfaces already there are let go of now.
+- name: NetworkManager on this server
+  command: systemctl is-active NetworkManager
+  register: nm_active
+  changed_when: false
+  failed_when: false
+  become: true
+
+- name: NetworkManager leaves Calico's interfaces alone
+  copy:
+    dest: /etc/NetworkManager/conf.d/calico.conf
+    mode: "0644"
+    content: |
+      # TOSSI Kubernetes install: Calico's interfaces are Calico's (the uninstall removes this file)
+      [keyfile]
+      unmanaged-devices=interface-name:cali*;interface-name:tunl*;interface-name:vxlan.calico;interface-name:vxlan-v6.calico;interface-name:wireguard.cali;interface-name:wg-v6.cali
+  register: nm_calico
+  when: nm_active.stdout == "active"
+  become: true
+
+- name: NetworkManager re-reads that, and lets go of the Calico interfaces already there
+  shell:
+    executable: /bin/bash
+    cmd: |
+      nmcli general reload conf
+      for d in $(nmcli -t -f DEVICE device | grep -E '^(cali|tunl|vxlan\.calico|vxlan-v6\.calico|wireguard\.cali|wg-v6\.cali)'); do
+        nmcli device set "$d" managed no || true
+      done
+  when: nm_active.stdout == "active"
+  changed_when: nm_calico.changed
+  become: true
+
 - name: Calico operator
   shell: >
     kubectl apply --server-side --force-conflicts -f
