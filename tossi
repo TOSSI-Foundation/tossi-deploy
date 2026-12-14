@@ -184,7 +184,11 @@ preflight() {
 	# only what makes the install itself impossible stops it (no sudo); everything else is said, and the install goes on:
 	# what then cannot run shows why on its own (operator 2026-12-05: "do your work, the user will see it")
 	if [ "$(printf '%s\n5.15\n' "$k" | sort -V | head -1)" = "5.15" ]; then ok "kernel $(uname -r)"; else warn "kernel $(uname -r): 5.15 or newer is tested (the user plane may not run)"; fi
-	grep -qw avx /proc/cpuinfo && ok "CPU has AVX (MongoDB)" || warn "CPU has no AVX: MongoDB (the NMS's database) will not start on it"
+	# MongoDB needs AVX on x86 and ARMv8.2 (its atomics) on ARM; the DGX Spark (arm64) has no AVX and needs none (12-14)
+	case "$(uname -m)" in
+		x86_64) grep -qw avx /proc/cpuinfo && ok "CPU has AVX (MongoDB)" || warn "CPU has no AVX: MongoDB (the NMS's database) will not start on it" ;;
+		aarch64) grep -qw atomics /proc/cpuinfo && ok "CPU is ARMv8.2 or later (MongoDB)" || warn "CPU is older than ARMv8.2: MongoDB (the NMS's database) will not start on it" ;;
+	esac
 	local cpus mem disk
 	cpus=$(nproc)
 	[ "$cpus" -ge 4 ] && ok "$cpus CPUs" || warn "$cpus CPUs: 4 or more recommended (things will be slow or not all start)"
