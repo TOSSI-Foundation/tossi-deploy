@@ -84,7 +84,7 @@ release:
     nwdaf: docker.io/tossifoundation/nwdaf:1.0.0@sha256:93503cff9ffffdcd7532fbbabb59c54c3f15bf28c394e5f468c55a90822ba849   # NWDAF 2.0.0-rc1, tossi-nwdaf b27c6b6: history, predictions, ML models from the MTLF
     nwdaf_mtlf: docker.io/tossifoundation/nwdaf-mtlf:1.0.0@sha256:8d12f12594027bfcfdd78ba91fb0131f4c0526181fb6774ad092f33008c13ae9   # the NWDAF's MTLF (model training), tossi-nwdaf b27c6b6 mtlf/
     pod_init: docker.io/tossifoundation/pod-init:1.3.1-6412aad@sha256:1b8e6db529bf7750ebe16def96b683ebc9f823d426d4346d436b50528c30a80f
-    upf_bess: docker.io/tossifoundation/upf-bess:1.0.0@sha256:58cba37e5a9e52158f31c3fe2fe6ccbe574c3f8017a6414695726cb9ceeaaa2f   # tossi-upf 6fc51e3 + 904ec5a: CNDP built for AVX2 (was SIGILL on AVX2-only CPUs), 2026-12-08
+    upf_bess: docker.io/tossifoundation/upf-bess:1.0.0@sha256:dc8e6dbaf0e85783e0306ee867b80caefa670cbdc4cf952920969283e1a1b051   # tossi-upf 6fc51e3 + 904ec5a: CNDP built for AVX2 (was SIGILL on AVX2-only CPUs), 2026-12-08
     upf_pfcp: docker.io/tossifoundation/upf-pfcp:1.0.0@sha256:4648ad5d8fb0438a62f178a22974c672ccfedaec7226d4c12055eae158514486   # tossi-upf 6fc51e3 (2026-12-08)
     # ready, not pinned: upf-pfcp:2.6.3-f95cc48-nwdaf2-11020825 (+ NRF registration, Nupf_EventExposure for the NWDAF;
     # bundle/tossi-nwdaf2-11020840.tar) - pin it once the BESS UPF path with the NWDAF is tested
