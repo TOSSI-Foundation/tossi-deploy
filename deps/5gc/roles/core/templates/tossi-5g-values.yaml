@@ -41,6 +41,13 @@ global:
   kafka:
     deploy: true
     image: {{ img(release.images.kafka) }}
+    # Java took 75% of a 768Mi limit as heap, too little left for the rest of the JVM: OOMKilled in a loop on the DGX
+    # Spark (arm64, 2026-12-14), and AMF/SMF wait for Kafka. Heap 50% of 1Gi, on every server.
+    controller:
+      heapOpts: -XX:InitialRAMPercentage=50 -XX:MaxRAMPercentage=50
+      resources:
+        requests: {cpu: 500m, memory: 512Mi, ephemeral-storage: 50Mi}
+        limits: {cpu: 750m, memory: 1Gi, ephemeral-storage: 2Gi}
     # Enable nodeSelector if needed to control where to deploy the kafka instance(s)
     # controller:
     #   nodeSelector:
