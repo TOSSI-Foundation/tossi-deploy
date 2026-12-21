@@ -3,7 +3,7 @@
 # The TOSSI RAN services beside the platform (deps/ran/ran-services.yml), in the NMS's namespace: the RAN pages' live
 # backend (ran-live). It reaches each RAN cluster through its API with the TOSSI RAN deploy agent's kubeconfig, on the
 # server picked in the RAN Deploy tab (its "target" file): read only. The same image's RAN layer agents (ran-agents)
-# retired on 2026-12-07: TossiANAF's RAN layers agent took over from them.
+# retired on 2026-12-07: TOSSI ANAF's RAN layers agent took over from them.
 {% set ns = TossiANAF.nms_namespace | default('tossi-nms') %}
 {% set env = {"TOSSI_RAN_LIVE_TOKEN": sec.TOSSI_RAN_LIVE_TOKEN} %}
 apiVersion: v1
@@ -37,7 +37,7 @@ spec:
           workingDir: {{ s.dir }}
           env:
             - {name: TOSSI_RAN_LIVE_ADDR, value: "0.0.0.0:8102"}
-            # the RAN deploy agent's clusters and the one picked in the TossiRAN tab, and each gNB's remote control
+            # the RAN deploy agent's clusters and the one picked in the TOSSI RAN tab, and each gNB's remote control
             # through that cluster's API (it stays on loopback): live 2026-11-14 none was set, kubectl used this
             # cluster only and the RAN layer agents never saw the gNB running on another server
             - {name: KUBECONFIG, value: /var/lib/tossi/ran-agent/kubeconfig}

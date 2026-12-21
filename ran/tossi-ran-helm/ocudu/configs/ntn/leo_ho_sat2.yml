@@ -12,7 +12,7 @@ gnb_id: 412
 ran_node_name: gnb-sat2
 
 cu_cp:
-  # Local OAI core, matching leo_ho_sat1.yml - see the note there on TossiCore, which is up and does path switch
+  # Local OAI core, matching leo_ho_sat1.yml - see the note there on TOSSI Core, which is up and does path switch
   # properly but has not got this UE provisioned.
   amf:
     addr: 192.168.1.115
@@ -81,7 +81,7 @@ ru_sdr:
   # satellite 1.
 
 cell_cfg:
-  # TossiCore is provisioned for sst 1 / sd 0x010203 (66051), not the base config's sd 1.
+  # TOSSI Core is provisioned for sst 1 / sd 0x010203 (66051), not the base config's sd 1.
   # This, the tai_slice_support_list above and the UE's --uicc0.nssai_sd must all agree.
   slicing:
     - sst: 1

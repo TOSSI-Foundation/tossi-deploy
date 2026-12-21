@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 TOSSI Foundation
 # SPDX-License-Identifier: Apache-2.0
-"""hand_run_mcx.py: a TossiCore MCX started by hand on this server (outside Kubernetes), and where its data is.
+"""hand_run_mcx.py: a TOSSI Core MCX started by hand on this server (outside Kubernetes), and where its data is.
 The deploy takes its data over once (so every installed app, which pins its CA, and every user keeps working), then
 stops it so the pod can take its ports. Prints JSON: {"pid": null} when there is none, else
 {"pid", "config", "certs": {name: path}, "users", "refresh", "groups", "files", "problems": [...]}. Nothing is changed.

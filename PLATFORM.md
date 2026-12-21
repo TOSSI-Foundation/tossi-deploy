@@ -3,11 +3,11 @@
 
 # TOSSI platform: dashboard, core, agents and RAN
 
-What `./tossi install` puts on a server, how the pieces talk to each other, how TossiCore is deployed, how the agents
+What `./tossi install` puts on a server, how the pieces talk to each other, how TOSSI Core is deployed, how the agents
 watch and repair the network, and what the TOSSI NMS dashboard offers. For installer requirements and options see
 [README.md](README.md).
 
-Contents: [Pieces](#the-pieces) · [Architecture](#architecture) · [TossiCore](#tossicore-the-core-side) ·
+Contents: [Pieces](#the-pieces) · [Architecture](#architecture) · [TOSSI Core](#tossicore-the-core-side) ·
 [Agents](#the-agentic-side) · [Dashboard](#the-dashboard) · [RAN](#tossi-ran) · [Known gaps](#known-gaps)
 
 ## The pieces
@@ -15,10 +15,10 @@ Contents: [Pieces](#the-pieces) · [Architecture](#architecture) · [TossiCore](
 | Piece | Source | What it is |
 |---|---|---|
 | Installer | this repo (`tossi-deploy`) | `./tossi`: kubeadm cluster, then the platform; Ansible playbooks under `deps/` |
-| TossiCore deploy agent | `bundle/tossi-deploy-agent.tar.gz` (Tossi ANAF `deploy_agent`), pinned by sha256 in [release.yaml](release.yaml) | plain Python on the host; deploys the platform and TossiCore from a blueprint, no model on that path |
+| TOSSI Core deploy agent | `bundle/tossi-deploy-agent.tar.gz` (TOSSI ANAF `deploy_agent`), pinned by sha256 in [release.yaml](release.yaml) | plain Python on the host; deploys the platform and TOSSI Core from a blueprint, no model on that path |
 | TOSSI NMS (dashboard) | `nms185` | Go backend (`webconsole`) + Next.js UI + MongoDB; also the core's configuration server |
-| TossiCore | images pinned in [release.yaml](release.yaml) | 5G SA core: AMF, SMF, NRF, AUSF, UDM, UDR, NSSF, PCF, NEF, LMF, NWDAF, MCX, BESS UPF or eUPF |
-| Tossi ANAF | `tossi-anaf-agents` image, [deps/Tossi ANAF](deps/Tossi ANAF) | the agents that watch, diagnose and repair TossiCore and the RAN, with the A2A-T registry and orchestration center |
+| TOSSI Core | images pinned in [release.yaml](release.yaml) | 5G SA core: AMF, SMF, NRF, AUSF, UDM, UDR, NSSF, PCF, NEF, LMF, NWDAF, MCX, BESS UPF or eUPF |
+| TOSSI ANAF | `tossi-anaf-agents` image, [deps/Tossi ANAF](deps/Tossi ANAF) | the agents that watch, diagnose and repair TOSSI Core and the RAN, with the A2A-T registry and orchestration center |
 | RAN deploy agent | `tossi-ran-helm/agent` (copied to `ran/tossi-ran-helm`, gitignored) | deploys every RAN stack through Helm charts |
 | SMO deploy agent | `nms185/smo-agent` (copied to `smo/smo-agent`, gitignored), [deps/smo](deps/smo) | installs and watches the O-RAN SC SMO (`it/dep`, `smo-install`) on this server's Kubernetes, or on another server the agents reach over SSH (listed by the master, reached with the agents' key: nothing is pre-installed there); plain Python, no model |
 | SMO ops agent | `nms185/smo-ops-agent` (copied to `smo-ops/smo-ops-agent`, gitignored), [deps/smo-ops](deps/smo-ops) | watches the SMO the deploy agent installed, lets the model debug what is wrong and fixes it as the autonomy level allows (L1 at install: proposes only); waits while the deploy agent works |
@@ -26,7 +26,7 @@ Contents: [Pieces](#the-pieces) · [Architecture](#architecture) · [TossiCore](
 | O1 integration agent | `nms185/o1-agent` (copied to `o1/o1-agent`, gitignored), [deps/o1](deps/o1) | connects each RAN to the SMO over O1: one pod per RAN (the NETCONF server and the O1 adapter) on the RAN's own cluster, the RAN mounted in the SMO's SDNC, and a check of the data path from the gNB to the PM consumer; plain Python, no model. Runs on the SMO server |
 | RAN services | `ran-services` image, [deps/ran](deps/ran) | live backend for the RAN pages (`ran-live`) |
 | gNB | `OCUDU-RAN` (OCUDU 26.10 + TOSSI changes) | the RAN images (`tossi-ran-*`) are built from it |
-| TossiKB (optional) | `tossikb` image | the agents' knowledge base: 3GPP specs, core and RAN code, known quirks |
+| TOSSI KB (optional) | `tossikb` image | the agents' knowledge base: 3GPP specs, core and RAN code, known quirks |
 
 ## Architecture
 
@@ -34,7 +34,7 @@ Contents: [Pieces](#the-pieces) · [Architecture](#architecture) · [TossiCore](
 flowchart LR
   B[Browser] -->|:5000| NMS
 
-  DA["TossiCore deploy agent<br/>tossi-deploy.service :8095"]
+  DA["TOSSI Core deploy agent<br/>tossi-deploy.service :8095"]
   RDA["RAN deploy agent<br/>tossi-ran-deploy.service :8096"]
   SDA["SMO deploy agent<br/>tossi-smo-deploy.service :8097"]
   NDA["Near-RT RIC deploy agent<br/>tossi-ric-deploy.service :8102"]
@@ -106,8 +106,8 @@ then routed, with the target's token added on the way:
 | `/api/ric*` | Near-RT RIC deploy agent (:8102); any signed-in user reads, only admins deploy, reinstall, keep or stop | `TOSSI_RIC_URL`, `TOSSI_RIC_TOKEN` |
 | `/api/o1*` | O1 integration agent (:8098); any signed-in user reads and asks for a check, only admins add or change a RAN (its body carries the RAN cluster's kubeconfig), deploy, stop, set the PM consumer, verify (the deep verify writes to the gNB) or take the support bundle | `TOSSI_O1_URL`, `TOSSI_O1_TOKEN` |
 | everything else under `/api/ran` | RAN live backend (:8102), which reads each gNB's remote-control WebSocket | `TOSSI_RAN_URL`, `TOSSI_RAN_LIVE_TOKEN` |
-| core deploy, servers, links, TossiKB | TossiCore deploy agent (:8095, `/api/deploy/...`) | platform install |
-| agents, incidents, changes, intent, models | Tossi ANAF master (status API, NodePort 30890) | platform install |
+| core deploy, servers, links, TOSSI KB | TOSSI Core deploy agent (:8095, `/api/deploy/...`) | platform install |
+| agents, incidents, changes, intent, models | TOSSI ANAF master (status API, NodePort 30890) | platform install |
 
 The deployed NMS routes the RAN paths in `backend/backend/webui_service/ran_proxy.go`. In development,
 `npm run dev:live` runs a gate on 127.0.0.1:4011 that does the same. All tokens live in `/etc/tossi/secrets.env`
@@ -121,7 +121,7 @@ The deployed NMS routes the RAN paths in `backend/backend/webui_service/ran_prox
 `target → kubernetes → images → nms → monitoring → learning → agents → ran-agent → smo-agent → smo-ops-agent → ric-agent → o1-agent → ran-services → nms-address`
 
 Each step is skipped when its fingerprint (in `/var/lib/tossi/deploy/platform/`) still matches, so rerunning is safe.
-Logs go to `/var/lib/tossi/deploy/platform/logs/`. TossiCore is not part of this: it is deployed afterwards from the
+Logs go to `/var/lib/tossi/deploy/platform/logs/`. TOSSI Core is not part of this: it is deployed afterwards from the
 NMS Deploy page, on this server or any connected one.
 
 ### Namespaces and ports
@@ -129,10 +129,10 @@ NMS Deploy page, on this server or any connected one.
 | Namespace / unit | What | Ports |
 |---|---|---|
 | `tossi-nms` | NMS, its MongoDB, `ran-live` | 5000 (UI + API), 5001 (`/nfconfig` for the NFs), 8102 |
-| `tossi-anaf` | Tossi ANAF agents, tool gateway, A2A-T spine, TEI, sandbox | 30890 (master status, NodePort), 8000 (each agent's A2A), 8181, 5000/5001 (registry/orchestration, in-cluster) |
+| `tossi-anaf` | TOSSI ANAF agents, tool gateway, A2A-T spine, TEI, sandbox | 30890 (master status, NodePort), 8000 (each agent's A2A), 8181, 5000/5001 (registry/orchestration, in-cluster) |
 | `monitoring` | Prometheus | 9090 |
-| `tossi-core` | TossiCore NFs, UPF, MongoDB, Kafka | 38412/SCTP (AMF N2), 8805 (PFCP), 2152 (GTP-U) |
-| `tossi-deploy.service` | TossiCore deploy agent (`/opt/tossi/deploy-agent`) | 8095 |
+| `tossi-core` | TOSSI Core NFs, UPF, MongoDB, Kafka | 38412/SCTP (AMF N2), 8805 (PFCP), 2152 (GTP-U) |
+| `tossi-deploy.service` | TOSSI Core deploy agent (`/opt/tossi/deploy-agent`) | 8095 |
 | `tossi-ran-deploy.service` | RAN deploy agent (`/opt/tossi/ran-agent`, state `/var/lib/tossi/ran-agent`) | `<node IP>:8096`, token required |
 | `tossi-smo-deploy.service` | SMO deploy agent (`/opt/tossi/smo-agent`, state `/var/lib/tossi/smo-agent`) | `<node IP>:8097`, token required |
 | `tossi-smo-ops.service` | SMO ops agent (`/opt/tossi/smo-ops-agent`, state `/var/lib/tossi/smo-ops-agent`) | `<node IP>:8101`, token required |
@@ -141,11 +141,11 @@ NMS Deploy page, on this server or any connected one.
 
 ---
 
-## TossiCore: the core side
+## TOSSI Core: the core side
 
 ### Network functions
 
-All in the `tossi-core` namespace, from TossiCore's own chart (`deps/5gc/roles/core/files/tossi-core-chart`) with TOSSI's
+All in the `tossi-core` namespace, from TOSSI Core's own chart (`deps/5gc/roles/core/files/tossi-core-chart`) with TOSSI's
 images and patches (`deps/5gc/roles/core/files/`).
 
 | NF | What it does here | TOSSI additions |
@@ -153,7 +153,7 @@ images and patches (`deps/5gc/roles/core/files/`).
 | AMF | N2 to the gNBs (SCTP 38412), registration, mobility | LCS for the LMF: Namf_Location, LPP over NAS, NRPPa over NGAP; SMS over NAS |
 | SMF | PDU sessions, PFCP to the UPF | usage reporting rules (URR) to the eUPF; event exposure for the NWDAF |
 | NRF | NF discovery | keeps an LMF's `lmfInfo` and default notification subscriptions |
-| AUSF, UDM, UDR | authentication and subscriber data | TossiCore log format |
+| AUSF, UDM, UDR | authentication and subscriber data | TOSSI Core log format |
 | NSSF | slice selection | |
 | PCF | policy | mission-critical QoS: an app session naming an MCPTT ID gets voice 5QI 65, video 67, signalling 69, ARP 1 |
 | NEF | network exposure ([deps/nef](deps/nef)) | certificate issued from the live core CA; optional |
@@ -187,7 +187,7 @@ it back) is planned by `netplan.py` from what the host is, shown to the operator
 
 ### How a core is deployed
 
-The TossiCore deploy agent deploys from a **blueprint**: `defaults/tossi-core.yaml`, overridden only by the keys a
+The TOSSI Core deploy agent deploys from a **blueprint**: `defaults/tossi-core.yaml`, overridden only by the keys a
 site file or the NMS Deploy form sets. One blueprint gives one fingerprint, so the same blueprint always deploys the
 same core, a second deploy changes nothing, and a run that stopped halfway resumes where it stopped.
 
@@ -224,7 +224,7 @@ answer, so accepting them all deploys a working core.
 | Extras | NEF, MCX and LMF on; CU/DU agents off unless chosen |
 | Preflight | 4 CPUs, 8 GB RAM, 40 GB disk |
 
-**Subscribers** (`subscribers.py`): enter your own SIMs, pick a public test SIM preset (TossiCore or OAI test SIM),
+**Subscribers** (`subscribers.py`): enter your own SIMs, pick a public test SIM preset (TOSSI Core or OAI test SIM),
 import the SIM vendor's CSV, or skip. Up to 5000. Keys are typed without echo and never printed or logged. Writing
 goes through the NMS API the same way its own pages do: read first, write only what differs, never overwrite an
 existing subscriber.
@@ -239,9 +239,9 @@ differs from the running one, the new code must import in a separate process fir
 ### More than one server
 
 - **Servers.** Every server the deploy agent reaches over SSH is listed on the NMS Servers page. Its Kubernetes
-  (kubeadm, RKE2 or K3s) becomes a context in the RAN deploy agent's kubeconfig (`ran_contexts.py`), so the TossiRAN
+  (kubeadm, RKE2 or K3s) becomes a context in the RAN deploy agent's kubeconfig (`ran_contexts.py`), so the TOSSI RAN
   Deploy tab can put a RAN on any of them while the RAN deploy agent runs once, with the platform.
-- **Core ↔ RAN link** (`ranlink.py`). It finds every deployed TossiCore and every RAN stack, says for each pair whether
+- **Core ↔ RAN link** (`ranlink.py`). It finds every deployed TOSSI Core and every RAN stack, says for each pair whether
   they work together, and offers to connect them, naming every change and the server it is made on. The RAN takes the
   core's values (AMF address, PLMN, TAC, SST/SD), never the other way round. It also adds the UPF's route back to the
   gNB's server and the SIMs simulated UEs need. Success is checked by the AMF holding an N2 association from the RAN's
@@ -262,10 +262,10 @@ There are two families of agents. All of them change nothing on their own unless
 
 | Family | Watches | Runs in | Driven by |
 |---|---|---|---|
-| **Tossi ANAF** | TossiCore, the cluster and each RAN stack (its CU, DUs and layers) | `tossi-anaf` namespace | measured facts; an LLM for open diagnoses |
+| **TOSSI ANAF** | TOSSI Core, the cluster and each RAN stack (its CU, DUs and layers) | `tossi-anaf` namespace | measured facts; an LLM for open diagnoses |
 | **Deploy agent chat** | the RAN stacks and their deploy jobs | RAN deploy agent | the operator's questions |
 
-### Tossi ANAF components
+### TOSSI ANAF components
 
 | Component | Role |
 |---|---|
@@ -309,7 +309,7 @@ flowchart LR
    typed tools (`TOSSIANAF_LLM_TYPED_ONLY=on`). Without a model configured, the agents still work on measured causes and
    learned fixes. Tool results from an older agent build are not treated as evidence.
 4. **Act.** Only the executor acts, and only if all of these hold:
-   - actions are not frozen (`Tossi ANAF.freeze: "off"`; `on` = watch and diagnose only);
+   - actions are not frozen (`TOSSI ANAF.freeze: "off"`; `on` = watch and diagnose only);
    - the diagnosis confidence is at least 0.7 (0.8 for infra and the RAN agents);
    - the target is not protected (MongoDB, NRF, etcd, the registry and orchestration center);
    - it stays inside the blast window (600 s) and the state-change limit.
@@ -340,12 +340,12 @@ one file.
 
 | What | Where it is set | Notes |
 |---|---|---|
-| LLM | NMS › AI model (Secret `tossi-anaf-models`), install default `Tossi ANAF.llm` | any OpenAI-compatible server; tested before it is saved; saving restarts the agents. Empty = no model. |
-| Model slots | `Tossi ANAF.model_slots` (default 2) | concurrent calls per model server. Measured: 2 diagnosis-sized calls run as fast as one; 3–4 slow each down and diagnoses time out |
+| LLM | NMS › AI model (Secret `tossi-anaf-models`), install default `TOSSI ANAF.llm` | any OpenAI-compatible server; tested before it is saved; saving restarts the agents. Empty = no model. |
+| Model slots | `TOSSI ANAF.model_slots` (default 2) | concurrent calls per model server. Measured: 2 diagnosis-sized calls run as fast as one; 3–4 slow each down and diagnoses time out |
 | Learning memory | `skillhub.db` (SQLite), `vectors.db`, `audit.jsonl` in `/var/lib/tossi-anaf` | embeddings from TEI; the bge-m3 model (~2 GB) downloads once on the first install, and TEI needs ~12 GB RAM |
-| TossiKB | install question (`off` / `local` / `online`), then NMS › Knowledge base | packs: `base` (always), `core` (3GPP 23/24/29/33, SBI/PFCP/NAS/GTP-U/NGAP, core source code and quirks), `ran` (3GPP 36/38, O-RAN, FAPI, RAN source code and quirks). Local mode downloads the packs and runs TossiKB on this server. A wrong address or key keeps it off. |
+| TOSSI KB | install question (`off` / `local` / `online`), then NMS › Knowledge base | packs: `base` (always), `core` (3GPP 23/24/29/33, SBI/PFCP/NAS/GTP-U/NGAP, core source code and quirks), `ran` (3GPP 36/38, O-RAN, FAPI, RAN source code and quirks). Local mode downloads the packs and runs TOSSI KB on this server. A wrong address or key keeps it off. |
 
-Settings for Tossi ANAF at install are under `Tossi ANAF:` in [vars/main.yml](vars/main.yml): namespace, `freeze`,
+Settings for TOSSI ANAF at install are under `TOSSI ANAF:` in [vars/main.yml](vars/main.yml): namespace, `freeze`,
 `sandbox`, `llm`, the core's namespace and database, and the CU/DU names the RAN agents watch.
 
 ### RAN layers agent
@@ -397,20 +397,20 @@ are 24-hour in the operator's chosen zone. Exports never contain keys.
 ### Start
 
 - **Overview:** is the network OK, where along the service path it breaks, and what waits for the operator. Leads with
-  the service: active alarms, UEs, traffic, gNBs on N2, core functions. A "Build your network" row offers TossiCore,
-  TossiRAN and the agents' setup at any time.
+  the service: active alarms, UEs, traffic, gNBs on N2, core functions. A "Build your network" row offers TOSSI Core,
+  TOSSI RAN and the agents' setup at any time.
 - **Alarms:** every fault from every source in one list, worst first: what, where, since when, who is on it, and a
   link to the page that acts on it. Exports to CSV. A source that does not answer reads "not connected", not as an
   outage.
-- **Deploy:** tabs **TossiCore** and **TossiRAN**.
-  - TossiCore: the deploy form (PLMN, subscribers, UPF mode, then advanced settings), checked before it is sent (a UE
+- **Deploy:** tabs **TOSSI Core** and **TOSSI RAN**.
+  - TOSSI Core: the deploy form (PLMN, subscribers, UPF mode, then advanced settings), checked before it is sent (a UE
     pool must be a valid private IPv4 network, outside reserved ranges). The UPF mode list says what each datapath is
     and what it needs from the server. The deploy agent's log shows as a terminal, each step named.
-  - TossiRAN: see [Deploying a RAN stack](#deploying-a-ran-stack).
+  - TOSSI RAN: see [Deploying a RAN stack](#deploying-a-ran-stack).
 - **AI model:** the model server the agents use, tested before saving; how busy it is (calls in flight, investigations
   holding model time, how many wait); fine-tuned versions made here.
-- **Knowledge base:** TossiKB off, local or online; in local mode pick the packs (core and RAN preselected for what the
-  server runs), and the deploy agent downloads them and starts TossiKB.
+- **Knowledge base:** TOSSI KB off, local or online; in local mode pick the packs (core and RAN preselected for what the
+  server runs), and the deploy agent downloads them and starts TOSSI KB.
 
 ### TOSSI Core
 
@@ -474,13 +474,13 @@ Training runs, Datasets, Evaluations: the models fine-tuned for the agents (shar
     stack's CU + DU + UEs over the gNB → UE link (the sionna DU image, `LIVE_CHANNEL`), record the DU's per-UE metrics
     beside the link's numbers. Scenes are drawn on Scenario builder. Runs on the ISAC simulation service
     (`isac-sim`, `/api/ran/isac-sim/api/ai/...`).
-  - The stacks: `ai-ran-bsr`, `ai-ran-csi`, `ai-ran-mcs` (Deploy › TossiRAN, AI-RAN row), settings `ML_MODE`,
+  - The stacks: `ai-ran-bsr`, `ai-ran-csi`, `ai-ran-mcs` (Deploy › TOSSI RAN, AI-RAN row), settings `ML_MODE`,
     `MODEL`, `SIM_UE`.
 - Scenario builder and Scenes are the ported Sionna twin; the ISAC simulation tabs are placeholders for now.
 
 ### Deploying a RAN stack
 
-- **Deploy › TossiRAN › RAN stacks:** a flowchart picker over RADIO, SPLIT, OPTION, NTN, L1, TOSSI L1 and AI-RAN.
+- **Deploy › TOSSI RAN › RAN stacks:** a flowchart picker over RADIO, SPLIT, OPTION, NTN, L1, TOSSI L1 and AI-RAN.
   **ISAC** has its own tab.
 - A picked stack has the buttons **Check, pull & deploy**, **Check**, **Pull images**, **Deploy**, **Stop**, and the tabs
   **Readiness**, **Configs**, **Job log**, **Components**, **History** (ISAC adds **Visualizer**).
@@ -504,8 +504,8 @@ deploy agent discovers the core, AMF, node and bind address on each cluster; any
 The image is picked from `radio.mode` × `image.variant` (rfsim, sionna, SDR, commercial, ACC100, GPU PRACH, GPU inline).
 Images need an x86-64-v4 (AVX-512) CPU.
 
-Core profiles: `oai-cn5g`, `tossicore`, `open5gs` (and TossiCore through the core ↔ RAN link). Inter-gNB handover needs
-NGAP Path Switch (TossiCore or Open5GS).
+Core profiles: `oai-cn5g`, `tossicore`, `open5gs` (and TOSSI Core through the core ↔ RAN link). Inter-gNB handover needs
+NGAP Path Switch (TOSSI Core or Open5GS).
 
 ### gNB features the dashboard relies on
 
@@ -518,7 +518,7 @@ NGAP Path Switch (TossiCore or Open5GS).
 ## TOSSI SMO
 
 The O-RAN SC SMO (ONAP, the Non-RT RIC and the SMO's own services) is deployed from the NMS, **TOSSI SMO › Deploy**, by the SMO
-deploy agent, as TossiCore is by the core's. `./tossi install` only installs the agent (the optional `smo-agent` step); it
+deploy agent, as TOSSI Core is by the core's. `./tossi install` only installs the agent (the optional `smo-agent` step); it
 installs no SMO.
 
 - **What it installs:** `it/dep`'s `smo-install` at the commit [release.yaml](release.yaml) pins (`release.smo`: the `n-release`
@@ -534,7 +534,7 @@ installs no SMO.
 ## TOSSI NRT RIC
 
 The O-RAN SC Near-RT RIC (the platform's appmgr, e2mgr, e2term, A1 and O1 mediators, Kong and the rest) is deployed from the NMS,
-**Deploy › Tossi NRT RIC**, by the Near-RT RIC deploy agent, as TossiCore and the SMO are. `./tossi install` only installs the agent
+**Deploy › TOSSI NRT RIC**, by the Near-RT RIC deploy agent, as TOSSI Core and the SMO are. `./tossi install` only installs the agent
 (the optional `ric-agent` step); it installs no RIC.
 
 - **What it installs:** `ric-plt/ric-dep` at the commit [release.yaml](release.yaml) pins (`release.ric`: the `m-release` branch; the N

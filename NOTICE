@@ -18,7 +18,7 @@ copyright line. Every change is recorded in the git history.
 
 This repository also contains:
 
-- deps/5gc/roles/core/files/tossi-core-chart/: the TossiCore Helm chart, adapted from the SD-Core
+- deps/5gc/roles/core/files/tossi-core-chart/: the TOSSI Core Helm chart, adapted from the SD-Core
   Helm charts (https://github.com/omec-project/sdcore-helm-charts), Copyright Open Networking
   Foundation, Intel Corporation and the Aether Project (Linux Foundation), Apache-2.0. Its
   5g-control-plane chart includes the Bitnami MongoDB and Kafka charts
@@ -38,7 +38,7 @@ This repository also contains:
   manifest schema, Copyright (C) 2026 DeepSig Inc., BSD-3-Clause-Clear
   (LICENSES/BSD-3-Clause-Clear.txt; it grants no patent rights). See that repository's NOTICE.
 - ric/ric-agent/, smo/smo-agent/, o1/o1-agent/ and smo-ops/smo-ops-agent/: release copies of the
-  Tossi ANAF agents. They include O-RAN Software Community xApp chart templates and recipe
+  TOSSI ANAF agents. They include O-RAN Software Community xApp chart templates and recipe
   (Copyright AT&T Intellectual Property, Nokia, HCL Technologies, Samsung Electronics) and, as
   test fixtures, files from the O-RAN SC it/dep SMO installation (Copyright AT&T Intellectual
   Property; Amdocs, Bell Canada; OpenInfra Foundation Europe), all Apache-2.0.

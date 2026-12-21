@@ -8,7 +8,7 @@ package's Helm charts and the TOSSI RAN images. Nothing is built or run on a hos
 
 It finds what a cluster offers instead of assuming one server: the nodes (CPUs, hugepages, SR-IOV and other device
 resources, images, disk pressure), the 5G cores it can reach (Kubernetes Services on N2 38412, or docker containers on
-this host) and their profile (OAI CN5G, TossiCore, Open5GS: PLMN, slice, DNN, UE keys), the node address facing the AMF
+this host) and their profile (OAI CN5G, TOSSI Core, Open5GS: PLMN, slice, DNN, UE keys), the node address facing the AMF
 (a probe pod on the node), what is deployed already. check() renders a stack with the effective settings and compares
 what its pods ask for with that: ready / prepare (steps the deploy does itself) / incompatible (what to change). An
 LLM agent (llm.py) answers the operator with the same tools; it changes nothing without the operator's approval.
@@ -365,7 +365,7 @@ def node_view(n: dict, pods: list[dict], local: set[str]) -> dict:
 
 def _profile(text: str) -> str:
     t = text.lower()
-    if re.search(r"tossi[ -]?core|aether", t):   # TossiCore (an Aether core is the same kind)
+    if re.search(r"tossi[ -]?core|aether", t):   # TOSSI Core (an Aether core is the same kind)
         return "tossicore"
     return "oai-cn5g" if "oai" in t else "open5gs" if "open5gs" in t else "custom"
 
@@ -686,7 +686,7 @@ def settings_of(s: dict, e: dict | None = None, own: dict | None = None) -> tupl
     ready = sorted(e.get("cores", []), key=lambda c: bool(c["down"]))
     core = next((c for c in ready if c["name"] == mine.get("CORE")), None) or (None if mine.get("CORE") or mine.get("AMF") else (ready[0] if ready else None))
     prof = mine.get("CORE_PROFILE") or (core["profile"] if core else "custom")
-    if prof not in PROFILES:  # a profile name saved before 1.0.0 (the core it named is TossiCore)
+    if prof not in PROFILES:  # a profile name saved before 1.0.0 (the core it named is TOSSI Core)
         prof = "tossicore"
     d.update(PROFILES.get(prof, {}))
     d.update({"CORE": core["name"] if core else "", "AMF": (core or {}).get("amf") or "", "PING_TARGET": (core or {}).get("dn") or ""})
@@ -703,7 +703,7 @@ def settings_of(s: dict, e: dict | None = None, own: dict | None = None) -> tupl
 def put_settings(s: dict, got: dict, replace: bool = False) -> dict:
     """Keep a stack's settings: its knobs (one of their choices) and the FREE keys (their pattern). A key given empty is
     removed (back to its default). Keys not given are KEPT unless `replace` (the NMS Configs page, which sends the whole
-    list): the ISAC service saving its run's LIVE_CHANNEL wiped the SIMs and core TossiCore's Connect had saved (11-26)."""
+    list): the ISAC service saving its run's LIVE_CHANNEL wiped the SIMs and core TOSSI Core's Connect had saved (11-26)."""
     keep = {} if replace else dict(saved().get(s["name"]) or {})
     choices = {kn["key"]: kn["choices"] for kn in knobs_of(s)}
     for key, val in got.items():
@@ -1362,7 +1362,7 @@ def check(s: dict, fresh: bool = True) -> dict:
     if "core" in needs:
         if not d.get("AMF"):
             bad("no 5G core found: no Kubernetes Service on N2 (SCTP 38412) and no AMF container on this host",
-                "deploy one (TossiCore) or set AMF (and PLMN, TAC, SST, SD, DNN, UE_KEY, UE_OPC) to an external core")
+                "deploy one (TOSSI Core) or set AMF (and PLMN, TAC, SST, SD, DNN, UE_KEY, UE_OPC) to an external core")
         elif core and core["down"]:
             warn(f"core {core['name']} has parts not serving: {'; '.join(core['down'][:6])}",
                  "the gNB may connect but UEs get no data; fix the core first (a UPF stuck after a CNI change comes back when its pod is recreated)")
@@ -1370,7 +1370,7 @@ def check(s: dict, fresh: bool = True) -> dict:
         ps = PATH_SWITCH.get(core["profile"]) if core else None
         if ps is False:
             bad(f"core {core['name']} ({core['profile']}) has no NGAP Path Switch: the UE loses its session after an inter-gNB handover",
-                "use TossiCore or Open5GS (set CORE)")
+                "use TOSSI Core or Open5GS (set CORE)")
         elif ps is None:
             warn("cannot tell whether the core supports NGAP Path Switch (needed after the handover)")
     n3 = (core or {}).get("n3") or {}
@@ -1477,7 +1477,7 @@ def check(s: dict, fresh: bool = True) -> dict:
         x = srv.get(d.get("RFSIM", ""))
         rep["needs"]["rfsim"] = list(srv)
         if not srv:
-            bad("no rfsim gNB is running for the UEs to attach to", "deploy one first: Deploy, TossiRAN, Simulation (rfsim-gnb or rfsim-cu-du)")
+            bad("no rfsim gNB is running for the UEs to attach to", "deploy one first: Deploy, TOSSI RAN, Simulation (rfsim-gnb or rfsim-cu-du)")
         elif not x:
             bad(f"no rfsim gNB {d.get('RFSIM')}", "pick one of: " + ", ".join(srv))
         else:
@@ -3256,7 +3256,7 @@ CORE_KEYS = ("CORE", "CORE_PROFILE", "AMF", "PLMN", "TAC", "SST", "SD", "DNN", "
 
 def core_of_config(path: str) -> dict:
     """The core an OCUDU gNB config (or overlay) points at: cu_cp.amf.addr, the first tracking area's PLMN, TAC and
-    slice, and the core's profile from the file's own words (e.g. "TossiCore")."""
+    slice, and the core's profile from the file's own words (e.g. "TOSSI Core")."""
     text = t_read_file({"path": path})
     cfg = yaml.load(text, Loader=Yaml12) or {}
     amf = ((cfg.get("cu_cp") or {}).get("amf") or {})
@@ -3406,7 +3406,7 @@ def t_delete_pod(a):
 UE_PHASES = [("rejected", r"PDU Session Establishment reject|Registration Reject|Authentication Reject|Service Reject"),
              ("pdu", r"PDU Session Establishment Accept"), ("registered", r"Registration Accept"),
              ("ra", r"RA procedure succeeded"), ("sib1", r"SIB1")]
-# What a core's SMF logs when it gives no PDU session, per cause (OAI CN5G, TossiCore, Open5GS)
+# What a core's SMF logs when it gives no PDU session, per cause (OAI CN5G, TOSSI Core, Open5GS)
 SMF_CAUSES = [
     ("upf", r"UPF selection failed|does not have a UPF association|no (associated |available |suitable )?UPF|UPF.{0,40}not (associated|available|found)|PFCP association.{0,40}(fail|reject|timeout)|no PFCP association"),
     ("dnn", r"(unknown|unsupported|missing|invalid|not supported).{0,20}DNN|DNN.{0,40}(not (supported|found|allowed)|unknown)"),
@@ -3579,7 +3579,7 @@ def diagnose_ues(fresh: bool = False) -> dict:
                            hint="set SST and SD for the UE simulator to the core's, then deploy the UEs again")
             elif cause in ("subscription", "ip"):
                 row.update(problem="the core rejected the PDU session: " + ("the subscriber has no session data for this DNN/slice" if cause == "subscription" else "it has no UE address left to give"),
-                           hint="fix it on the core (TossiCore)")
+                           hint="fix it on the core (TOSSI Core)")
             else:
                 row.update(problem="the core rejected the PDU session; its SMF log names no cause this agent knows", hint="read the SMF log around the time of the reject")
     for r in rows:  # a core-side fix restarts every UE it rejected afterwards

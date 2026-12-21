@@ -2,11 +2,11 @@
 # SPDX-License-Identifier: Apache-2.0
 
 ---
-# make tossi-verify : post-install health gate for the TossiCore 5G core.
+# make tossi-verify : post-install health gate for the TOSSI Core 5G core.
 # Checks node, all pods Ready, UPF<->SMF PFCP association (auto-heals the
 # pfcp-agent "datapath down" startup race), no restarting pods, AMF N2
 # exposure on core.amf.ip, and the webui subscriber provisioning API.
-- name: verify TossiCore
+- name: verify TOSSI Core
   hosts: master_nodes[0]
   gather_facts: false
   become: true

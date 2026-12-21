@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 TOSSI Foundation
 # SPDX-License-Identifier: Apache-2.0
-"""TossiKB for the SMO ops agent (Q168, operator 2026-11-30: "TossiKB is the KB team's; we use it by its URL and port, in
+"""TOSSI KB for the SMO ops agent (Q168, operator 2026-11-30: "TOSSI KB is the KB team's; we use it by its URL and port, in
 every agent"). The same service and settings as the TOSSI Agents (TossiANAF_core/knowledge.py): the mode, URL and key come from
 the environment (TOSSIANAF_KB_MODE / _URL / _TOKEN) or from what ./tossi install saved (/etc/tossi/kb.json: mode, url, key).
 
@@ -57,10 +57,10 @@ def reachable(url: str, kube=None) -> str:
 
 
 def context(question: str, kube=None, budget_tokens: int = 1500, opener=urllib.request.urlopen) -> str:
-    """A cited Markdown briefing from TossiKB for a question; a sentence that says why not when it cannot answer."""
+    """A cited Markdown briefing from TOSSI KB for a question; a sentence that says why not when it cannot answer."""
     s = settings()
     if s["mode"] == "off" or not s["url"]:
-        return "TossiKB is off for this site (set it on the NMS Knowledge base page)."
+        return "TOSSI KB is off for this site (set it on the NMS Knowledge base page)."
     q = urllib.parse.urlencode({"q": scrub(question)[:2000], "budget_tokens": budget_tokens})
     req = urllib.request.Request(f"{reachable(s['url'], kube)}/context_pack?{q}",
                                  headers={"Authorization": f"Bearer {s['key']}", "Accept": "application/json"})
@@ -68,8 +68,8 @@ def context(question: str, kube=None, budget_tokens: int = 1500, opener=urllib.r
         with opener(req, timeout=TIMEOUT_S) as r:
             out = json.loads(r.read() or b"{}")
     except urllib.error.HTTPError as e:
-        return "TossiKB refused the key (401): set a valid key on the NMS Knowledge base page." if e.code == 401 else f"TossiKB answered HTTP {e.code}."
+        return "TOSSI KB refused the key (401): set a valid key on the NMS Knowledge base page." if e.code == 401 else f"TOSSI KB answered HTTP {e.code}."
     except Exception as e:  # noqa: BLE001 — unreachable, timeout, not JSON
-        return f"TossiKB did not answer ({type(e).__name__})."
+        return f"TOSSI KB did not answer ({type(e).__name__})."
     text = str(out.get("context") or "") if isinstance(out, dict) else ""
-    return text[:6000] or "TossiKB has nothing on this."
+    return text[:6000] or "TOSSI KB has nothing on this."

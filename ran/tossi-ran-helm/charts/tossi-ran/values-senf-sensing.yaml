@@ -7,7 +7,7 @@
 # on the pod's loopback over ZeroMQ. The emulator plays the ray-traced echoes of drones over New Delhi (the tossi-isac-sim
 # scene) into the gNB's 4 RX ports; the gNB senses them and reports Level C points over Ns to the SenF, which tracks them
 # for AFs through the NEF. The core's AMF, PLMN, TAC and slice come from the RAN deploy agent (global.core); the SenF's Ns
-# address (configOverlay.sensing.senf_addr) is the AMF's N2 address, where TossiCore puts Ns.
+# address (configOverlay.sensing.senf_addr) is the AMF's N2 address, where TOSSI Core puts Ns.
 radio:
   mode: zmq
   zmq:

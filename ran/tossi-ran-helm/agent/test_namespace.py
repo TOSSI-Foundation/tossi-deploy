@@ -53,8 +53,8 @@ p = subprocess.run(["python3", "-c", "import ran_agent"], env={**os.environ, "TO
 assert p.returncode != 0 and "not a Kubernetes namespace name" in p.stderr, p.stderr[-300:]
 print("ok namespace")
 
-# TossiCore is recognised by its name, with or without a dash or space; an Aether core is the same kind
-assert r._profile("TossiCore AMF") == "tossicore" and r._profile("TOSSI core on server 3") == "tossicore"
+# TOSSI Core is recognised by its name, with or without a dash or space; an Aether core is the same kind
+assert r._profile("TOSSI Core AMF") == "tossicore" and r._profile("TOSSI core on server 3") == "tossicore"
 assert r._profile("aether-5gc") == "tossicore" and r._profile("OAI CN5G") == "oai-cn5g" and r._profile("x") == "custom"
 assert r.PATH_SWITCH["tossicore"] and set(r.PROFILES) == {"oai-cn5g", "tossicore", "open5gs", "custom"}
 assert re.fullmatch(r.FREE["CORE_PROFILE"], "tossicore")

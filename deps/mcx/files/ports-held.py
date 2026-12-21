@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 TOSSI Foundation
 # SPDX-License-Identifier: Apache-2.0
 """ports-held.py <proto/port>... : the processes OUTSIDE Kubernetes that hold these ports on this server.
-TossiCore MCX's pod takes them on the host's network: one started by hand that still holds one would make the pod fail
+TOSSI Core MCX's pod takes them on the host's network: one started by hand that still holds one would make the pod fail
 to bind. Prints "held: <proto/port> pid <n> <name>" per such holder (none: prints nothing). A process inside a pod
 (the MCX pod of an earlier deploy) is not a holder: Recreate stops it before the new pod binds.
 """

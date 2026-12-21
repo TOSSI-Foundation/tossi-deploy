@@ -29,7 +29,7 @@ tossi-5gc-uninstall: 5gc-uninstall
 tossi-install: k8s-install 5gc-install
 tossi-uninstall: 5gc-uninstall k8s-uninstall
 
-#### TossiCore (used by ./tossi) ####
+#### TOSSI Core (used by ./tossi) ####
 tossi-images:
 	ansible-playbook -i $(HOSTS_INI_FILE) $(TOSSI_ROOT_DIR)/images.yml \
 		--extra-vars "ROOT_DIR=$(ROOT_DIR)" --extra-vars $(EXTRA_VARS)
@@ -106,7 +106,7 @@ tossi-verify:
 	ansible-playbook -i $(HOSTS_INI_FILE) $(TOSSI_ROOT_DIR)/verify-core.yml \
 		--extra-vars "ROOT_DIR=$(ROOT_DIR)" --extra-vars $(EXTRA_VARS)
 
-#### TossiANAF platform: the agents and the NMS (the deploy agent's platform steps) ####
+#### TOSSI ANAF platform: the agents and the NMS (the deploy agent's platform steps) ####
 TossiANAF-install:
 	ansible-playbook -i $(HOSTS_INI_FILE) $(TOSSI_ROOT_DIR)/deps/TossiANAF/TossiANAF.yml --tags install \
 		--extra-vars "ROOT_DIR=$(ROOT_DIR)" --extra-vars $(EXTRA_VARS)

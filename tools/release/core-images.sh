@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 TOSSI Foundation
 # SPDX-License-Identifier: Apache-2.0
 #
-# Every TossiCore image, built from the committed main branch of its repository, under one version:
+# Every TOSSI Core image, built from the committed main branch of its repository, under one version:
 #   tools/release/core-images.sh <tag>              e.g.  tools/release/core-images.sh 1.0.0-rc1
 #   PUSH=1 tools/release/core-images.sh <tag>       ... and upload them
 #   PROMOTE=<tag> tools/release/core-images.sh <new tag>   the images of <tag> get <new tag> too (no rebuild: what was

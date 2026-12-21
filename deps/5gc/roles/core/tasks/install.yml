@@ -147,7 +147,7 @@
     state: absent
   when: inventory_hostname in groups['master_nodes']
 
-# TossiCore's NWDAF runs when it is on and the release pins its image (the values template reads this too)
+# TOSSI Core's NWDAF runs when it is on and the release pins its image (the values template reads this too)
 - set_fact:
     core_nwdaf_on: "{{ (core.nwdaf.enabled | default(false) | bool) and (release.images.nwdaf | default('')) != '' }}"
   when: inventory_hostname in groups['master_nodes']
@@ -157,7 +157,7 @@
     core_nwdaf_mtlf_on: "{{ (core_nwdaf_on | bool) and (core.nwdaf.mtlf | default(true) | bool) and (release.images.nwdaf_mtlf | default('')) != '' }}"
   when: inventory_hostname in groups['master_nodes']
 
-# TossiCore's LMF the same way: on, and its image pinned by the release
+# TOSSI Core's LMF the same way: on, and its image pinned by the release
 - set_fact:
     core_lmf_on: "{{ (core.lmf.enabled | default(false) | bool) and (release.images.lmf | default('')) != '' }}"
   when: inventory_hostname in groups['master_nodes']
@@ -292,7 +292,7 @@
       Missing 5g-control-plane chart dependencies under
       /tmp/tossi-charts/5g-control-plane/charts. Run
       'helm dep up {{ local_core_chart_root }}/5g-control-plane' before
-      deploying with local TossiCore charts.
+      deploying with local TOSSI Core charts.
       Missing: {{ core_cp_chart_dependencies.results | default([]) | selectattr('matched', 'equalto', 0) | map(attribute='item') | join(', ') }}.
   when:
     - inventory_hostname in groups['master_nodes']
@@ -314,7 +314,7 @@
 
 # The chart goes in without Helm's --wait: Helm would sit silent until its timeout for a pod that can never start.
 # Each workload is waited for after it, in the order they depend on each other, and is shown as it becomes ready.
-# TossiCore's chart (files/tossi-core-chart) carries, each off unless its setting turns it on:
+# TOSSI Core's chart (files/tossi-core-chart) carries, each off unless its setting turns it on:
 # - the NWDAF's objects (config.nwdaf.deploy) and the LMF's (config.lmf.deploy);
 # - the UPF pod's gateway pin, when BESS takes whole ports (AF_XDP, CNDP): BESS reads every frame on them, the
 #   gateways' ARP replies too, so the pod's kernel cannot learn their MAC; the host plan measured it
@@ -322,7 +322,7 @@
 - set_fact:
     core_upf_gateway_pin: "{{ (core.upf.type | default('bess')) == 'bess' and (core.upf.gateway_mac | default('')) | length > 0 }}"
 
-- name: TossiCore's chart on the server (deps/5gc/roles/core/files/tossi-core-chart)
+- name: TOSSI Core's chart on the server (deps/5gc/roles/core/files/tossi-core-chart)
   when: inventory_hostname in groups['master_nodes'] and not core.helm.local_charts
   block:
     - name: the previous copy removed
@@ -343,7 +343,7 @@
 # deploy then fails with "another operation is in progress" until it is repaired by hand (R20). Put back first: an
 # upgrade or rollback half done goes back to the last good revision; a first install half done is removed (nothing of it
 # ran). Any other state is left as it is.
-- name: a TossiCore release left half way by a stopped deploy is put back first
+- name: a TOSSI Core release left half way by a stopped deploy is put back first
   ansible.builtin.shell:
     executable: /bin/bash
     cmd: |

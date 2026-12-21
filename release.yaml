@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 TOSSI Foundation
 # SPDX-License-Identifier: Apache-2.0
 
-# One TossiCore release = this file. Every image the installer deploys is
+# One TOSSI Core release = this file. Every image the installer deploys is
 # pinned here; the core values, the eUPF and the NEF read their images
 # from it. An image already in the container runtime under exactly this name
 # and tag is kept; otherwise that exact version is pulled from its registry;
@@ -12,13 +12,13 @@ release:
   version: 1.0.0   # the release: set from its GitHub release tag when one is cut
   # the modes the BESS UPF image runs: one image, every mode compiled in (CNDP since 2.6.3-f95cc48-allmodes)
   upf_modes: [af_packet, af_xdp, dpdk, cndp]
-  # the deploy agent (TossiANAF's deploy_agent: plain Python on the host, it installs Kubernetes): ./tossi takes
+  # the deploy agent (TOSSI ANAF's deploy_agent: plain Python on the host, it installs Kubernetes): ./tossi takes
   # bundle/tossi-deploy-agent.tar.gz only when its checksum is this one, else downloads url ({version} filled in) and
   # checks it the same way (tools/deploy_agent_source.py); deploy/bundle.sh writes version and sha256 when it makes it
   deploy_agent:
     version: "1.0.0"   # + the SMO deploy and ops agents in ./tossi install; + Kubernetes only on a server (the RAN Server card's Install Kubernetes), never beside an RKE2/K3s; passwordless-sudo reason (RAN team); ./tossi install: one line per step
     sha256: 323f5dfecfb654517d407450ae0817d254842a791978f6b180262d389a187d9e
-    url: ""   # empty until TossiANAF is on GitHub: https://github.com/<org>/TossiANAF/releases/download/{version}/tossi-deploy-agent.tar.gz
+    url: ""   # empty until TOSSI ANAF is on GitHub: https://github.com/<org>/TossiANAF/releases/download/{version}/tossi-deploy-agent.tar.gz
   # TOSSI RAN, AI studio: the image the RAN deploy agent trains AI-RAN models with (OCUDU's ml/ trainers, tossi-ran-helm
   # images/tossi-ran-ml). Not in images: no install pre-pulls its 1.3 GB, the agent pulls it onto the training node itself.
   # ml_image_cuda: the same with CUDA torch, for a GPU node (empty: CPU only)
@@ -49,7 +49,7 @@ release:
     adapter_image: docker.io/tossifoundation/ocudu-o1-adapter:0.1.0-62906ab
     netconf_image: docker.io/tossifoundation/ocudu-netconf:0.1.0-c3e17d3
   images:
-    # TossiCore network functions (TossiCore log format from 2026-11-04: bundle/tossi-logs-1104*.tar)
+    # TOSSI Core network functions (TOSSI Core log format from 2026-11-04: bundle/tossi-logs-1104*.tar)
     # amf 11-13: LCS for the LMF (Namf_Location ProvidePositioningInfo, LPP over NAS, NRPPa over NGAP, non-UE N2 transfer
     # and subscriptions) on top of smsnas: bundle/tossi-amf-lmf-11130142.tar
     # (before: docker.io/tossi/amf:3.3.2-edcb4bb-smsnas-11111431, bundle/tossi-amf-smsnas-11111431.tar)
@@ -58,10 +58,10 @@ release:
     # nrf 11-13: keeps an LMF's lmfInfo and default notification subscriptions: bundle/tossi-nrf-lmf-11130142.tar
     # (before: docker.io/tossi/nrf:3.1.3-16d74f4-logs-11041331)
     nrf: docker.io/tossifoundation/nrf:1.0.0@sha256:325694239e8b3ef83fd418723da9b837f1e60c356d35f2bc4b2c4f5d87361aaf   # from TOSSI-Foundation: keeps senfInfo (the SenF)
-    # TossiCore's LMF (TossiCore nfs/lmf, handover of 2026-11-12, TossiCore log format): Cell ID and NR E-CID
+    # TOSSI Core's LMF (TOSSI Core nfs/lmf, handover of 2026-11-12, TOSSI Core log format): Cell ID and NR E-CID
     # positioning: bundle/tossi-lmf-11130154.tar
     lmf: docker.io/tossifoundation/lmf:1.0.0@sha256:0f502e007e73c967880161605f58c8ddbfe2e2fe303b8b67f828cd7376981357   # from TOSSI-Foundation: log levels (events INFO, traffic DEBUG)
-    # TossiCore MCX (TossiCore nfs/mcx, deps/mcx): MCPTT, MCData, MCVideo + IdMS; N5 by the UE's address, PCF checked
+    # TOSSI Core MCX (TOSSI Core nfs/mcx, deps/mcx): MCPTT, MCData, MCVideo + IdMS; N5 by the UE's address, PCF checked
     # against the core's CA: bundle/tossi-mcx-11130302.tar
     mcx: docker.io/tossifoundation/mcx:1.0.0@sha256:9658e4577b5e79af4991d558c8019b69419df77823d3f9e935ab0d38ca95df06   # from TOSSI-Foundation: log levels (events INFO, traffic DEBUG)
     # our IMS (deps/ims, Q177, optional): Kamailio P/I/S-CSCF with the patched ims_auth (UDR auth for the core), SETU (the
@@ -77,9 +77,9 @@ release:
     udm: docker.io/tossifoundation/udm:1.0.0@sha256:9923b4619b2f607507931031fa99c4befcb175c1226937a7c004b62ca21a4fab   # NWDAF 2.0 support (Shiva's licensed repos, license-fixes, 2026-12-08)
     udr: docker.io/tossifoundation/udr:1.0.0@sha256:dc7c5f83e5d27f7d77c56c8533f54780c8caa5babfca74b6e4b516d0f3b72cae   # NWDAF 2.0 support (Shiva's licensed repos, license-fixes, 2026-12-08)
     nef: docker.io/tossifoundation/nef:1.0.0@sha256:30d6a5d7d0b7af64980fd58b6c3510814281cbbcbd47d372e7df74b0bd2b3086   # from TOSSI-Foundation: 3gpp-sensing, relayed to the SenF
-    senf: docker.io/tossifoundation/senf:1.0.0@sha256:eadc0f1fc34bcf080210931a20d4a5769d59d0b9bb99bd7646fdef195fd4fd21   # TossiCore SenF (sensing, TS 23.137), tossi-senf e4dcae0
+    senf: docker.io/tossifoundation/senf:1.0.0@sha256:eadc0f1fc34bcf080210931a20d4a5769d59d0b9bb99bd7646fdef195fd4fd21   # TOSSI Core SenF (sensing, TS 23.137), tossi-senf e4dcae0
     senf_af: docker.io/tossifoundation/senf-af:1.0.0@sha256:e38f0f07663d6756587d1ee470a427663b2e1ed6912f1f90eb25d22c11840344   # the test AF (tossi-senf tools/af): the Sensing page runs it beside the SenF
-    # TossiCore's NWDAF (Tossi_core/nfs/nwdaf, delivery of 2026-11-01): NF_LOAD, SLICE_LOAD_LEVEL and NSI_LOAD_LEVEL
+    # TOSSI Core's NWDAF (Tossi_core/nfs/nwdaf, delivery of 2026-11-01): NF_LOAD, SLICE_LOAD_LEVEL and NSI_LOAD_LEVEL
     # analytics, UEs per slice; the AMF and SMF above carry its event exposure (3-way merged, 2026-11-02)
     nwdaf: docker.io/tossifoundation/nwdaf:1.0.0@sha256:93503cff9ffffdcd7532fbbabb59c54c3f15bf28c394e5f468c55a90822ba849   # NWDAF 2.0.0-rc1, tossi-nwdaf b27c6b6: history, predictions, ML models from the MTLF
     nwdaf_mtlf: docker.io/tossifoundation/nwdaf-mtlf:1.0.0@sha256:8d12f12594027bfcfdd78ba91fb0131f4c0526181fb6774ad092f33008c13ae9   # the NWDAF's MTLF (model training), tossi-nwdaf b27c6b6 mtlf/
@@ -90,8 +90,8 @@ release:
     # bundle/tossi-nwdaf2-11020840.tar) - pin it once the BESS UPF path with the NWDAF is tested
     eupf: docker.io/tossifoundation/eupf:1.0.0@sha256:559ca806543e8d19f791dbb66d3c16cd364a82ba038afeeb2139907e2b96b654
     # TOSSI NMS: configuration server for the NFs (/nfconfig on 5001), subscribers, dashboard
-    # r24 (11-13): r23 (Deploy form from the deployed core's answers, SIM keys kept in the tab, no TossiCore chip, mcx DNN
-    # removed) + the RAN team's NMS merged (TossiRAN deploy via Helm, UE pods, ISAC, AI studio, scenarios) + the RAN
+    # r24 (11-13): r23 (Deploy form from the deployed core's answers, SIM keys kept in the tab, no TOSSI Core chip, mcx DNN
+    # removed) + the RAN team's NMS merged (TOSSI RAN deploy via Helm, UE pods, ISAC, AI studio, scenarios) + the RAN
     # proxy (/api/ran -> TOSSI_RAN_URL, /api/ran/deploy -> TOSSI_RAN_DEPLOY_URL): bundle/nms-1.8.5-20261113-r24.tar
     # (before: r23 1.8.5-20261113-r23, r22 1.8.5-20261106-r22)
     # r25 (11-13): r24 + the RAN proxy's layer-agents route (/api/ran/agents* -> TOSSI_RAN_AGENTS_URL, its token) and the
@@ -99,9 +99,9 @@ release:
     webui: docker.io/tossifoundation/nms:1.0.0@sha256:6e5e44efeeb97134400366208b4b9b6b0bbd630e94ac7d7eb6992f40b155aa9a   # tossi-nms main 86981f4 (2026-12-14), amd64+arm64
     # the TOSSI RAN services beside the platform (deps/ran ran-services): the RAN pages' live data (frontend/live, ran-live),
     # reaching each gNB through its cluster's API: bundle/ran-services-11130634.tar. The same image's RAN layer agents
-    # (ran-agents) are no longer run: TossiANAF's RAN layers agent took over from them (2026-12-07)
+    # (ran-agents) are no longer run: TOSSI ANAF's RAN layers agent took over from them (2026-12-07)
     ran_services: docker.io/tossifoundation/ran-services:0.1.7-dapp   # dApps (ran-live /api/dapps, ran-agents dApp tools) on the ANAF names; from the same merge as NMS 0.1.21 (RAN team's 0.1.4-ai data lake and logs) (was 0.1.5-11170616)
-    # TossiANAF: the agents that watch, diagnose and repair TossiCore, and their A2A-T registry and orchestration
+    # TOSSI ANAF: the agents that watch, diagnose and repair TOSSI Core, and their A2A-T registry and orchestration
     TossiANAF_agents: docker.io/tossifoundation/tossi-anaf-agents:1.0.0@sha256:aa32447f1f661eabc492d1b6258650a834bdf198cc22f661efe07b9ab8534939   # TOSSI-ANAF-nms anaf-on-github 0c94197 (12-11/12 fixes incl. served UE from the SMF store; 2026-12-12)
     registry_center: docker.io/tossifoundation/tossi-anaf-registry:1.0.0@sha256:e76b8f1d4aa65487cc864af46226dbaf918f955c49893c60d533eceeba1cff21
     orchestration_center: docker.io/tossifoundation/tossi-anaf-orchestration:1.0.0@sha256:e78725601ee5a4bc80afd0d4e50ad8f2f520bb39985b00be65b541542b9ce036

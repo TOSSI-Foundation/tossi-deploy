@@ -1,12 +1,12 @@
 # SPDX-FileCopyrightText: 2026 TOSSI Foundation
 # SPDX-License-Identifier: Apache-2.0
 
-# TossiCore SenF (senf.enabled): the sensing function (TS 23.137), in the core's namespace with the image release.yaml
+# TOSSI Core SenF (senf.enabled): the sensing function (TS 23.137), in the core's namespace with the image release.yaml
 # pins. Nothing about a server is assumed: the PLMN is the deployed core's (the deploy agent sets it), the service area
 # and the authorized AFs are the site's own (senf.service_area, senf.afs; none: it serves any area and refuses every AF
 # until the operator authorizes one), its certificate is issued from the core's live CA (a core reinstall mints a new
 # one: re-run), and gNBs reach Ns (SCTP 38500) at the address they reach the AMF's N2 at.
-- name: deploy TossiCore SenF
+- name: deploy TOSSI Core SenF
   hosts: master_nodes[0]
   gather_facts: false
   vars:
@@ -35,7 +35,7 @@
         - name: a work folder only this user reads
           ansible.builtin.file: {path: "{{ senf_work }}", state: directory, mode: "0700"}
 
-        # the core's CA: TossiCore mints a new one at every fresh install, so the certificate is issued from the live one
+        # the core's CA: TOSSI Core mints a new one at every fresh install, so the certificate is issued from the live one
         - name: the core's live CA
           ansible.builtin.shell: |
             set -o pipefail
@@ -102,6 +102,7 @@
           changed_when: true
 
         - name: it is ready (registered in the NRF, or on local configuration)
+          # the exact line the SenF program prints (its own text: not renamed with the TOSSI names)
           ansible.builtin.shell: "{{ kubectl }} logs deploy/senf | grep -m1 'TossiCore SENF ready'"
           register: ready
           until: ready.rc == 0

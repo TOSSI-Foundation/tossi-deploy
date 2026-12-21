@@ -65,7 +65,7 @@ class Signals(Base):
             self.assertFalse(ran(d.check({}))["ok"], chart)
 
     def test_the_agents_that_manage_the_ran_are_not_the_ran(self):
-        # the platform host: the RAN deploy agent, the NMS's RAN agents, TossiANAF's cu/du agent templates, the O1 namespace
+        # the platform host: the RAN deploy agent, the NMS's RAN agents, TOSSI ANAF's cu/du agent templates, the O1 namespace
         w, d = self.world()
         w.install_unit("tossi-ran-deploy.service")
         w.namespaces("tossi-o1", "kube-system", "tossi-nms", "tossi-anaf")

@@ -86,7 +86,7 @@ class Signals(unittest.TestCase):
         self.assertEqual(preflight.chart_name("tossi-ran-5g-0.1.0"), "tossi-ran-5g")
 
     def test_the_agents_that_manage_the_ran_are_not_the_ran(self):
-        """The platform host: the RAN deploy agent, the NMS's RAN agents, TossiANAF's cu/du agent templates, the O1 namespace."""
+        """The platform host: the RAN deploy agent, the NMS's RAN agents, TOSSI ANAF's cu/du agent templates, the O1 namespace."""
         w, d = setup()
         w.units("tossi-ran-deploy.service")
         w.namespaces("tossi-o1", "tossi-nms", "tossi-anaf")
@@ -127,7 +127,7 @@ class Signals(unittest.TestCase):
 class NotRan(unittest.TestCase):
     def smo_and_ric_server(self, **kw):
         """What the SMO + RIC server has (read off it, 2026-11-20): the SMO's namespaces and charts, the O1 AGENT service, netopeer2, the deploy
-        agents, the TossiANAF master, the NMS: none of it is the RAN."""
+        agents, the TOSSI ANAF master, the NMS: none of it is the RAN."""
         w, d = setup(**kw)
         w.namespaces("default", "kube-system", *SMO_NAMESPACES, "openebs", "tossi-anaf", "tossi-nms")
         w.set_pods([pod(ns, f"{ns}-app-{i}") for ns in SMO_NAMESPACES for i in range(3)] + [pod("tossi-nms", "nms-1"), pod("tossi-anaf", "master-agent-1")])

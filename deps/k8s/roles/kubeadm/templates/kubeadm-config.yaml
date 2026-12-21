@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 TOSSI Foundation
 # SPDX-License-Identifier: Apache-2.0
-# kubeadm for TossiCore: the same cluster settings the core was built against (pod and service networks, node ports
+# kubeadm for TOSSI Core: the same cluster settings the core was built against (pod and service networks, node ports
 # down to 2000, net.* sysctls for the UPF pods, kube-proxy metrics, the 5gc / upf node roles).
 apiVersion: kubeadm.k8s.io/v1beta4
 kind: InitConfiguration

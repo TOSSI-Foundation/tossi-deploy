@@ -21,7 +21,7 @@ it for your site:
 * `main-ims.yml`: the core with an IMS DNN.
 
 These blueprints come from the upstream installer and have not yet been tested
-with TossiCore.
+with TOSSI Core.
 
 ## Proxy Configuration
 

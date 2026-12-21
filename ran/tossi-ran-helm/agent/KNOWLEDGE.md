@@ -4,7 +4,7 @@
 # What running every TOSSI RAN stack taught us
 
 From the test campaign of 2026-11-02..04: every Docker Hub image, every stack of the NMS's RAN Deploy tab, on a
-single-node RKE2 cluster with OAI CN5G (docker) and TossiCore (RKE2), a LiteOn O-RU and simulated UEs. The values that
+single-node RKE2 cluster with OAI CN5G (docker) and TOSSI Core (RKE2), a LiteOn O-RU and simulated UEs. The values that
 were specific to that server (addresses, NICs, MACs) are not here. The agent reads them from each cluster.
 
 ## Images and nodes
@@ -31,12 +31,12 @@ were specific to that server (addresses, NICs, MACs) are not here. The agent rea
 - The gNB and the UEs must match the core on: AMF address, PLMN, TAC, slice (SST, SD), DNN, and the subscriber
   (IMSI, K, OPc).
   - OAI CN5G: PLMN 00101, SST 1 with no SD (it takes none), DNN `oai`, the OAI test SIMs.
-  - TossiCore: SD 0x010203 (66051), DNN `internet`, IMSI 001010100000001 and up, K
+  - TOSSI Core: SD 0x010203 (66051), DNN `internet`, IMSI 001010100000001 and up, K
     5122250214c33e723a5dd523fc145fc0, OPc 981d464c7c52eb6e5036234984ad0bcf.
   - Open5GS (examples/open5gs): DNN `internet`, the oai-nrue-rfsim chart's default K and OPc.
 - OAI CN5G has no NGAP Path Switch. After an inter-gNB (Xn) handover the RRC reconfiguration completes, the UE then
-  loses its PDU session and is released. Inter-gNB handover needs TossiCore or Open5GS.
-- TossiCore's UPF needs its Multus networks (access, core). After a CNI change or a restart of the CNI, the upf pod can
+  loses its PDU session and is released. Inter-gNB handover needs TOSSI Core or Open5GS.
+- TOSSI Core's UPF needs its Multus networks (access, core). After a CNI change or a restart of the CNI, the upf pod can
   come up without them: bess-init fails "Nexthop has invalid gateway" and the pod crash-loops. Recreating the pod
   attaches them again. Check the core's pods before blaming the RAN.
 - OAI CN5G after a host reboot: every container is "healthy", the UE registers, then gets "PDU Session Establishment
@@ -116,7 +116,7 @@ were specific to that server (addresses, NICs, MACs) are not here. The agent rea
 - Handover (rfsim-ho, tools/rfsim-ho.sh): the UE is the rfsimulator server and both gNBs dial it (same carrier, PCI 1
   and 2, XnAP on the node's loopback 127.0.0.1 <-> 127.0.0.2). Both gNBs are on the host network, so they need two
   N2/N3 addresses on the core's network (BIND, BIND2; the script adds BIND2). After the RRC handover the core must
-  switch the N3 path (NGAP Path Switch): OAI CN5G cannot, TossiCore and Open5GS can. A core outside the cluster is given
+  switch the N3 path (NGAP Path Switch): OAI CN5G cannot, TOSSI Core and Open5GS can. A core outside the cluster is given
   as AMF + CORE_PROFILE (its subscriber defaults follow the profile).
 - BIND2 must be an address the AMF host answers. One that looks free from the gNB node (no ARP reply) can still be
   held by the core host itself, e.g. a LoadBalancer or external IP of its Kubernetes cluster: the core host then
@@ -125,7 +125,7 @@ were specific to that server (addresses, NICs, MACs) are not here. The agent rea
 - A StatefulSet never replaces a pod that was never Ready during a rolling update: a UE the core rejected keeps its old
   settings (e.g. its IMSI) after a helm upgrade. The deploys run `renew <statefulset>`, which deletes the pods still on
   an older revision (only that StatefulSet's).
-- User plane with a core on another host (TossiCore): the gNB node must route the UPF's N3 subnet (the address in
+- User plane with a core on another host (TOSSI Core): the gNB node must route the UPF's N3 subnet (the address in
   the gNB log "tunnel endpoint to addr=...", e.g. 192.168.252.0/24) via the core host, not its default gateway.
   Uplink GTP-U with no downlink back means the core side (UPF N6/NAT, or the RAN subnet it accepts) is not set up.
 - The UE simulator's Ping and Speed (iperf3) tests run from the UE's tunnel (oaitun_ue1). "node" as the iperf3 target

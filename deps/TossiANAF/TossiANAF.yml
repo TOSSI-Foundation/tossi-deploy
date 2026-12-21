@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 TOSSI Foundation
 # SPDX-License-Identifier: Apache-2.0
 
-# The TossiANAF platform on this server, run by the deploy agent's platform steps:
+# The TOSSI ANAF platform on this server, run by the deploy agent's platform steps:
 #   tag install         the agents: master, infra, tool gateway, the A2A-T registry and orchestration center, and the
 #                       core's and the RAN's agents as templates (0 replicas: the master's fleet runs them for each
 #                       stack it watches, on whichever server it is deployed)
@@ -9,7 +9,7 @@
 #   tag nms-uninstall   removes the NMS (its database folder stays on disk)
 #   tag uninstall       removes the agents
 # Tokens and passwords come from /etc/tossi/secrets.env (made by ./tossi install, root only); they are never shown.
-- name: TossiANAF platform
+- name: TOSSI ANAF platform
   hosts: master_nodes[0]
   gather_facts: false
   vars:
@@ -106,11 +106,11 @@
       become: true
       tags: install
 
-    # TossiKB: the install's answer (/etc/tossi/kb.json, kept by the deploy agent: deploy_agent/kb.py) becomes the
-    # Secret the agents read, once; after that the NMS TossiKB page owns it, so a reinstall keeps the operator's choice.
+    # TOSSI KB: the install's answer (/etc/tossi/kb.json, kept by the deploy agent: deploy_agent/kb.py) becomes the
+    # Secret the agents read, once; after that the NMS TOSSI KB page owns it, so a reinstall keeps the operator's choice.
     # An answer given on purpose (./tossi install --kb ...) replaces it. The key is never in a file here, nor on a
     # command line: kubectl reads the Secret on its stdin.
-    - name: TossiKB's answer from the install (not shown)
+    - name: TOSSI KB's answer from the install (not shown)
       ansible.builtin.slurp: {src: /etc/tossi/kb.json}
       register: kb_raw
       failed_when: false
@@ -118,7 +118,7 @@
       become: true
       tags: install
 
-    - name: the agents' TossiKB Secret, if there is one
+    - name: the agents' TOSSI KB Secret, if there is one
       ansible.builtin.command: "{{ kubectl }} -n {{ TossiANAF.namespace }} get secret tossi-anaf-kb -o name"
       register: kb_have
       failed_when: false
@@ -127,7 +127,7 @@
       become: true
       tags: install
 
-    - name: TossiKB's setting for the agents (from the install's answer)
+    - name: TOSSI KB's setting for the agents (from the install's answer)
       ansible.builtin.command:
         cmd: "{{ kubectl }} apply -f -"
         stdin: "{{ {'apiVersion': 'v1', 'kind': 'Secret', 'type': 'Opaque',
