@@ -4,7 +4,7 @@
 # The TOSSI RAN services beside the platform (templates/ran-services.yaml.j2): the RAN pages' live backend, after the
 # TOSSI RAN deploy agent (ran-agent.yml), whose kubeconfig and selected cluster it reads. Its token comes from
 # /etc/tossi/secrets.env (made here when missing; never shown). The RAN layer agents (ran-agents) retired on 2026-12-07
-# (TossiANAF's RAN layers agent took over): an install from before has its Deployment removed.
+# (TOSSI ANAF's RAN layers agent took over): an install from before has its Deployment removed.
 #   tag install     applies them            tag uninstall   removes them (the old layer agents' state stays on disk)
 - name: TOSSI RAN services
   hosts: master_nodes[0]

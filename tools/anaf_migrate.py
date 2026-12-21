@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 TOSSI Foundation
 # SPDX-License-Identifier: Apache-2.0
-"""An install from before the rename (TossiAN -> Tossi ANAF, 2026-11-26) moved to the new names, nothing lost. Every step is
+"""An install from before the rename (TOSSI ANAF -> TOSSI ANAF, 2026-11-26) moved to the new names, nothing lost. Every step is
 idempotent: on a new server, or a second time, it does nothing.
 
   host      (root, from ./tossi before its secrets step) the agents' state folder /var/lib/tossi-an -> /var/lib/tossi-anaf

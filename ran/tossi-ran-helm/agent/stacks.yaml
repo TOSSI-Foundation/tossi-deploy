@@ -112,7 +112,7 @@ ai:
 stacks:
   - name: rfsim-gnb
     group: Simulation
-    desc: gNB over the rfsimulator; its simulated UEs are added on TossiRAN, UE simulator (tossi-ran-rfsim-testbed)
+    desc: gNB over the rfsimulator; its simulated UEs are added on TOSSI RAN, UE simulator (tossi-ran-rfsim-testbed)
     facets: {radio: rfsim, arch: mono, option: vanilla}
     rel: rfsim
     images: [tossi-ran-rfsim-mono]
@@ -125,7 +125,7 @@ stacks:
 
   - name: rfsim-cu-du
     group: Simulation
-    desc: CU and DU over F1 over the rfsimulator; its simulated UEs are added on TossiRAN, UE simulator (tossi-ran-rfsim-testbed)
+    desc: CU and DU over F1 over the rfsimulator; its simulated UEs are added on TOSSI RAN, UE simulator (tossi-ran-rfsim-testbed)
     facets: {radio: rfsim, arch: cudu, option: vanilla}
     rel: rfsim
     images: [tossi-ran-cu, tossi-ran-rfsim-du]
@@ -207,7 +207,7 @@ stacks:
   - name: rfsim-ho
     group: Simulation
     sims_from: ue-sim
-    desc: "Xn handover: two gNBs on one carrier (PCI 1 and 2) with XnAP, one simulated UE; hand it over on TossiRAN, UE simulator"
+    desc: "Xn handover: two gNBs on one carrier (PCI 1 and 2) with XnAP, one simulated UE; hand it over on TOSSI RAN, UE simulator"
     facets: {radio: rfsim, arch: mono, option: vanilla}
     rel: ho-ue ho-gnb1 ho-gnb2
     images: [tossi-ran-rfsim-mono, ue]
@@ -224,7 +224,7 @@ stacks:
     note: the terrestrial run of OCUDU-RAN's gnb{1,2}_rfsim_ho_tossicore.yaml on Kubernetes, not yet run here
 
   # Simulated UEs for any running rfsim gNB (its Service, RFSIM), their radio read from the gNB's cell: the NMS runs
-  # this from TossiRAN, UE simulator, not from Deploy. The NTN stacks keep their own UEs: the NTN UE config (satellite
+  # this from TOSSI RAN, UE simulator, not from Deploy. The NTN stacks keep their own UEs: the NTN UE config (satellite
   # position, channel model) is part of their scenario.
   - name: ue-sim
     group: UE simulator
@@ -312,7 +312,7 @@ stacks:
       helm template ntn-sat1 "$H/charts/tossi-ran" -f "$OUT/sat1.yaml" --set network.hostNetwork=true --set network.bindAddress=$BIND --set radio.rfsim.exposePort=false --set resources.requests.cpu=2 --set resources.limits.cpu=6 $(core) $(img image) $MLF $DAPPF
       helm template ntn-sat2 "$H/charts/tossi-ran" -f "$OUT/sat2.yaml" --set network.hostNetwork=true --set network.bindAddress=$BIND2 --set radio.rfsim.exposePort=false --set resources.requests.cpu=2 --set resources.limits.cpu=6 $(core) $(img image) $MLF $DAPPF
     status: tested
-    note: "the RRC handover completes (HandoverRequest to rrcReconfigurationComplete 220 ms, 2026-11-15), but OAI CN5G rejects the NGAP Path Switch: the UE loses its session after it. Needs TossiCore or Open5GS"
+    note: "the RRC handover completes (HandoverRequest to rrcReconfigurationComplete 220 ms, 2026-11-15), but OAI CN5G rejects the NGAP Path Switch: the UE loses its session after it. Needs TOSSI Core or Open5GS"
 
   - name: ntn-pos
     group: Simulation
@@ -635,7 +635,7 @@ stacks:
     rel: gnb isac
     images: [tossi-ran-commercial-mono, isac]
     needs: [core, hostnet, ptp, site, fronthaul, usrp]
-    # one software UE with its own SIM settings ($(sub ...)): TossiCore's Connect adds its SIM
+    # one software UE with its own SIM settings ($(sub ...)): TOSSI Core's Connect adds its SIM
     sim_ues: 1
     site: {SITE_VALUES: examples/liteon/gnb.yaml}
     vars: {USRP_ARGS: "type=x4xx,addr=192.168.20.2,clock_source=external,time_source=external",
@@ -661,7 +661,7 @@ stacks:
     images: [tossi-ran-cu, tossi-ran-rfsim-du-sionna, isac]
     # isac-service: the ISAC simulation service (Sionna on this server's GPU) deployed and wired by the agent first
     needs: [core, hostnet, isac-service]
-    # one software UE with its own SIM settings ($(sub ...)): TossiCore's Connect adds its SIM
+    # one software UE with its own SIM settings ($(sub ...)): TOSSI Core's Connect adds its SIM
     sim_ues: 1
     # SIONNA_DU_IMAGE: the published sionna DU (ba333) requires ZMQ ports even over the rfsimulator transport ("ZMQ
     # transmission channel arguments out of bounds"); this one has the fix (OCUDU 2eb6e5015f on ba333).
@@ -683,11 +683,11 @@ stacks:
     facets: {radio: zmq, arch: mono, option: sensing}
     rel: senf-sensing
     images: [tossi-ran-rfsim-mono-sensing, senf-sensing-test]
-    # the core with its SenF (TossiCore deploys it with the NEF); Ns is at the AMF's N2 address, port 38500
+    # the core with its SenF (TOSSI Core deploys it with the NEF); Ns is at the AMF's N2 address, port 38500
     needs: [core]
     vars: {SENSING_GNB_IMAGE: "docker.io/tossifoundation/tossi-ran-rfsim-mono-sensing:senf-29377f611b-avx2-e4dcae0"}
     run: |
-      [ -n "$AMF" ] || { echo "no core to sense for: the SenF is reached at the core's AMF address (deploy TossiCore first)"; exit 1; }
+      [ -n "$AMF" ] || { echo "no core to sense for: the SenF is reached at the core's AMF address (deploy TOSSI Core first)"; exit 1; }
       helm upgrade --install $REL "$H/charts/tossi-ran" -f "$H/charts/tossi-ran/values-senf-sensing.yaml" $(core) $(pin) --set image.repository=${SENSING_GNB_IMAGE%:*} --set image.tag=${SENSING_GNB_IMAGE##*:} --set image.pullPolicy=IfNotPresent --set-string configOverlay.sensing.senf_addr=$AMF
     status: untested
     note: "the SenF hand-over's test/sionna as a stack: the drones' echo paths were exported from the tossi-isac-sim scene (be32e7); watch the SenF's log (gnbs, measurements) and the NEF's 3gpp-sensing for objects"

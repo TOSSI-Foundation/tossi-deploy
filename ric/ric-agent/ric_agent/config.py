@@ -101,7 +101,7 @@ class Config:
     k8s_folders: tuple = ("/etc/kubernetes", "/var/lib/kubelet", "/var/lib/etcd", "/etc/containerd")
     kubeconfig: str = ""            # KUBECONFIG on THIS server; another server: found there (kubeadm, RKE2, K3s)
     external_ip: str = ""           # this server's RIC is reached by this address from outside; empty: the first node's InternalIP
-    # the servers (targets.py): the TossiANAF master's list, else servers.json; reached with the agents' SSH key
+    # the servers (targets.py): the TOSSI ANAF master's list, else servers.json; reached with the agents' SSH key
     master_url: str = ""
     ops_unit: str = ""             # the RIC ops agent unit that runs the repairs while a RIC is up (TOSSI_RIC_OPS_UNIT)
     master_token: str = ""

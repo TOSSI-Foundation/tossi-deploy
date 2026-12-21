@@ -1,13 +1,13 @@
 # SPDX-FileCopyrightText: 2026 TOSSI Foundation
 # SPDX-License-Identifier: Apache-2.0
 
-# TossiCore MCX (mcx.enabled): MCPTT, MCData and MCVideo with its sign-in server (IdMS), on the core's server.
+# TOSSI Core MCX (mcx.enabled): MCPTT, MCData and MCVideo with its sign-in server (IdMS), on the core's server.
 # Everything is found or made here, nothing is assumed about the server: its address (this server's default route's),
 # its SIP domain (the PLMN's IMS domain), the node (the one owning that address), the PCF (by its Service name, checked
 # against the core's CA). Its data (CA and certificates, users, groups, files) is made once in /var/lib/tossi/mcx and
-# kept: a new CA would lock out every installed app, which pins it. A TossiCore MCX started by hand on this server is
+# kept: a new CA would lock out every installed app, which pins it. A TOSSI Core MCX started by hand on this server is
 # found by itself: its data is taken over once (from its own configuration), then it is stopped for the pod.
-- name: deploy TossiCore MCX
+- name: deploy TOSSI Core MCX
   hosts: master_nodes[0]
   gather_facts: true
   gather_subset: [network]
@@ -17,10 +17,10 @@
     mcx_ports: [udp/5070, tcp/5071, tcp/8443, tcp/7778]
     kubectl: "kubectl --kubeconfig {{ ansible_env.HOME }}/.kube/config"
   tasks:
-    - name: the release pins TossiCore MCX's image
+    - name: the release pins TOSSI Core MCX's image
       ansible.builtin.assert:
         that: (release.images.mcx | default('')) | length > 0
-        fail_msg: "release.yaml pins no TossiCore MCX image (release.images.mcx)"
+        fail_msg: "release.yaml pins no TOSSI Core MCX image (release.images.mcx)"
       tags: install
 
     # the address phones reach it at: given, else this server's own (its default route's); the SIP domain is the
@@ -43,7 +43,7 @@
       register: mcx_ca
       tags: install
 
-    - name: a TossiCore MCX started by hand on this server
+    - name: a TOSSI Core MCX started by hand on this server
       ansible.builtin.script:
         cmd: files/hand_run_mcx.py
         executable: python3
@@ -66,7 +66,7 @@
         - name: its data can be taken over whole
           ansible.builtin.assert:
             that: mcx_hand.problems | length == 0
-            fail_msg: "The TossiCore MCX started by hand (pid {{ mcx_hand.pid }}, {{ mcx_hand.config }}) cannot be taken
+            fail_msg: "The TOSSI Core MCX started by hand (pid {{ mcx_hand.pid }}, {{ mcx_hand.config }}) cannot be taken
               over: {{ mcx_hand.problems | join('; ') }}. Stop it and deploy again for a new CA (installed apps then
               need the new one)."
 
@@ -101,7 +101,7 @@
     - name: the deployed data is kept, not the hand-run server's
       when: mcx_hand.pid is not none and mcx_ca.stat.exists
       ansible.builtin.debug:
-        msg: "A TossiCore MCX started by hand ({{ mcx_hand.config }}) runs beside the deployed data in {{ mcx_data }}:
+        msg: "A TOSSI Core MCX started by hand ({{ mcx_hand.config }}) runs beside the deployed data in {{ mcx_data }}:
           the deployed data is kept; it is stopped for the pod."
       tags: install
 
@@ -129,7 +129,7 @@
     - name: nothing else holds them
       ansible.builtin.assert:
         that: mcx_held.stdout_lines | length == 0
-        fail_msg: "{{ mcx_held.stdout_lines | join('; ') }}: another program holds TossiCore MCX's ports on this
+        fail_msg: "{{ mcx_held.stdout_lines | join('; ') }}: another program holds TOSSI Core MCX's ports on this
           server; stop it, then deploy again."
       tags: install
 
@@ -185,7 +185,7 @@
         msg: "{{ mcx_log.stdout_lines | select('search', 'ready|listening|N5|users yet') | list }}"
       tags: install
 
-    - name: remove TossiCore MCX (its data stays in /var/lib/tossi/mcx)
+    - name: remove TOSSI Core MCX (its data stays in /var/lib/tossi/mcx)
       ansible.builtin.command: "{{ kubectl }} -n {{ mcx_namespace }} delete deployment/mcx configmap/mcx-config --ignore-not-found"
       changed_when: true
       tags: uninstall

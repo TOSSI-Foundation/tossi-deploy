@@ -234,7 +234,7 @@ spec:
               #arping -c 2 -I {{ index $accessConfig "ifname" }} {{ .Values.config.upf.access.gateway }}
               #arping -c 2 -I {{ index $coreConfig "ifname" }} {{ .Values.config.upf.core.gateway }}
               {{- if .Values.config.upf.access.gatewayMac }}
-              # TossiCore: whole ports (AF_XDP, CNDP) - BESS reads every frame, the gateways' ARP replies too, so the
+              # TOSSI Core: whole ports (AF_XDP, CNDP) - BESS reads every frame, the gateways' ARP replies too, so the
               # pod's kernel never learns them: their MACs are pinned here, again each round (survives a restart)
               arp -i {{ index $accessConfig "ifname" }} -s {{ .Values.config.upf.access.gateway }} {{ .Values.config.upf.access.gatewayMac }}
               {{- end }}

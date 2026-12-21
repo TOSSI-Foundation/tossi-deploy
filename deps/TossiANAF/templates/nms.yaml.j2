@@ -1,9 +1,9 @@
 # SPDX-FileCopyrightText: 2026 TOSSI Foundation
 # SPDX-License-Identifier: Apache-2.0
 #
-# The TOSSI NMS of the TossiANAF platform (rendered by deps/TossiANAF/TossiANAF.yml, tag nms): its own MongoDB (users,
+# The TOSSI NMS of the TOSSI ANAF platform (rendered by deps/TossiANAF/TossiANAF.yml, tag nms): its own MongoDB (users,
 # inventory), NodePort 5000 (the one fixed address everyone opens), linked to the deploy agent on this server and to
-# the master. Each deployed TossiCore has its own NMS as its configuration server; this one deploys and watches them.
+# the master. Each deployed TOSSI Core has its own NMS as its configuration server; this one deploys and watches them.
 {% set ns = "tossi-nms" %}
 {% set mongo = "mongodb://mongodb-0.mongodb." ~ ns ~ ".svc.cluster.local:27017/?replicaSet=rs0" %}
 {# the same server asked directly (no replica set needed to connect): "are you the writable primary?" #}
@@ -68,7 +68,7 @@ stringData:
   TOSSI_DEPLOY_URL: "http://{{ core.amf.ip }}:8095"
   TOSSI_DEPLOY_TOKEN: "{{ sec.TOSSI_DEPLOY_TOKEN }}"
   TOSSI_AGENTS_URL: "http://master-agent.{{ TossiANAF.namespace }}.svc.cluster.local:8090"
-  # the TOSSI RAN deploy agent (deps/ran): the TossiRAN Deploy tab, through /api/ran/deploy
+  # the TOSSI RAN deploy agent (deps/ran): the TOSSI RAN Deploy tab, through /api/ran/deploy
   TOSSI_RAN_DEPLOY_URL: "http://{{ core.amf.ip }}:8096"
   TOSSI_RAN_DEPLOY_TOKEN: "{{ sec.TOSSI_RAN_DEPLOY_TOKEN | default('') }}"
   # the TOSSI SMO deploy agent (deps/smo): the TOSSI SMO pages, through /api/smo
@@ -91,22 +91,22 @@ stringData:
   # the TOSSI O1 integration agent (deps/o1): the TOSSI O1 pages, through /api/o1
   TOSSI_O1_URL: "http://{{ core.amf.ip }}:8098"
   TOSSI_O1_TOKEN: "{{ sec.TOSSI_O1_TOKEN | default('') }}"
-  # the TOSSI RAN services (deps/ran ran-services): the RAN pages' live data (the RAN layer agents are TossiANAF's RAN
+  # the TOSSI RAN services (deps/ran ran-services): the RAN pages' live data (the RAN layer agents are TOSSI ANAF's RAN
   # layers agent since 2026-12-07, read through /api/agents)
   TOSSI_RAN_URL: "http://ran-live.{{ ns }}.svc.cluster.local:8102"
   TOSSI_RAN_LIVE_TOKEN: "{{ sec.TOSSI_RAN_LIVE_TOKEN | default('') }}"
-  # the TOSSI ISAC simulation service (nms185/isac-sim, on a GPU host; set in /etc/tossi/secrets.env): TossiRAN Scenes,
+  # the TOSSI ISAC simulation service (nms185/isac-sim, on a GPU host; set in /etc/tossi/secrets.env): TOSSI RAN Scenes,
   # Scenario builder and ISAC simulations, through /api/ran/isac-sim. Unset: those pages say it is not connected
   TOSSI_ISAC_SIM_URL: "{{ sec.TOSSI_ISAC_SIM_URL | default('') }}"
   TOSSI_ISAC_SIM_TOKEN: "{{ sec.TOSSI_ISAC_SIM_TOKEN | default('') }}"
   TOSSI_AGENTS_TOKEN: "{{ sec.TOSSIANAF_OPERATOR_TOKEN }}"
-  # the service account the deploy agent makes in every TossiCore's own NMS: this NMS signs in there to show and
+  # the service account the deploy agent makes in every TOSSI Core's own NMS: this NMS signs in there to show and
   # change that core's subscribers, slices and inventory
   TOSSI_NMS_USER: "{{ sec.TOSSI_NMS_USER }}"
   TOSSI_NMS_PASSWORD: "{{ sec.TOSSI_NMS_PASSWORD }}"
   # what this NMS signs its sign-ins with, kept across restarts and updates (a new key would sign everyone out)
   TOSSI_NMS_JWT_SECRET: "{{ sec.TOSSI_NMS_JWT_SECRET }}"
-  # TossiCore log lines in colour in this pod's log (kubectl logs)
+  # TOSSI Core log lines in colour in this pod's log (kubectl logs)
   TOSSI_LOG_COLOR: "always"
   TOSSI_CORE_NAMESPACE: "{{ TossiANAF.core.namespace }}"   # where the core NFs publish their KPIs (the NMS reads /metrics there)
 ---
@@ -201,7 +201,7 @@ kind: Service
 metadata: {name: nms, namespace: {{ ns }}}
 spec: {type: NodePort, selector: {app: nms}, ports: [{port: 5000, targetPort: 5000, nodePort: 5000, name: ui}]}
 ---
-# the NMS is the core's NMS too: every TossiCore network function reads its configuration here (/nfconfig), inside the
+# the NMS is the core's NMS too: every TOSSI Core network function reads its configuration here (/nfconfig), inside the
 # cluster only
 apiVersion: v1
 kind: Service

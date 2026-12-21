@@ -37,7 +37,7 @@ class Config:
     converge_s: int = 3600          # the pods must all be up within this, else the attempt failed
     monitor_s: int = 60             # after the first success the pods are only watched, never repaired
     # a dedicated cluster may run uninstall-all.sh as it is (it deletes EVERY PersistentVolume of the cluster);
-    # on a cluster shared with other things (TossiCore, the NMS) the agent cleans only what the SMO made
+    # on a cluster shared with other things (TOSSI Core, the NMS) the agent cleans only what the SMO made
     dedicated_cluster: bool = False
     # the operator declares THIS server a RAN server: the SMO is then never deployed on it (the SMO never shares a server with the RAN)
     is_ran: bool = False
@@ -67,7 +67,7 @@ class Config:
     # every image comes from this Docker Hub account (images.py): there is no other source and no way to turn that off; an empty setting is the default
     image_hub: str = DEFAULT_HUB
     kubeconfig: str = ""            # KUBECONFIG for every command; empty: the environment's, or the one Kubernetes install makes
-    # where the SMO can go: this server, or the servers the TOSSI agents reach over SSH (targets.py). The list comes from the TossiANAF
+    # where the SMO can go: this server, or the servers the TOSSI agents reach over SSH (targets.py). The list comes from the TOSSI ANAF
     # master (the one the core's deploy agent reads) and the key is the agents' own; without a master, from servers.json in state_dir
     master_url: str = ""
     ops_unit: str = ""            # the SMO ops agent unit that follows this host's SMO (TOSSI_SMO_OPS_UNIT; "" = none)

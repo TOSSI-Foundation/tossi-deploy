@@ -11,7 +11,7 @@
 #
 # The token is made once: /etc/tossi/ric-deploy.env (root only) and, for the person who ran sudo, a copy in
 # ~/.local/state/tossi-ric/token so they (or a script of theirs) can call the API.
-# The servers: TOSSI_RIC_MASTER_URL / TOSSI_RIC_MASTER_TOKEN in /etc/tossi/ric-deploy.env (the TossiANAF master), else
+# The servers: TOSSI_RIC_MASTER_URL / TOSSI_RIC_MASTER_TOKEN in /etc/tossi/ric-deploy.env (the TOSSI ANAF master), else
 # /var/lib/tossi/ric-agent/servers.json. This server's cluster is found the same way as another's (KUBECONFIG, else /root/.kube/config,
 # /etc/kubernetes/admin.conf, RKE2, K3s).
 set -euo pipefail

@@ -140,7 +140,7 @@ class Deployer:
         self.http = pms.http_json            # the RIC agent and the PMS are asked through this (a test replaces it)
         self.pms = pms.Pms(self)
         self.pms_lock = threading.Lock()
-        self._announced: dict[str, float] = {}  # when the TossiANAF master was last told about each server's SMO (master.py)
+        self._announced: dict[str, float] = {}  # when the TOSSI ANAF master was last told about each server's SMO (master.py)
         self._load_jobs()
         self._interrupted()
         self.cur.kubeconfig = self.cur.kubeconfig or cfg.kubeconfig or self.state().get("kubeconfig", "")
@@ -768,8 +768,8 @@ class Deployer:
         return self._start("stop", st.get("flavour") or "default", user, lambda j: self._leased(j, "stop", self._stop))
 
     def _leased(self, job: Job, action: str, work) -> bool:
-        """`work` changes an SMO of this agent's: under the TossiANAF master's lease on its namespaces (master.held), so the
-        SMO ops agent and the TossiANAF agents never repair it at the same time. Refused: said, nothing changed."""
+        """`work` changes an SMO of this agent's: under the TOSSI ANAF master's lease on its namespaces (master.held), so the
+        SMO ops agent and the TOSSI ANAF agents never repair it at the same time. Refused: said, nothing changed."""
         try:
             with master.held(self.cfg, self.cur.name, action, log=job.log):
                 return work(job)
@@ -1302,7 +1302,7 @@ class Deployer:
         return ok
 
     def _tell_master(self, on: bool, job: Job | None = None, kind: str = "", detail: str = "") -> None:
-        """The TossiANAF master learns that this server has (or no longer has) an SMO of this agent's, and with a kind, the
+        """The TOSSI ANAF master learns that this server has (or no longer has) an SMO of this agent's, and with a kind, the
         deploy's context for its activity feed (master.py). Never stops anything; said in the job's log when it cannot."""
         name = self.cur.name
         self._announced[name] = self.clock()
@@ -1317,7 +1317,7 @@ class Deployer:
             master.context(self.cfg, name, kind, detail, {"flavour": st.get("flavour"), "release": self.cfg.ref,
                                                           "sha": str(self.cfg.sha)[:8], "phase": st.get("phase")})
         if why and job:
-            job.log(f"(the TossiANAF master was not told: {why}. The agent tells it again within {master.ANNOUNCE_S // 60} min.)")
+            job.log(f"(the TOSSI ANAF master was not told: {why}. The agent tells it again within {master.ANNOUNCE_S // 60} min.)")
 
     def _ops_follow(self, on: bool) -> str:
         """The SMO ops agent runs while this host's SMO does (ops_unit). An SMO on another server is not watched by it:

@@ -8,7 +8,7 @@
 <h1 align="center">TOSSI Deploy</h1>
 
 <p align="center">
-  One-command installer for the TOSSI platform and TossiCore, an open 5G standalone core.
+  One-command installer for the TOSSI platform and TOSSI Core, an open 5G standalone core.
 </p>
 
 <p align="center">
@@ -23,7 +23,7 @@
 
 `./tossi install` takes a plain Ubuntu machine to a running TOSSI platform in a few
 minutes: Kubernetes (kubeadm, Calico, Multus), the TOSSI NMS, the TOSSI agents and the
-deploy agents. You then deploy TossiCore from the NMS, on this server or on any server
+deploy agents. You then deploy TOSSI Core from the NMS, on this server or on any server
 you connect to it.
 
 The installer is built on Ansible and started from
@@ -38,11 +38,11 @@ The installer is built on Ansible and started from
 | Kubernetes | kubeadm, Calico and Multus, unless the server already runs a cluster (see `--k8s`) |
 | TOSSI NMS | the web console, at `http://<this server's address>:5000` |
 | TOSSI agents | watch the network, find faults and repair them |
-| Deploy agents | deploy TossiCore, the RAN, the SMO and the Near-RT RIC from the NMS |
+| Deploy agents | deploy TOSSI Core, the RAN, the SMO and the Near-RT RIC from the NMS |
 | Learning memory | the agents' knowledge search (only when the server has 7 GB of memory free for it) |
 
-TossiCore itself (AMF, SMF, NRF, AUSF, UDM, UDR, NSSF, PCF, NEF, the UPF, MongoDB and
-Kafka, and optionally our IMS and MCX) is deployed from the NMS **Deploy > TossiCore**
+TOSSI Core itself (AMF, SMF, NRF, AUSF, UDM, UDR, NSSF, PCF, NEF, the UPF, MongoDB and
+Kafka, and optionally our IMS and MCX) is deployed from the NMS **Deploy > TOSSI Core**
 page into the `tossi-core` namespace. Every image is pinned in `release.yaml`.
 
 ## Requirements
@@ -72,7 +72,7 @@ export TOSSI_SUDO_PASS='<sudo password>'
 
 The install prints one line per step and ends with the NMS address. The agents,
 the metrics and the learning memory finish in the background a few minutes later.
-Then open the NMS, go to **Deploy > TossiCore**, choose your network (PLMN, slice,
+Then open the NMS, go to **Deploy > TOSSI Core**, choose your network (PLMN, slice,
 data networks, user plane) and press **Deploy**. Point a gNB at the AMF address the
 NMS shows.
 
@@ -97,7 +97,7 @@ leaves the rest alone. An agent you turned off in the NMS stays off.
 | `./tossi add --ran \| --smo` | Add a product's deploy agent later |
 | `./tossi test` | Core health check (pods, PFCP, N2, subscriber API) |
 | `./tossi status` | Pods, user plane, images and the deploy agent's view |
-| `./tossi uninstall` | Remove the platform (NMS, agents, deploy agents); it stops while TossiCore still runs on a server |
+| `./tossi uninstall` | Remove the platform (NMS, agents, deploy agents); it stops while TOSSI Core still runs on a server |
 | `./tossi uninstall --with-stacks` | The same, removing the deployed stacks first |
 | `./tossi uninstall --all` | Also remove Kubernetes from this server |
 | `./tossi bundle` | Save the TOSSI images to `bundle/` for offline installs |
@@ -194,9 +194,9 @@ This skips every `apt update`. The required packages must already be installed.
 | `deps/5gc` | Core chart values, host networking (router role), BESS UPF and eUPF |
 | `deps/nef` | NEF deployment |
 | `deps/common` | Shared preflight checks |
-| `deps/TossiANAF` | The TOSSI agents (Tossi ANAF), their metrics and learning memory |
+| `deps/TossiANAF` | The TOSSI agents (TOSSI ANAF), their metrics and learning memory |
 | `deps/agent-control` | Turns the deploy agents on and off for the NMS |
-| `deps/ims`, `deps/mcx`, `deps/senf` | Optional TossiCore parts: IMS, MCX and the sensing function |
+| `deps/ims`, `deps/mcx`, `deps/senf` | Optional TOSSI Core parts: IMS, MCX and the sensing function |
 | `deps/ran`, `deps/smo`, `deps/ric`, `deps/o1`, `deps/smo-ops` | The RAN, SMO, Near-RT RIC, O1 and SMO ops agents on this server |
 | `ran/`, `smo/`, `ric/`, `o1/`, `smo-ops/`, `ims/` | The release's copies of those agents and their charts, and of the IMS configuration |
 | `bundle/` | The deploy agent of this release; image bundles from `./tossi bundle` |
@@ -237,10 +237,10 @@ charts the installer downloads keep their own licences.
 | [Calico](https://github.com/projectcalico/calico) | Cluster network (CNI) | Apache-2.0 |
 | [Multus CNI](https://github.com/k8snetworkplumbingwg/multus-cni) | Extra interfaces for the UPF | Apache-2.0 |
 | [Helm](https://github.com/helm/helm) | Installs the charts | Apache-2.0 |
-| [SD-Core Helm charts](https://github.com/omec-project/sdcore-helm-charts) | Base of the TossiCore chart (`deps/5gc/roles/core/files/tossi-core-chart`) | Apache-2.0 |
-| [Bitnami charts](https://github.com/bitnami/charts) | MongoDB and Kafka sub-charts of the TossiCore chart | Apache-2.0 |
-| [MongoDB](https://github.com/mongodb/mongo) | TossiCore and NMS database | SSPL-1.0 |
-| [Apache Kafka](https://github.com/apache/kafka) | Message bus of the TossiCore chart | Apache-2.0 |
+| [SD-Core Helm charts](https://github.com/omec-project/sdcore-helm-charts) | Base of the TOSSI Core chart (`deps/5gc/roles/core/files/tossi-core-chart`) | Apache-2.0 |
+| [Bitnami charts](https://github.com/bitnami/charts) | MongoDB and Kafka sub-charts of the TOSSI Core chart | Apache-2.0 |
+| [MongoDB](https://github.com/mongodb/mongo) | TOSSI Core and NMS database | SSPL-1.0 |
+| [Apache Kafka](https://github.com/apache/kafka) | Message bus of the TOSSI Core chart | Apache-2.0 |
 | [eUPF](https://github.com/edgecomllc/eupf) (Edgecom) | eUPF Helm chart (`deps/5gc/roles/core/files/eupf-chart`) | Apache-2.0 |
 | [Kamailio](https://github.com/kamailio/kamailio) | IMS CSCFs | GPL-2.0-or-later |
 | [rtpengine](https://github.com/sipwise/rtpengine) | IMS media relay | GPL-3.0 |

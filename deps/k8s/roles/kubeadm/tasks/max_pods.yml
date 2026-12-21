@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 TOSSI Foundation
 # SPDX-License-Identifier: Apache-2.0
-# Room for pods on this node: the kubelet allows k8s.kubeadm.max_pods (250) pods, not its default 110. TossiCore, the agents and
+# Room for pods on this node: the kubelet allows k8s.kubeadm.max_pods (250) pods, not its default 110. TOSSI Core, the agents and
 # the NMS take about 55; the SMO about 70 and the Near-RT RIC about 15 more. Raised only, never lowered. The kubelet restarts to
 # read it: running pods keep running. kubeadm's own copy (kube-system/kubelet-config) gets it too, so an upgrade keeps it.
 - name: pods per node (kubelet)

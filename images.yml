@@ -7,7 +7,7 @@
 #   otherwise pull that exact version from its registry
 #   only what could not be pulled (an offline site) -> import from bundle/*.tar (the bundles that hold it)
 # image_set=platform: only what the NMS and the agents run; otherwise (a core deploy) every image but the platform's.
-- name: load TossiCore images
+- name: load TOSSI Core images
   hosts: master_nodes
   gather_facts: false
   become: true

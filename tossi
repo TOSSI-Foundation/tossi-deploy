@@ -2,13 +2,13 @@
 # SPDX-FileCopyrightText: 2026 TOSSI Foundation
 # SPDX-License-Identifier: Apache-2.0
 
-# tossi: install, test and manage TossiCore on this machine.
+# tossi: install, test and manage TOSSI Core on this machine.
 #
 #   ./tossi install              the one command: the TOSSI NMS and agents on this server, with Kubernetes and the
 #                                deploy agent. The NMS is always at http://<this server's address>:5000 (the address
-#                                is kept on the server for good, a DHCP lease too). Then deploy TossiCore from the NMS:
+#                                is kept on the server for good, a DHCP lease too). Then deploy TOSSI Core from the NMS:
 #                                Deploy, on this server or any connected one. Optional --nms-ip <address>: open the
-#                                NMS at another address. TossiKB is not installed here: connect one on the NMS
+#                                NMS at another address. TOSSI KB is not installed here: connect one on the NMS
 #                                Knowledge base page (its address and key). Another Kubernetes already running here:
 #                                it asks use / replace / stop (only then); --k8s use|replace|stop answers it.
 #                                Products: a new server gets every one (core, RAN, SMO deploy agents); --core, --ran,
@@ -18,7 +18,7 @@
 #   ./tossi test                 core health check (pods, PFCP, N2, subscriber API)
 #   ./tossi status               pods, user plane, images, the deploy agent's view
 #   ./tossi uninstall [--with-stacks] [--all]
-#                                remove the platform (NMS, agents, deploy agent). It stops while TossiCore still runs
+#                                remove the platform (NMS, agents, deploy agent). It stops while TOSSI Core still runs
 #                                on a server; --with-stacks removes those first. --all also removes Kubernetes here
 #   ./tossi bundle               save the TOSSI images to bundle/ for offline installs
 #   ./tossi preflight            check this host only
@@ -311,7 +311,7 @@ deploy_agent() {
 	fi
 	python3 -c "import yaml" 2>/dev/null || sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3-yaml
 	sudo tee /etc/tossi/TossiCore.yaml >/dev/null <<-YAML
-	# TossiCore on this server: what differs from the deploy agent's defaults (written by ./tossi install).
+	# TOSSI Core on this server: what differs from the deploy agent's defaults (written by ./tossi install).
 	release: {dir: "$ROOT", user: "$user", version: "$(version)"}
 	kube: "kubectl --kubeconfig /etc/kubernetes/admin.conf"
 	namespace: $NS
@@ -323,7 +323,7 @@ deploy_agent() {
 	env="$env ACTION_REPORT_URL=http://127.0.0.1:30890/api/v1/agents/activity"
 	sudo tee /usr/local/bin/tossi-core >/dev/null <<-SH
 	#!/bin/sh
-	# tossi-core [deploy|plan|status|destroy]: the TossiCore deploy agent on this server (runs as root)
+	# tossi-core [deploy|plan|status|destroy]: the TOSSI Core deploy agent on this server (runs as root)
 	[ "\$(id -u)" = 0 ] || exec sudo -E "\$0" "\$@"
 	set -a; . /etc/tossi/deploy.env; set +a
 	export $env
@@ -332,7 +332,7 @@ deploy_agent() {
 	sudo chmod 755 /usr/local/bin/tossi-core
 	sudo tee /etc/systemd/system/tossi-deploy.service >/dev/null <<-UNIT
 	[Unit]
-	Description=TossiCore deploy agent (the NMS Deploy page's API, token required)
+	Description=TOSSI Core deploy agent (the NMS Deploy page's API, token required)
 	After=network-online.target kubelet.service
 	[Service]
 	EnvironmentFile=/etc/tossi/deploy.env
@@ -484,7 +484,7 @@ cmd_install() {
 		--nms-ip) NMS_IP=$2; shift ;;
 		--k8s) k8s=${2:-}; [ -n "$k8s" ] || die "--k8s takes use, replace or stop"; shift ;;
 		-v | --verbose) VERBOSE=1 ;;
-		*) die "unknown option $1 (TossiCore is deployed from the NMS)" ;;
+		*) die "unknown option $1 (TOSSI Core is deployed from the NMS)" ;;
 		esac
 		shift
 	done
@@ -505,7 +505,7 @@ cmd_install() {
 	ui_step "Configuration" install_config
 	ui_step "Deploy agent" deploy_agent
 	# running this command is the yes to what Kubernetes needs here (swap off, kernel modules, settings)
-	# the install waits for Kubernetes, the NMS and the deploy agents (TossiCore, RAN, SMO, Near-RT RIC with its xApps):
+	# the install waits for Kubernetes, the NMS and the deploy agents (TOSSI Core, RAN, SMO, Near-RT RIC with its xApps):
 	# what the NMS deploys with. The AI agents, metrics, RAN services, SMO ops, O1 and the learning memory go on in the
 	# background; the deploy agent says which, only when one is not in place yet (operator 2026-12-03)
 	later=monitoring,agents,ran-services,smo-ops-agent,o1-agent,learning
@@ -546,14 +546,14 @@ cmd_test() {
 
 cmd_status() {
 	local kc="kubectl"
-	echo "TossiCore $(version)"
+	echo "TOSSI Core $(version)"
 	sudo test -f /etc/tossi/TossiCore.yaml && echo "NMS: http://$(sudo sed -n 's/.*address: "\(.*\)"}$/\1/p' /etc/tossi/TossiCore.yaml):5000"
 	[ -f vars/local.yml ] && python3 -c "import yaml;v=yaml.safe_load(open('vars/local.yml'));print('user plane:',v['core']['upf']['type'],' NEF:', 'on' if v.get('nef',{}).get('enabled') else 'off')"
 	$kc -n $NS get pods -o custom-columns=POD:.metadata.name,READY:.status.containerStatuses[0].ready,IMAGE:.spec.containers[0].image 2>/dev/null || echo "core not running"
 	command -v tossi-core >/dev/null && sudo -E tossi-core status
 }
 
-# Every server TossiCore is deployed on, from the deploy agent's records (this host: "host").
+# Every server TOSSI Core is deployed on, from the deploy agent's records (this host: "host").
 deployed_stacks() {
 	sudo sh -c 'for f in /var/lib/tossi/deploy/state.json /var/lib/tossi/deploy/targets/*/state.json; do
 		[ -f "$f" ] && grep -q "\"fingerprint\"" "$f" && { d=$(dirname "$f"); [ "$d" = /var/lib/tossi/deploy ] && echo host || basename "$d"; }
@@ -578,10 +578,10 @@ cmd_uninstall() {
 		local left
 		left=$(deployed_stacks | tr '\n' ' ')
 		if [ -n "$left" ] && [ $stacks = no ]; then
-			die "TossiCore still runs on: $left- remove it from the NMS (Deploy, Remove) or run ./tossi uninstall --with-stacks"
+			die "TOSSI Core still runs on: $left- remove it from the NMS (Deploy, Remove) or run ./tossi uninstall --with-stacks"
 		fi
 		for s in $left; do
-			echo "  TossiCore on $s …"
+			echo "  TOSSI Core on $s …"
 			if [ "$s" = host ]; then quiet sudo -E tossi-core destroy --yes; else quiet sudo -E tossi-core destroy --yes --target "$s"; fi
 		done
 		# with --all TOSSI's own cluster goes, and the NMS and agents with it; otherwise (or on a cluster TOSSI only used,

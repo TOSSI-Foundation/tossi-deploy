@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 TOSSI Foundation
 # SPDX-License-Identifier: Apache-2.0
 
-# Kubernetes for TossiCore with kubeadm: containerd, kubeadm/kubelet/kubectl (held), Calico, Multus.
+# Kubernetes for TOSSI Core with kubeadm: containerd, kubeadm/kubelet/kubectl (held), Calico, Multus.
 # A cluster that is already there is kept: kubeadm init and join run only once.
 
 - name: node address

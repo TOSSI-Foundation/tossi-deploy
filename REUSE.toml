@@ -83,7 +83,7 @@ precedence = "aggregate"
 SPDX-FileCopyrightText = ["Aether OnRamp contributors <https://github.com/opennetworkinglab/aether-onramp>", "2026 TOSSI Foundation"]
 SPDX-License-Identifier = "Apache-2.0"
 
-# TossiCore umbrella chart, adapted from the SD-Core umbrella chart (github.com/omec-project/sdcore-helm-charts);
+# TOSSI Core umbrella chart, adapted from the SD-Core umbrella chart (github.com/omec-project/sdcore-helm-charts);
 # the holders are those of the SD-Core chart's own values.yaml. Helm drops comments from packaged chart files.
 [[annotations]]
 path = [
@@ -272,7 +272,7 @@ precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 TOSSI Foundation"
 SPDX-License-Identifier = "Apache-2.0"
 
-# RIC, SMO, O1 and SMO-ops agents (release copies from Tossi ANAF): TOSSI data files that cannot carry a comment header.
+# RIC, SMO, O1 and SMO-ops agents (release copies from TOSSI ANAF): TOSSI data files that cannot carry a comment header.
 [[annotations]]
 path = [
     "ric/ric-agent/tests/golden/image-map-ric.json",
@@ -337,7 +337,7 @@ precedence = "aggregate"
 SPDX-FileCopyrightText = "O-RAN Software Community and ONAP contributors"
 SPDX-License-Identifier = "Apache-2.0"
 
-# Files written by the TOSSI Foundation that cannot carry a header: the TossiCore deploy agent archive of this
+# Files written by the TOSSI Foundation that cannot carry a header: the TOSSI Core deploy agent archive of this
 # release (its files carry their own headers), the rApp packages in smo/rapps and NOTICE.
 [[annotations]]
 path = [

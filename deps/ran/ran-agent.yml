@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 # The TOSSI RAN deploy agent (ran/tossi-ran-helm/agent, the RAN team's), on this server with the platform: the NMS's
-# TossiRAN Deploy tab talks to it through the NMS (/api/ran/deploy). It deploys TOSSI RAN stacks from the release's
+# TOSSI RAN Deploy tab talks to it through the NMS (/api/ran/deploy). It deploys TOSSI RAN stacks from the release's
 # charts with kubectl and helm, on the clusters in its kubeconfig (one context per server: this one first, the others
 # as the deploy agent reaches them). Its token comes from /etc/tossi/secrets.env (made here when missing; never shown).
 #   tag install     installs or updates it      tag uninstall   stops and removes it (its state stays)
@@ -21,7 +21,7 @@
         umask 077; f=/etc/tossi/secrets.env
         grep -q '^TOSSI_RAN_DEPLOY_TOKEN=' $f || echo "TOSSI_RAN_DEPLOY_TOKEN=$(openssl rand -hex 32)" >> $f
         { grep '^TOSSI_RAN_DEPLOY_TOKEN=' $f; sed -n 's/^TOSSIANAF_AGENT_TOKEN=/TOSSI_RAN_MASTER_TOKEN=/p' $f; echo 'TOSSI_RAN_AGENT_ADDR={{ addr }}'; } > /etc/tossi/ran-deploy.env
-        chmod 600 /etc/tossi/ran-deploy.env   # the deploy agent reads both: it connects RAN stacks to TossiCore
+        chmod 600 /etc/tossi/ran-deploy.env   # the deploy agent reads both: it connects RAN stacks to TOSSI Core
       no_log: true
       changed_when: false
       tags: install
@@ -73,7 +73,7 @@
         mode: "0644"
         content: |
           [Unit]
-          Description=TOSSI RAN deploy agent (the NMS TossiRAN Deploy tab's API, token required)
+          Description=TOSSI RAN deploy agent (the NMS TOSSI RAN Deploy tab's API, token required)
           After=network-online.target kubelet.service
           [Service]
           EnvironmentFile=/etc/tossi/ran-deploy.env

@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 TOSSI Foundation
 # SPDX-License-Identifier: Apache-2.0
 
-# eUPF for TossiCore (kubeadm, Calico). Based on the TOSSI-Foundation eUPF values.
+# eUPF for TOSSI Core (kubeadm, Calico). Based on the TOSSI-Foundation eUPF values.
 image:
   registry: "{{ release.images.eupf.split('/')[0] }}"
   repository: "{{ release.images.eupf.split('/')[1:-1] | join('/') }}"
@@ -33,8 +33,8 @@ command:
     # not as pod sysctls, which a kubelet without net.* allowed refuses the whole pod for
     echo 1 > /proc/sys/net/ipv4/ip_forward
     for i in all access core; do echo 2 > /proc/sys/net/ipv4/conf/$i/rp_filter; done
-    export TOSSI_LOG_COLOR=always     # TossiCore log lines in colour in this pod's log, like every TossiCore NF
-    # the eUPF writes this as a TossiCore line, right after its start line
+    export TOSSI_LOG_COLOR=always     # TOSSI Core log lines in colour in this pod's log, like every TOSSI Core NF
+    # the eUPF writes this as a TOSSI Core line, right after its start line
     export TOSSI_START_NOTE="PFCP on $IP, N3 {{ access_ip | split('/') | first }} (access), N6 via {{ core_gw }} (core)"
     # the RAN through the access gateway; the phones' traffic (source in the UE pool) out through the core gateway in
     # its own table, so the pod's own traffic (PFCP with the SMF) stays on eth0

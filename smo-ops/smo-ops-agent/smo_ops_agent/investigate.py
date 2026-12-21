@@ -118,7 +118,7 @@ TOOLS = [
      "params": {"type": "object", "properties": {"evidence": {"type": "array", "items": {"type": "string"}}, "app": {"type": "string"}, "acm": {"type": "boolean"}, "sme": {"type": "boolean"}}, "required": ["app"]}},
     {"name": "release_acm_instance", "description": "CHANGE: undeploy and delete one ACM instance that belongs to no rApp (stuck or orphaned). Refused when its Helm release is gone (ACM would wedge).",
      "params": {"type": "object", "properties": {"evidence": {"type": "array", "items": {"type": "string"}}, "instance_id": {"type": "string"}}, "required": ["instance_id"]}},
-    {"name": "knowledge", "description": "READ: TossiKB (the KB team's knowledge service): O-RAN, 3GPP and the software's own docs and code, as a cited briefing for one question. Ask it what a component, interface or error is meant to do before you change anything.",
+    {"name": "knowledge", "description": "READ: TOSSI KB (the KB team's knowledge service): O-RAN, 3GPP and the software's own docs and code, as a cited briefing for one question. Ask it what a component, interface or error is meant to do before you change anything.",
      "params": {"type": "object", "properties": {"question": {"type": "string"}}, "required": ["question"]}},
     {"name": "node_disk", "description": "The host's disk usage (df) where the kubelet and containers write.", "params": {"type": "object", "properties": {}}},
     {"name": "clear_failed_pods", "description": "CHANGE (the operator approves): delete the dead pods (phase Failed) of one Deployment/StatefulSet. Their reason and last logs are saved first. Never touches a running pod. A tidy-up, not a recovery.",

@@ -4,14 +4,14 @@
 # Inter-gNB (Xn) handover over the rfsimulator on Kubernetes, terrestrial: OCUDU-RAN's configs/gnb{1,2}_rfsim_ho_tossicore.yaml
 # (one carrier, PCI 1 and 2, XnAP between them on the node's loopback) with this site's core. One OAI UE is the
 # rfsimulator server both gNBs dial; it attaches through gNB 1, then gNB 2 comes up. The handover itself is the NMS's
-# (TossiRAN, UE simulator, Handover: trigger_handover over the serving gNB's remote control, 127.0.0.1:8021 / 8022).
+# (TOSSI RAN, UE simulator, Handover: trigger_handover over the serving gNB's remote control, 127.0.0.1:8021 / 8022).
 #
 #   tools/rfsim-ho.sh <OCUDU-RAN> <out_dir> [release prefix, default ho]
 #
 # Releases: <p>-ue (oai-nrue-rfsim), <p>-gnb1 and <p>-gnb2 (tossi-ran on the host network, N2/N3 on BIND1 / BIND2).
 # BIND1 (default $BIND) and BIND2 are the two gNBs' addresses on the core's network of this node; BIND2 is added to
 # CORE_IF (default: the interface toward $AMF, with that interface's prefix length) when missing. The core needs NGAP
-# Path Switch (TossiCore, Open5GS; not OAI CN5G). Exit status 0 once the UE is attached and gNB 2 is up.
+# Path Switch (TOSSI Core, Open5GS; not OAI CN5G). Exit status 0 once the UE is attached and gNB 2 is up.
 set -uo pipefail
 H=$(cd "$(dirname "$0")/.." && pwd)
 OCUDU=$1; OUT=$2; P=${3:-ho}
@@ -59,4 +59,4 @@ echo "== gNB 2 (PCI 2, N2/N3 $BIND2)"
 gnb 2 "$BIND2"
 for _ in $(seq 90); do n2up 2 && break; sleep 2; done
 n2up 2 || { echo "== gNB 2 has no N2 to the AMF $AMF"; kubectl logs -l app.kubernetes.io/instance=$P-gnb2 --tail=15; exit 1; }
-echo "== ready: hand the UE over on TossiRAN, UE simulator (Handover)"
+echo "== ready: hand the UE over on TOSSI RAN, UE simulator (Handover)"

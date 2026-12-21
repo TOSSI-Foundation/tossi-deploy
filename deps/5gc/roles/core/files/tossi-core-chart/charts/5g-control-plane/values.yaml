@@ -911,7 +911,7 @@ config:
           serviceNameList:
             - nnwdaf-eventssubscription
             - nnwdaf-analyticsinfo
-          # Keep false with the TossiCore NRF: producers are
+          # Keep false with the TOSSI Core NRF: producers are
           # followed by NRF discovery; status subscriptions there can block NFRegister.
           nrf:
             statusSubscriptions: false

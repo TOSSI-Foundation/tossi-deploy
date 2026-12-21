@@ -6,4 +6,4 @@
 
 */ -}}
 
-Notes - Instructions to use the TossiCore Helm chart
+Notes - Instructions to use the TOSSI Core Helm chart

@@ -33,13 +33,13 @@ core:
     chart_ref: tossi-core   # the bundled chart (files/tossi-core-chart)
     chart_version: 1.0.0
     ready_timeout: 900       # seconds each workload has to become ready (its image is pulled as it starts)
-  nwdaf:                     # TossiCore's NWDAF (Tossi_core/nfs/nwdaf): NF_LOAD + SLICE_LOAD_LEVEL analytics
+  nwdaf:                     # TOSSI Core's NWDAF (Tossi_core/nfs/nwdaf): NF_LOAD + SLICE_LOAD_LEVEL analytics
     enabled: true            # also needs release.images.nwdaf; off = no NWDAF objects
     nf_load_cpus: 2          # an NF's load = its CPU use as a share of this many CPUs (the NFs run without limits)
     history: true            # one-minute aggregates in the core MongoDB (35 days): what predictions learn from
     mtlf: true               # the MTLF (model training) beside it; also needs release.images.nwdaf_mtlf
     # slices: set by the deploy agent (the deployed slice and the PDU sessions it is sized for)
-  lmf:                       # TossiCore's LMF (TossiCore nfs/lmf): UE positioning for the AMF (Cell ID, NR E-CID)
+  lmf:                       # TOSSI Core's LMF (TOSSI Core nfs/lmf): UE positioning for the AMF (Cell ID, NR E-CID)
     enabled: true            # also needs release.images.lmf; off = no LMF objects
     # its NF instance ID: the AMF gives the gNB this ID as the NGAP Routing ID of the LMF's NRPPa messages and finds
     # the LMF by it, so it must stay the same across redeploys. Empty: made from this server's machine ID (the same on
@@ -82,21 +82,21 @@ core:
     # external_traffic_policy: Local  # Options: Cluster or Local
 
 nef:
-  enabled: true        # TossiCore NEF (deps/nef)
+  enabled: true        # TOSSI Core NEF (deps/nef)
 
-senf:                  # TossiCore SenF (deps/senf): the sensing function (TS 23.137), with the NEF's 3gpp-sensing API
+senf:                  # TOSSI Core SenF (deps/senf): the sensing function (TS 23.137), with the NEF's 3gpp-sensing API
   enabled: true
   plmn: {mcc: "001", mnc: "01"}   # the deploy agent sets the deployed core's PLMN
   namespace: tossi-core  # the core's (its NRF and CA are there; the deploy agent sets the deployed one)
   service_area: []      # the site's own (GAD shapes, TS 23.032); empty: it serves any area
   afs: []               # the AFs the operator authorizes (TS 23.137 table 5.1.2-1); empty: every AF is refused
 
-mcx:                   # TossiCore MCX (deps/mcx): push-to-talk, messages, files and video for mission-critical users
+mcx:                   # TOSSI Core MCX (deps/mcx): push-to-talk, messages, files and video for mission-critical users
   enabled: true        # also needs release.images.mcx
   plmn: {mcc: "001", mnc: "01"}   # its SIP domain is this PLMN's IMS domain; the deploy agent sets the deployed PLMN
   address: ""          # where phones reach it; empty: this server's own address (its default route's)
   namespace: tossi-core   # the core's: its PCF and CA are there (the deploy agent sets the deployed one)
-  # a TossiCore MCX started by hand on this server is found by itself: its data is taken over once, then it is stopped
+  # a TOSSI Core MCX started by hand on this server is found by itself: its data is taken over once, then it is stopped
   sip_trusted: []      # the S-CSCFs whose requests it takes on 5070 (the IMS path); empty: this server's address
 
 TossiANAF:
@@ -108,7 +108,7 @@ TossiANAF:
     url: ""
     model: ""
     api_key: "none"
-  core:                   # the TossiCore the agents watch (what deps/5gc installs)
+  core:                   # the TOSSI Core the agents watch (what deps/5gc installs)
     namespace: tossi-core
     db: tossi             # its MongoDB database (the chart's mongodb.name)
   ran:                    # the CU / DU the RAN agents watch, on whichever server runs them

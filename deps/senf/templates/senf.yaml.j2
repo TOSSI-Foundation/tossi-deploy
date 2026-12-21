@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 TOSSI Foundation
 # SPDX-License-Identifier: Apache-2.0
-# TossiCore SenF (deps/senf): SBI HTTPS 29545 (NRF registration as SENF with senfInfo), Ns SCTP 38500 (Service senf-ns).
+# TOSSI Core SenF (deps/senf): SBI HTTPS 29545 (NRF registration as SENF with senfInfo), Ns SCTP 38500 (Service senf-ns).
 # The PLMN is the deployed core's; the service area and the authorized AFs (TS 23.137 table 5.1.2-1) are the site's own.
 apiVersion: v1
 kind: ConfigMap
@@ -82,7 +82,7 @@ spec:
         imagePullPolicy: IfNotPresent
         args: ["-config", "/etc/senf/senfcfg.yaml"]
         env:
-          - name: TOSSI_LOG_COLOR    # TossiCore log lines in colour in this pod's log, like every TossiCore NF
+          - name: TOSSI_LOG_COLOR    # TOSSI Core log lines in colour in this pod's log, like every TOSSI Core NF
             value: always
         ports:
           - { name: sbi, containerPort: 29545 }

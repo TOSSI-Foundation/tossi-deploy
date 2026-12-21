@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 TOSSI Foundation
 # SPDX-License-Identifier: Apache-2.0
-"""The TossiANAF master learns where an SMO of this agent's is (smo_agent/master.py)."""
+"""The TOSSI ANAF master learns where an SMO of this agent's is (smo_agent/master.py)."""
 import io
 import json
 import types
@@ -49,7 +49,7 @@ class Announce(unittest.TestCase):
                          ("smo-deployed", "smo-deploy-agent", "edge-1", "recommended"))
 
     def test_no_master_and_a_master_that_does_not_answer_are_said_never_raised(self):
-        self.assertIn("no TossiANAF master", master.announce(_cfg(url=""), "host", True, opener=self.opener))
+        self.assertIn("no TOSSI ANAF master", master.announce(_cfg(url=""), "host", True, opener=self.opener))
         self.assertEqual(self.sent, [])
 
         def down(req, timeout=0):

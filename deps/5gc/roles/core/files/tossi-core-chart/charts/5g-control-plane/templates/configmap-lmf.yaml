@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 TOSSI Foundation
 # SPDX-License-Identifier: Apache-2.0
 */}}
-{{- /* TossiCore's LMF (config.lmf.deploy, off by default). Its defaults live here, not in values.yaml, so this
+{{- /* TOSSI Core's LMF (config.lmf.deploy, off by default). Its defaults live here, not in values.yaml, so this
        patch adds files only and applies with or without the chart's other patches. */}}
 {{- $lmf := .Values.config.lmf | default dict }}
 {{- if $lmf.deploy }}
