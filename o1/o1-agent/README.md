@@ -6,7 +6,7 @@
 Connects a RAN to the O-RAN SC SMO over O1, and keeps watching that it works. **Rule-based, no LLM**: the checks are fixed, and every
 failure is explained from a catalogue of the failures this integration has actually had (`o1_agent/diagnose.py`).
 
-It runs on the **SMO server** and serves **several RANs**. For each RAN it puts one pod on that RAN's Kubernetes cluster — the
+It runs next to the TOSSI SMO deploy agent and serves **several RANs** and **several SMOs**, on this server or on others. For each RAN it puts one pod on that RAN's Kubernetes cluster — the
 NETCONF server ([OCUDU-Netconf](https://github.com/TOSSI-Foundation/OCUDU-Netconf)) and the O1 adapter
 ([OCUDU-O1-Adaptor](https://github.com/TOSSI-Foundation/OCUDU-O1-Adaptor)), both pulled from the registry as pinned images — mounts
 the RAN in SDNC, and checks the data path. The RAN's gNB is not restarted or reconfigured, with one documented exception: the **deep
@@ -18,6 +18,15 @@ gNB --WebSocket :8001--> O1 adapter --NETCONF--> NETCONF server <--NETCONF-- SDN
                           |   +--VES--> collector (faults, registration)
                           +--HTTP POST--> the PM consumer the admin named (an rApp's /pm)
 ```
+
+## Which SMO (`o1_agent/smo.py`)
+Nothing about the SMO is typed in: the agent asks the **SMO deploy agent** (`TOSSI_O1_SMO_DEPLOY_URL`) which servers have an SMO. One: every
+RAN uses it. Several: each RAN names its own (`smo`), and the check stops a deploy until one is chosen. SDNC and its login (the SMO's own
+Secret), VES, the PM rApp and the restart of SDNC all follow the choice; an SMO on another server is reached at that server's address, and
+its cluster over SSH with the TOSSI agents' key (`TOSSI_O1_SSH_DIR`). A connected RAN stays on its SMO: stop it to choose another.
+
+The last list is kept in `smos.json`, so connected RANs are still watched while the SMO deploy agent is off. `TOSSI_O1_SDNC_*` and
+`TOSSI_O1_VES_HOST` are only about an SMO on this server. Without an SMO deploy agent they name the one SMO.
 
 ## What it checks (`o1_agent/hops.py`)
 `ran` (asked of the gNB itself: its WebSocket sends metrics) → `pod` → `adapter` → `mount` (SDNC) → `cm` (read, and a deep round trip:
@@ -45,5 +54,5 @@ Onboard a RAN's cluster once (its administrator): `tools/onboard-ran.sh https://
 that can work in one namespace only. Add the RAN with that kubeconfig, the node's IP, and the gNB's WebSocket address.
 
 ## Tests
-`python3 -m unittest tests.test_agent` (45 tests, a fake world with simulated time; no cluster needed). Every failure the agent explains
+`python3 -m unittest tests.test_agent` (72 tests, a fake world with simulated time; no cluster needed). Every failure the agent explains
 is a scenario there.

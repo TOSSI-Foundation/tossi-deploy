@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 TOSSI Foundation
 # SPDX-License-Identifier: Apache-2.0
 #
-# Starts the TOSSI O1 integration agent as a systemd service on the SMO server (as root, token required).
+# Starts the TOSSI O1 integration agent as a systemd service, next to the SMO deploy agent (as root, token required).
 # It only STARTS the agent: no RAN is touched until a deploy is asked for (the NMS page, or POST /api/o1/rans/<name>/deploy).
 #
 #   sudo ./start.sh            start it (or say it already runs)

@@ -64,6 +64,9 @@ class FakeWorld:
         self.onboard_error = ""
         self.onboarded: list[str] = []
         self.smo_services: list[dict] = []
+        self.smo_agent_down = False
+        self.servers: list[dict] = []
+        self.smos: dict[str, FakeWorld] = {}
 
     # ---- time -----------------------------------------------------------------------------------------------------
     def clock(self) -> float:
@@ -185,6 +188,18 @@ class FakeWorld:
             return 0, json.dumps({"items": self.smo_services})
         return 0, ""
 
+    def smo_agent(self, method: str, path: str, body=None, timeout: int = 60):
+        if self.smo_agent_down:
+            return 0, "ConnectionRefusedError: [Errno 111] Connection refused"
+        keys = ("name", "address", "user", "port", "host")
+        if path == "/targets":
+            return 200, {"servers": [{k: s[k] for k in keys} for s in self.servers]}
+        return 200, {"servers": [{"name": s["name"], "kind": s["kind"], "facts": {"phase": s.get("phase", "")}} for s in self.servers]}
+
+    def at(self, cfg, smo):
+        self.smos[smo["name"]] = v = FakeSmo(self, cfg)
+        return v
+
     # ---- the TOSSI RAN deploy agent ------------------------------------------------------------------------------
     def ran_agent(self, method: str, path: str, body=None, timeout: int = 60):
         self.calls.append(f"ran-agent {method} {path}")
@@ -260,3 +275,20 @@ class FakeWorld:
                 return self.cm_tree_status, "{}"
             return 200, '{"_3gpp-common-managed-element:ManagedElement":[{"id":"ran1"}]}'
         return 404, "{}"
+
+
+class FakeSmo:
+
+    def __init__(self, base: FakeWorld, cfg):
+        self.base, self.cfg, self.asked = base, cfg, []
+
+    def http(self, method, url, *a, **kw):
+        self.asked.append(f"{method} {url}")
+        return self.base.http(method, url, *a, **kw)
+
+    def smo_kubectl(self, args, timeout=60):
+        self.asked.append("kubectl " + args)
+        return self.base.smo_kubectl(args, timeout)
+
+    def __getattr__(self, k):
+        return getattr(self.base, k)

@@ -28,8 +28,12 @@ class Config:
     node_port_base: int = 30830           # the NETCONF server of the first RAN; the next RAN gets the next port
     netconf_user: str = "root"            # the image's login (set in its Dockerfile)
     netconf_password: str = "root"
+    smo_deploy_url: str = ""
+    smo_deploy_token: str = ""
+    ssh_dir: str = "/var/lib/tossi-anaf/ssh"
     # the SMO's SDNC (RESTCONF), as this server reaches it; and the node name a RAN is mounted under
     sdnc_url: str = "http://127.0.0.1:30267"
+    sdnc_port: int = 30267
     sdnc_user: str = "admin"
     sdnc_password: str = ""
     # No password set: the agent takes the SMO's own login for SDNC from this Secret in sdnc_namespace (keys login, password),
@@ -52,7 +56,7 @@ class Config:
     monitor_s: int = 60                   # between two looks at a RAN that is up
     bad_looks: int = 3                    # looks in a row with a problem before a RAN is "degraded"
     max_cycles: int = 2                   # the first deploy: attempts (an attempt = apply, wait, register, verify)
-    # last resort of the heal: restart SDNC (onap-sdnc-0). Reached through this server's own kubeconfig.
+    # last resort of the heal: restart SDNC (onap-sdnc-0), on the SMO's cluster.
     sdnc_namespace: str = "onap"
     sdnc_pod: str = "onap-sdnc-0"
     smo_kubeconfig: str = ""
@@ -60,7 +64,7 @@ class Config:
     # cluster's kubeconfig is made by it (the agent's own account there, one namespace). Unset: the form is typed in by hand.
     ran_deploy_url: str = ""
     ran_deploy_token: str = ""
-    # where an rApp that takes the adapter's PM (POST /pm) runs on the SMO: its NodePort, at ves_host (this server)
+    # where an rApp that takes the adapter's PM (POST /pm) runs on the SMO: its NodePort, at the SMO's address
     pm_namespace: str = "nonrtric"
 
     @classmethod
@@ -74,6 +78,9 @@ class Config:
         c.node_port_base = _int("TOSSI_O1_NODE_PORT_BASE", c.node_port_base)
         c.netconf_user = e.get("TOSSI_O1_NETCONF_USER", c.netconf_user)
         c.netconf_password = e.get("TOSSI_O1_NETCONF_PASSWORD", c.netconf_password)
+        c.smo_deploy_url = e.get("TOSSI_O1_SMO_DEPLOY_URL", c.smo_deploy_url).rstrip("/")
+        c.smo_deploy_token = e.get("TOSSI_O1_SMO_DEPLOY_TOKEN", c.smo_deploy_token)
+        c.ssh_dir = e.get("TOSSI_O1_SSH_DIR", c.ssh_dir)
         c.sdnc_url = e.get("TOSSI_O1_SDNC_URL", c.sdnc_url).rstrip("/")
         c.sdnc_user = e.get("TOSSI_O1_SDNC_USER", c.sdnc_user)
         c.sdnc_user_set = bool(e.get("TOSSI_O1_SDNC_USER"))

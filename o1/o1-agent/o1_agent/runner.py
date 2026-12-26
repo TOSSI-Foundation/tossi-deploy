@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import os
+import shlex
 import signal
 import subprocess
 import threading
@@ -64,3 +65,97 @@ class Runner:
         p = self.proc
         if p:
             self._kill(p)
+
+
+REMOTE_PRELUDE = r"""[ "$(id -u)" = 0 ] && export HOME=/root
+export PATH="$PATH:/usr/local/bin:/usr/local/sbin:/var/lib/rancher/rke2/bin"
+if [ -z "${KUBECONFIG:-}" ]; then
+  _kc="${HOME:-/root}/.cache/tossi-kubeconfig"
+  if [ -s "$_kc" ] && [ -n "$(find "$_kc" -mmin -10 2>/dev/null)" ] && [ -r "$(cat "$_kc")" ]; then
+    export KUBECONFIG="$(cat "$_kc")"
+  else
+    _first=""
+    for f in ${TOSSI_KUBECONFIG_CANDIDATES:-/root/.kube/config /etc/kubernetes/admin.conf /etc/rancher/rke2/rke2.yaml /etc/rancher/k3s/k3s.yaml}; do
+      [ -r "$f" ] || continue
+      [ -n "$_first" ] || _first="$f"
+      if kubectl --kubeconfig "$f" --request-timeout=5s get --raw /version >/dev/null 2>&1; then
+        export KUBECONFIG="$f"; mkdir -p "${_kc%/*}" 2>/dev/null && echo "$f" > "$_kc" 2>/dev/null; break
+      fi
+    done
+    [ -n "${KUBECONFIG:-}" ] || { [ -n "$_first" ] && export KUBECONFIG="$_first"; }
+  fi
+fi
+"""
+
+REMOTE_WRAPPER = 'f=$(mktemp) || exit 98; cat > "$f"; bash "$f" </dev/null; rc=$?; rm -f "$f"; exit $rc'
+
+
+class RemoteRunner(Runner):
+
+    def __init__(self, spec: dict, env: dict | None = None):
+        super().__init__(None)
+        self.spec, self.remote_env = spec, dict(env or {})
+        self.where = spec["target"]
+
+    def _argv(self) -> list[str]:
+        sp = self.spec
+        a = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=4",
+             "-p", str(int(sp.get("port") or 22))]
+        if sp.get("key"):
+            a += ["-i", sp["key"], "-o", "IdentitiesOnly=yes"]
+        if sp.get("known_hosts"):
+            a += ["-o", f"UserKnownHostsFile={sp['known_hosts']}", "-o", "StrictHostKeyChecking=accept-new"]
+        if sp.get("control_path"):
+            a += ["-o", f"ControlPath={sp['control_path']}", "-o", "ControlMaster=no"]
+        user = sp["target"].split("@", 1)[0] if "@" in sp["target"] else "root"
+        shell = "bash" if user == "root" else "sudo -n bash"
+        return a + [sp["target"], f"{shell} -c {shlex.quote(REMOTE_WRAPPER)}"]
+
+    def script(self, cmd: str, cwd: str | None = None) -> str:
+        env = "".join(f"export {k}={shlex.quote(v)}\n" for k, v in {**self.remote_env}.items())
+        return REMOTE_PRELUDE + env + (f"cd {shlex.quote(cwd)} || exit 97\n" if cwd else "") + cmd + "\n"
+
+    def run(self, cmd: str, timeout: int = 600, on_line=None, cwd: str | None = None) -> tuple[int, str]:
+        if self.cancelled:
+            return 130, "cancelled"
+        with self._lock:
+            self.proc = subprocess.Popen(self._argv(), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                                         bufsize=1, start_new_session=True)
+        p = self.proc
+        late = threading.Event()
+
+        def stop():
+            late.set()
+            self._kill(p)
+        timer = threading.Timer(timeout, stop)
+        timer.start()
+        out: list[str] = []
+
+        def feed():
+            try:
+                p.stdin.write(self.script(cmd, cwd))
+                p.stdin.close()
+            except (OSError, ValueError):
+                pass
+        threading.Thread(target=feed, daemon=True).start()
+        try:
+            for line in p.stdout:
+                out.append(line)
+                if on_line:
+                    try:
+                        on_line(line.rstrip("\n"))
+                    except Exception:  # noqa: BLE001 - showing progress never stops the command
+                        pass
+            rc = p.wait()
+        finally:
+            timer.cancel()
+            self.proc = None
+            p.stdout.close()
+        text = "".join(out)
+        if late.is_set():
+            return 124, text + f"\ntimed out after {timeout} s on {self.where}"
+        if self.cancelled:
+            return 130, text
+        if rc == 255:
+            return 255, text.strip() or f"ssh to {self.where} failed"
+        return rc, text

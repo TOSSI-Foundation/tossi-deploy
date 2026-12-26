@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+from urllib.parse import urlparse
 
 from . import diagnose as dg
 from . import hops
@@ -14,7 +15,7 @@ def _c(id_: str, title: str, state: str, found: str, expected: str, fix: str = "
     return {"id": id_, "title": title, "state": state, "found": found, "expected": expected, "fix": fix}
 
 
-def run(cfg: Config, w, ran: dict, all_rans: list[dict]) -> dict:
+def run(cfg: Config, w, ran: dict, all_rans: list[dict], smo: dict | None = None, no_smo: str = "") -> dict:
     checks: list[dict] = []
 
     # the RAN's cluster: reachable, and the account may do its work
@@ -47,24 +48,16 @@ def run(cfg: Config, w, ran: dict, all_rans: list[dict]) -> dict:
         checks.append(_c("gnb", "The gNB is running", "problem", f"{where}: {res.get('reason')}", "the gNB answers on its remote-control WebSocket and sends metrics", d["fix"]))
 
     # the SMO's side
-    st, text = w.http("GET", f"{cfg.sdnc_url}{hops.TOPO}", cfg.sdnc_user, cfg.sdnc_password, timeout=20)
-    if st == 200:
-        checks.append(_c("sdnc", "SDNC (RESTCONF)", "ok", "answers, the agent's login works", "answers"))
+    if no_smo:
+        checks.append(_c("smo", "The SMO", "problem", no_smo, "one SMO for this RAN",
+                         "Choose the SMO in this RAN's settings; if none is installed, deploy one first (TOSSI SMO, Deploy)."))
     else:
-        d = dg.mount(st, None, text) if st in (0, 401) else {"fix": "Check SDNC (the SMO deploy agent shows it)."}
-        why = getattr(w, "sdnc_login_why", "") if st == 401 else ""      # no password set and the SMO's Secret unreadable: say so
-        checks.append(_c("sdnc", "SDNC (RESTCONF)", "problem", f"{st or 'no answer'} {dg.short(text, 100)}", "answers, the agent's login works",
-                         f"{why}. {d['fix']}" if why else d["fix"]))
-    if not (ran.get("ves_host") or cfg.ves_host):
-        checks.append(_c("ves", "The VES collector's address", "problem", "not set", "an address of this server that the RAN's cluster can route to",
-                         "Set TOSSI_O1_VES_HOST (this server's LAN address) in the agent's environment."))
-    else:
-        host = ran.get("ves_host") or cfg.ves_host
-        s2, t2 = w.http("GET", f"{cfg.ves_scheme}://{host}:{ran.get('ves_port') or cfg.ves_port}/eventListener/v7", timeout=10)
-        ok = s2 in (200, 400, 401, 405)
-        checks.append(_c("ves", "The VES collector", "ok" if ok else "warn", f"{host}: answers {s2}" if s2 else f"{host}: {dg.short(t2, 100)}",
-                         "answers",
-                         "" if ok else "Check the collector's NodePort and the scheme; the RAN's cluster must also reach it (the adapter reports that)."))
+        if smo:
+            up = smo["reachable"] and smo["phase"] in ("", "healthy")
+            state = "its server does not answer the SMO deploy agent" if not smo["reachable"] else smo["phase"] or "not installed by the SMO deploy agent"
+            checks.append(_c("smo", "The SMO", "ok" if up else "warn", f"{smo['address']}: {state}", "installed and healthy",
+                             "" if up else "Look at this SMO on the TOSSI SMO pages."))
+        _smo_side(cfg, w, ran, checks)
 
     # the ports
     clash = [r["name"] for r in all_rans if r["name"] != ran["name"] and r.get("netconf_node_port") == ran["netconf_node_port"]]
@@ -77,3 +70,25 @@ def run(cfg: Config, w, ran: dict, all_rans: list[dict]) -> dict:
 
     blockers = [c for c in checks if c["state"] == "problem"]
     return {"ok": not blockers, "blockers": [c["id"] for c in blockers], "checks": checks}
+
+
+def _smo_side(cfg: Config, w, ran: dict, checks: list[dict]) -> None:
+    where = f"{urlparse(cfg.sdnc_url).netloc}: "
+    st, text = w.http("GET", f"{cfg.sdnc_url}{hops.TOPO}", cfg.sdnc_user, cfg.sdnc_password, timeout=20)
+    if st == 200:
+        checks.append(_c("sdnc", "SDNC (RESTCONF)", "ok", f"{where}answers, the agent's login works", "answers"))
+    else:
+        d = dg.mount(st, None, text) if st in (0, 401) else {"fix": "Check SDNC (the SMO deploy agent shows it)."}
+        why = getattr(w, "sdnc_login_why", "") if st == 401 else ""      # no password set and the SMO's Secret unreadable: say so
+        checks.append(_c("sdnc", "SDNC (RESTCONF)", "problem", f"{where}{st or 'no answer'} {dg.short(text, 100)}", "answers, the agent's login works",
+                         f"{why}. {d['fix']}" if why else d["fix"]))
+    if not (ran.get("ves_host") or cfg.ves_host):
+        checks.append(_c("ves", "The VES collector's address", "problem", "not set", "an address of this server that the RAN's cluster can route to",
+                         "Set TOSSI_O1_VES_HOST (this server's LAN address) in the agent's environment."))
+    else:
+        host = ran.get("ves_host") or cfg.ves_host
+        s2, t2 = w.http("GET", f"{cfg.ves_scheme}://{host}:{ran.get('ves_port') or cfg.ves_port}/eventListener/v7", timeout=10)
+        ok = s2 in (200, 400, 401, 405)
+        checks.append(_c("ves", "The VES collector", "ok" if ok else "warn", f"{host}: answers {s2}" if s2 else f"{host}: {dg.short(t2, 100)}",
+                         "answers",
+                         "" if ok else "Check the collector's NodePort and the scheme; the RAN's cluster must also reach it (the adapter reports that)."))

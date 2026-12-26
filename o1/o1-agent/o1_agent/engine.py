@@ -27,11 +27,13 @@ import threading
 import time
 import uuid
 from pathlib import Path
+from urllib.parse import urlparse
 
 from . import diagnose as dg
 from . import discover, hops, manifests, preflight
 from .config import Config
 from .runner import Runner
+from .smo import NoSmo, Smos
 from .world import World
 
 NAME_RE = re.compile(r"^[a-z][a-z0-9-]{1,30}$")
@@ -99,8 +101,10 @@ class Integrator:
     def __init__(self, cfg: Config, world=None, sleep=time.sleep, clock=time.time):
         self.cfg, self.sleep, self.clock = cfg, sleep, clock
         self.w = world or World(cfg)
+        self.rec_lock = threading.RLock()
         for d in ("jobs", "state", "kubeconfigs"):
             (cfg.state_dir / d).mkdir(parents=True, exist_ok=True, mode=0o700)
+        self.smos = Smos(cfg, self.w)
         self.jobs: list[Job] = []
         self.lock = threading.Lock()
         self.job: Job | None = None
@@ -170,7 +174,36 @@ class Integrator:
         return r
 
     def public(self, r: dict) -> dict:
-        return {k: v for k, v in r.items() if k != "kubeconfig"}
+        return {**{k: v for k, v in r.items() if k != "kubeconfig"}, "connects_to": self._connects_to(r)}
+
+    def _smo_of(self, ran: dict, wait: float = 0) -> dict | None:
+        if not self.smos.dynamic:
+            return None
+        on = ran.get("smo_on") and self.smos.known(ran["smo_on"])
+        return on or self.smos.pick(ran.get("smo") or "", wait)
+
+    def _side(self, ran: dict, wait: float = 0) -> tuple:
+        s = self._smo_of(ran, wait)
+        return self.smos.side(s) if s else (self.cfg, self.w)
+
+    def _connects_to(self, ran: dict) -> dict | None:
+        try:
+            s = self._smo_of(ran)
+        except NoSmo as e:
+            return {"name": "", "address": "", "why": str(e)}
+        return s and {"name": s["name"], "address": s["address"], "why": "this SMO is no longer installed" if s.get("gone") else ""}
+
+    def smo_choices(self) -> list[dict]:
+        return [{k: s[k] for k in ("name", "address", "phase", "ours", "reachable")} for s in self.smos.listing(10)]
+
+    def _register_on(self, name: str, smo: str) -> None:
+        with self.rec_lock:
+            recs = self._records()
+            if name in recs:
+                recs[name].pop("smo_on", None)
+                if smo:
+                    recs[name]["smo_on"] = smo
+                self._save_records(recs)
 
     def rans(self) -> list[dict]:
         out = []
@@ -181,19 +214,24 @@ class Integrator:
 
     def _validate(self, b: dict, existing: dict | None = None) -> dict:
         r = dict(existing or {})
-        for k in ("name", "node_ip", "ws_host", "ws_port", "netconf_port_wanted", "pm_target", "context", "ves_host", "server", "stack"):
+        for k in ("name", "node_ip", "ws_host", "ws_port", "netconf_port_wanted", "pm_target", "context", "ves_host", "server", "stack", "smo"):
             if k in b and b[k] not in (None, ""):
                 r[k] = b[k]
         if "ws_in_cluster" in b:
             r["ws_in_cluster"] = b["ws_in_cluster"] is True
         for k, rx, what in (("context", CONTEXT_RE, "a kube context name"), ("server", CONTEXT_RE, "a RAN cluster's name"),
-                            ("stack", CONTEXT_RE, "a stack's name"), ("ves_host", HOST_RE, "a host name or an IPv4 address")):
+                            ("stack", CONTEXT_RE, "a stack's name"), ("ves_host", HOST_RE, "a host name or an IPv4 address"),
+                            ("smo", CONTEXT_RE, "the name of a server that has an SMO")):
             if k in r:
                 r[k] = str(r[k])
                 if not rx.fullmatch(r[k]):
                     raise ValueError(f"{k}: {what}")
         if "pm_target" in b and b["pm_target"] in (None, ""):
             r["pm_target"] = ""
+        if "smo" in b and b["smo"] in (None, ""):
+            r.pop("smo", None)
+        elif r.get("smo") and r["smo"] != (existing or {}).get("smo") and self.smos.dynamic:
+            self.smos.pick(r["smo"], 30)
         name = str(r.get("name", ""))
         if not NAME_RE.fullmatch(name):
             raise ValueError("the name: 2 to 31 characters, lower-case letters, digits and dashes, starting with a letter")
@@ -247,12 +285,12 @@ class Integrator:
 
     def discover(self) -> dict:
         """The gNBs the RAN deploy agent sees, each as a ready "add a RAN" form (discover.py)."""
-        return discover.found(self.cfg, self.w, self._records())
+        sides = [(s, *self.smos.side(s)) for s in self.smos.listing(60)] if self.smos.dynamic else [(None, self.cfg, self.w)]
+        return discover.found(self.cfg, self.w, self._records(), sides)
 
     def add_ran(self, b: dict, user: str = "admin") -> dict:
-        recs = self._records()
         r = self._validate(b)
-        if r["name"] in recs:
+        if r["name"] in self._records():
             raise ValueError("a RAN of that name exists")
         text = str(b.get("kubeconfig") or "")
         if not text and r.get("server"):
@@ -261,6 +299,13 @@ class Integrator:
         why = self._kubeconfig_ok(text) if text else "the RAN's kubeconfig is needed: pick a RAN the agent found, or paste what the onboarding script prints"
         if why:
             raise ValueError(why)
+        with self.rec_lock:
+            return self._add(r, b, text, user)
+
+    def _add(self, r: dict, b: dict, text: str, user: str) -> dict:
+        recs = self._records()
+        if r["name"] in recs:
+            raise ValueError("a RAN of that name exists")
         p = self.cfg.state_dir / "kubeconfigs" / f"{r['name']}.conf"
         p.write_text(text)
         p.chmod(0o600)
@@ -282,10 +327,32 @@ class Integrator:
         recs = self._records()
         if name not in recs:
             raise ValueError("no such RAN")
-        r = self._validate({**b, "name": name}, recs[name])
-        recs[name] = r
-        self._save_records(recs)
-        return self.public(r)
+        old = recs[name]
+        r = self._validate({**b, "name": name}, old)
+        if (r.get("smo") or "") != (old.get("smo") or ""):
+            if r.get("smo") and r["smo"] != old.get("smo_on") and self.state(name).get("phase") in ("deploying", "healthy", "degraded"):
+                raise Busy(f"{name} is connected to the SMO on {self.smos.label(old.get('smo_on') or '')}: stop it first, then choose another SMO and deploy")
+            self._move_pm(old, r)
+        with self.rec_lock:
+            recs = self._records()
+            if name not in recs:
+                raise ValueError("no such RAN")
+            r.pop("smo_on", None)
+            recs[name] = {**r, **({"smo_on": recs[name]["smo_on"]} if recs[name].get("smo_on") else {})}
+            self._save_records(recs)
+        return self.public(recs[name])
+
+    def _move_pm(self, old: dict, r: dict) -> None:
+        if not r["pm_target"] or r["pm_target"] != old.get("pm_target"):
+            return
+        try:
+            was, now = self._smo_of(old, 30), self._smo_of({k: v for k, v in r.items() if k != "smo_on"}, 30)
+        except NoSmo:
+            return
+        if was and now and was["name"] != now["name"] and urlparse(r["pm_target"]).hostname == was["address"]:
+            pm = discover.pm_consumer(*self.smos.side(now))
+            r["pm_target"] = pm["url"] if pm else ""
+            self.event(r["name"], "info", f"the SMO is now the one on {now['address']}: PM consumer {r['pm_target'] or '(none there)'}")
 
     def remove_ran(self, name: str, user: str = "admin") -> None:
         recs = self._records()
@@ -294,40 +361,54 @@ class Integrator:
         if self.state(name).get("phase") not in ("idle", "failing") or (self.job and self.job.ran == name):
             raise Busy("stop the RAN first")
         Path(recs[name]["kubeconfig"]).unlink(missing_ok=True)
-        recs.pop(name)
-        self._save_records(recs)
+        with self.rec_lock:
+            recs = self._records()
+            recs.pop(name, None)
+            self._save_records(recs)
         (self.cfg.state_dir / "state" / f"{name}.json").unlink(missing_ok=True)
 
     # ---- SDNC -----------------------------------------------------------------------------------------------------
     def _put_node(self, ran: dict) -> tuple[int, str]:
+        cfg, w = self._side(ran)
         node = {"node-id": ran["name"], "netconf-node-topology:host": ran["node_ip"], "netconf-node-topology:port": ran["netconf_node_port"],
                 "netconf-node-topology:username": self.cfg.netconf_user, "netconf-node-topology:password": self.cfg.netconf_password, **NODE_FIELDS}
-        return self.w.http("PUT", hops.node_url(self.cfg, ran["name"]), self.cfg.sdnc_user, self.cfg.sdnc_password,
-                           json.dumps({"network-topology:node": [node]}), "application/yang-data+json", timeout=30)
+        return w.http("PUT", hops.node_url(cfg, ran["name"]), cfg.sdnc_user, cfg.sdnc_password,
+                      json.dumps({"network-topology:node": [node]}), "application/yang-data+json", timeout=30)
 
     def _delete_node(self, ran: dict) -> tuple[int, str]:
-        return self.w.http("DELETE", hops.node_url(self.cfg, ran["name"]), self.cfg.sdnc_user, self.cfg.sdnc_password, timeout=30)
+        cfg, w = self._side(ran)
+        return w.http("DELETE", hops.node_url(cfg, ran["name"]), cfg.sdnc_user, cfg.sdnc_password, timeout=30)
 
     def _put_pm_job(self, ran: dict) -> tuple[int, str]:
         target = ran.get("pm_target") or ""
         attrs = {"administrativeState": "UNLOCKED" if target else "LOCKED", "performanceMetrics": PM_METRICS, "granularityPeriod": 1,
                  "streamTarget": target or "http://pm-consumer-not-set.invalid/"}
         body = {"_3gpp-nr-nrm-gnbcucpfunction:PerfMetricJob": [{"id": hops.dn(ran)["job"], "attributes": attrs}]}
-        return self.w.http("PUT", hops.mount_url(self.cfg, ran["name"], hops.job_path(ran)), self.cfg.sdnc_user, self.cfg.sdnc_password,
-                           json.dumps(body), "application/yang-data+json", timeout=30)
+        cfg, w = self._side(ran)
+        return w.http("PUT", hops.mount_url(cfg, ran["name"], hops.job_path(ran)), cfg.sdnc_user, cfg.sdnc_password,
+                      json.dumps(body), "application/yang-data+json", timeout=30)
 
     def set_pm_target(self, name: str, target: str, user: str = "admin") -> dict:
         r = self.update_ran(name, {"pm_target": target}, user)
         applied = None
         if self.state(name).get("phase") in ("healthy", "degraded"):
-            st, text = self._put_pm_job(r)
+            st, text = self._put_pm_job(self.ran(name))
             applied = {"status": st, "ok": 200 <= st < 300, "detail": "" if 200 <= st < 300 else dg.short(text)}
             self.event(name, "info", f"PM consumer set to {target or '(none)'} by {user}; SDNC answered {st}")
         return {"ran": r, "applied": applied}
 
     # ---- read: check, status --------------------------------------------------------------------------------------
     def check(self, name: str) -> dict:
-        return preflight.run(self.cfg, self.w, self.ran(name), list(self._records().values()))
+        return self._preflight(self.ran(name))
+
+    def _preflight(self, ran: dict) -> dict:
+        want, rans = {k: v for k, v in ran.items() if k != "smo_on"}, list(self._records().values())
+        try:
+            smo = self._smo_of(want, 100)
+        except NoSmo as e:
+            return preflight.run(self.cfg, self.w, ran, rans, no_smo=str(e))
+        cfg, w = self.smos.side(smo) if smo else (self.cfg, self.w)
+        return preflight.run(cfg, w, ran, rans, smo)
 
     def status(self, name: str) -> dict:
         r = self.ran(name)
@@ -343,7 +424,7 @@ class Integrator:
         r = self.ran(name)
         if self.job and self.job.ran == name:
             raise Busy("a job is running for this RAN")
-        lk = hops.Look(self.cfg, self.w, r, self.sleep, self.clock)
+        lk = hops.Look(*self._side(r, 30), r, self.sleep, self.clock)
         h = hops.run(lk, deep=deep, previous_sent=(self.state(name).get("pm_sent")))
         self._record_hops(name, h)
         st = self.state(name)
@@ -418,7 +499,7 @@ class Integrator:
         self._set(name, phase="deploying", since=self.clock(), reason="", fix="", attempts=[], hops=[])
         self.event(name, "info", f"deploy started by {job.user} ({cycles} attempt(s))")
         job.step("Check")
-        report = preflight.run(self.cfg, self.w, ran, list(self._records().values()))
+        report = self._preflight(ran)
         for c in report["checks"]:
             job.log(f"  [{c['state']:7}] {c['title']}: {c['found']}" + (f"  -> {c['fix']}" if c["fix"] and c["state"] != "ok" else ""))
         if not report["ok"]:
@@ -426,6 +507,14 @@ class Integrator:
             self._fail(name, f"{bad['title']}: {bad['found']}", bad["fix"], [])
             job.log("a blocker: nothing was changed")
             return False
+        if self.smos.dynamic:
+            smo, was = self.smos.pick(ran.get("smo") or ""), ran.get("smo_on")
+            if was and was != smo["name"]:
+                cycles = self.cfg.max_cycles
+                job.log(f"registered on the SMO on {self.smos.label(was)} before: DELETE node there -> {self._delete_node(ran)[0] or 'no answer'}")
+            ran = {**ran, "smo_on": smo["name"]}
+            self._register_on(name, smo["name"])
+            job.log(f"the SMO: {smo['address']}")
         attempts: list[dict] = []
         last: dict | None = None
         for n in range(1, cycles + 1):
@@ -461,8 +550,8 @@ class Integrator:
 
     def _attempt(self, job: Job, ran: dict) -> dict | None:
         """One attempt. -> None when every check passed, else the hop that is the first broken link."""
-        cfg, name = self.cfg, ran["name"]
-        lk = hops.Look(cfg, self.w, ran, self.sleep, self.clock)
+        (cfg, w), name = self._side(ran), ran["name"]
+        lk = hops.Look(cfg, w, ran, self.sleep, self.clock)
 
         job.step("Apply: the NETCONF server and the O1 adapter on the RAN's cluster")
         rc, out = self.w.kubectl(ran, "apply -f -", manifests.render_json(cfg, ran), timeout=60)
@@ -475,14 +564,14 @@ class Integrator:
             return hops.hop("pod", "problem", "kubectl apply failed: " + dg.short(out, 160), "the manifests are applied", diag=diag)
 
         job.step("Start: wait for both containers")
-        p = self._wait(job, lambda: hops.check_pod(hops.Look(cfg, self.w, ran, self.sleep, self.clock)), cfg.pod_ready_s, early=self._pod_gives_up)
+        p = self._wait(job, lambda: hops.check_pod(hops.Look(cfg, w, ran, self.sleep, self.clock)), cfg.pod_ready_s, early=self._pod_gives_up)
         if p["state"] != "ok":
             return p
         job.log(p["found"])
 
         job.step("Adapter: connected to its NETCONF server and to the gNB")
         gnb_ok = hops.check_ran(lk)["state"] == "ok"
-        a = self._wait(job, lambda: hops.check_adapter(hops.Look(cfg, self.w, ran, self.sleep, self.clock), gnb_ok), cfg.adapter_s)
+        a = self._wait(job, lambda: hops.check_adapter(hops.Look(cfg, w, ran, self.sleep, self.clock), gnb_ok), cfg.adapter_s)
         if a["state"] != "ok":
             return a
         job.log(a["found"])
@@ -492,7 +581,7 @@ class Integrator:
         job.log(f"PUT node {name} -> {st} {dg.short(text, 80)}")
         if st == 0 or st >= 300:
             return hops.hop("mount", "problem", f"SDNC answered {st or 'nothing'} to the registration", "the node is accepted", dg.short(text), dg.mount(st, None, text))
-        m = self._wait(job, lambda: hops.check_mount(hops.Look(cfg, self.w, ran, self.sleep, self.clock)), cfg.mount_s)
+        m = self._wait(job, lambda: hops.check_mount(hops.Look(cfg, w, ran, self.sleep, self.clock)), cfg.mount_s)
         if m["state"] != "ok":
             return m
         job.log(m["found"])
@@ -510,7 +599,7 @@ class Integrator:
         job.step("Verify: every check along the data path")
         t0 = self.clock()
         while True:
-            h = hops.run(hops.Look(cfg, self.w, ran, self.sleep, self.clock), deep=True)
+            h = hops.run(hops.Look(cfg, w, ran, self.sleep, self.clock), deep=True)
             bad = hops.first_not_ok(h)
             for x in h:
                 job.log(f"  [{x['state']:7}] {x['title']}: {x['found']}")
@@ -557,14 +646,15 @@ class Integrator:
         if problem["id"] in ("mount", "cm") and n >= 1:
             job.log(f"  the mount did not hold: restart SDNC ({self.cfg.sdnc_pod}), the last resort")
             self.event(name, "fix", f"restarting {self.cfg.sdnc_pod}")
-            rc, out = self.w.smo_kubectl(f"-n {self.cfg.sdnc_namespace} delete pod {self.cfg.sdnc_pod} --wait=false", 60)
+            cfg, w = self._side(ran)
+            rc, out = w.smo_kubectl(f"-n {self.cfg.sdnc_namespace} delete pod {self.cfg.sdnc_pod} --wait=false", 60)
             job.log("  " + dg.short(out, 160))
             t0 = self.clock()
             while self.clock() - t0 < 600:
                 self.sleep(10)
-                rc, out = self.w.smo_kubectl(f"-n {self.cfg.sdnc_namespace} get pod {self.cfg.sdnc_pod} -o jsonpath={{.status.containerStatuses[0].ready}}", 30)
+                rc, out = w.smo_kubectl(f"-n {self.cfg.sdnc_namespace} get pod {self.cfg.sdnc_pod} -o jsonpath={{.status.containerStatuses[0].ready}}", 30)
                 if rc == 0 and out.strip() == "true":
-                    st2, _ = self.w.http("GET", f"{self.cfg.sdnc_url}{hops.TOPO}", self.cfg.sdnc_user, self.cfg.sdnc_password, timeout=15)
+                    st2, _ = w.http("GET", f"{cfg.sdnc_url}{hops.TOPO}", cfg.sdnc_user, cfg.sdnc_password, timeout=15)
                     if st2 == 200:
                         job.log("  SDNC is back")
                         break
@@ -586,26 +676,46 @@ class Integrator:
     def _stop(self, job: Job, ran: dict) -> bool:
         name = ran["name"]
         job.step("Remove the node from SDNC")
-        st, text = self._delete_node(ran)
-        job.log(f"DELETE node {name} -> {st}")
+        try:
+            st, text = self._delete_node(ran)
+            job.log(f"DELETE node {name} -> {st}")
+            on = ran.get("smo_on") and self.smos.known(ran["smo_on"])
+            if st == 0 and on and on.get("gone"):
+                st = 404
+                job.log(f"  the SMO on {on['address']} is no longer installed: its node went with it")
+        except NoSmo as e:
+            st = 404
+            job.log(f"  no node to remove: {e}")
         job.step("Remove the O1 pod and its port")
         rc = self._remove_pod(job, ran)
         ok = rc == 0 and st in (200, 204, 404)
         self._set(name, phase="idle" if ok else "failing", since=self.clock(), reason="" if ok else "could not remove everything; see the job's log",
                   fix="", healthy_once=False, hops=[], attempts=[], pm_sent=None)
+        if ok:
+            self._register_on(name, "")
         self.event(name, "info", f"stopped by {job.user}")
         return ok
 
     # ---- watch ----------------------------------------------------------------------------------------------------
     def watch_once(self) -> None:
         """One look at every RAN that is up. After the first success a RAN is only watched, never repaired."""
+        self.smos.refresh()
         for r in list(self._records().values()):
             name = r["name"]
             st = self.state(name)
             if st.get("phase") not in ("healthy", "degraded") or (self.job and self.job.ran == name):
                 continue
-            h = hops.run(hops.Look(self.cfg, self.w, r, self.sleep, self.clock), deep=False, previous_sent=st.get("pm_sent"))
+            try:
+                cfg, w = self._side(r, 30)
+            except NoSmo as e:
+                if st["phase"] != "degraded":
+                    self._set(name, phase="degraded", since=self.clock(), reason=str(e), fix="Choose this RAN's SMO in its settings.")
+                    self.event(name, "problem", f"degraded: {e}")
+                continue
+            h = hops.run(hops.Look(cfg, w, r, self.sleep, self.clock), deep=False, previous_sent=st.get("pm_sent"))
             self._record_hops(name, h)
+            if self.smos.dynamic and not r.get("smo_on") and any(x["id"] == "mount" and x["state"] == "ok" for x in h):
+                self._register_on(name, self._smo_of(r)["name"])
             bad = hops.first_problem(h)
             n = st.get("bad_looks", 0)
             if bad:
@@ -637,7 +747,11 @@ class Integrator:
         for j in out["jobs"]:
             pth = self.cfg.state_dir / "jobs" / j["id"] / "log"
             j["log_tail"] = pth.read_text(errors="replace")[-6000:] if pth.exists() else ""
-        lk = hops.Look(self.cfg, self.w, r, self.sleep, self.clock)
+        try:
+            side = self._side(r, 30)
+        except NoSmo:
+            side = (self.cfg, self.w)
+        lk = hops.Look(*side, r, self.sleep, self.clock)
         out["hops"] = hops.run(lk, deep=False)
         pod = (lk.pod() or {}).get("pod")
         if pod:

@@ -17,15 +17,18 @@ import urllib.request
 
 from . import wsprobe
 from .config import Config
-from .runner import Runner
+from .runner import RemoteRunner, Runner
 
 
 class World:
-    def __init__(self, cfg: Config):
-        self.cfg = cfg
+    def __init__(self, cfg: Config, smo: dict | None = None):
+        self.cfg, self.smo = cfg, smo
         self._sdnc = (0.0, None)          # (when it was looked up, (user, password) or None): see sdnc_login
         self._sdnc_lock = threading.Lock()
         self.sdnc_login_why = ""          # why the SMO's login could not be read, for the check that then gets a 401
+
+    def at(self, cfg: Config, smo: dict) -> "World":
+        return World(cfg, smo)
 
     # ---- kubectl --------------------------------------------------------------------------------------------------
     def kubectl(self, ran: dict, args: str, input_text: str | None = None, timeout: int = 60) -> tuple[int, str]:
@@ -39,7 +42,11 @@ class World:
         return Runner().run(cmd, timeout)
 
     def smo_kubectl(self, args: str, timeout: int = 60) -> tuple[int, str]:
-        """kubectl on this server's own cluster (the SMO): only to restart SDNC as the last resort of the heal."""
+        """kubectl on the SMO's cluster, on this server or another."""
+        s = self.smo
+        if s and not s["host"]:
+            return RemoteRunner({"target": f"{s['user']}@{s['address']}", "port": s["port"], "key": f"{self.cfg.ssh_dir}/id_ed25519",
+                                 "known_hosts": f"{self.cfg.ssh_dir}/known_hosts"}).run(f"kubectl {args}", timeout)
         env = {"KUBECONFIG": self.cfg.smo_kubeconfig} if self.cfg.smo_kubeconfig else {}
         return Runner(env).run(f"kubectl {args}", timeout)
 
@@ -97,9 +104,17 @@ class World:
         """The TOSSI RAN deploy agent (/api/deploy<path>, with its token). -> (status, JSON answer or the reason as text); 0: no answer."""
         if not self.cfg.ran_deploy_url:
             return 0, "the RAN deploy agent is not known to the O1 agent (TOSSI_O1_RAN_DEPLOY_URL)"
-        req = urllib.request.Request(f"{self.cfg.ran_deploy_url}/api/deploy{path}", method=method,
-                                     data=json.dumps(body).encode() if body is not None else None)
-        req.add_header("Authorization", f"Bearer {self.cfg.ran_deploy_token}")
+        return self._agent(f"{self.cfg.ran_deploy_url}/api/deploy{path}", self.cfg.ran_deploy_token, method, body, timeout)
+
+    def smo_agent(self, method: str, path: str, body: dict | None = None, timeout: int = 60) -> tuple[int, object]:
+        if not self.cfg.smo_deploy_url:
+            return 0, "the SMO deploy agent is not known to the O1 agent (TOSSI_O1_SMO_DEPLOY_URL)"
+        return self._agent(f"{self.cfg.smo_deploy_url}/api/smo{path}", self.cfg.smo_deploy_token, method, body, timeout)
+
+    @staticmethod
+    def _agent(url: str, token: str, method: str, body: dict | None, timeout: int) -> tuple[int, object]:
+        req = urllib.request.Request(url, method=method, data=json.dumps(body).encode() if body is not None else None)
+        req.add_header("Authorization", f"Bearer {token}")
         if body is not None:
             req.add_header("Content-Type", "application/json")
         try:

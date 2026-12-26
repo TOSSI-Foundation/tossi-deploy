@@ -659,5 +659,217 @@ class NoShellWords(unittest.TestCase):
         self.assertIn("--kubeconfig '/k f' --context 'a b'", seen[0])
 
 
+class WhichSmo(unittest.TestCase):
+
+    HOST = {"name": "host", "address": "192.168.1.113", "user": "", "port": 22, "host": True, "kind": "has-ran"}
+    FIVE = {"name": "192-168-1-115", "address": "192.168.1.115", "user": "five", "port": 22, "host": False, "kind": "ours", "phase": "healthy"}
+    SIX = {"name": "192-168-1-116", "address": "192.168.1.116", "user": "six", "port": 22, "host": False, "kind": "ours", "phase": "healthy"}
+
+    def agent(self, *servers, **cfg):
+        d, w = agent(smo_deploy_url="http://smo", **cfg)
+        w.servers = list(servers)
+        return d, w
+
+    @staticmethod
+    def again(d):
+        d.smos._at = d.smos._tried = None
+
+    @staticmethod
+    def row(rep, id_):
+        return next(c for c in rep["checks"] if c["id"] == id_)
+
+    def test_the_only_smo_is_used_wherever_it_is(self):
+        d, w = self.agent(self.HOST, self.FIVE)
+        d.add_ran(RAN)
+        rep = d.check("ran1")
+        self.assertTrue(rep["ok"], rep)
+        self.assertIn("192.168.1.115: healthy", self.row(rep, "smo")["found"])
+        self.assertIn("192.168.1.115:30267", self.row(rep, "sdnc")["found"])
+        self.assertIn("192.168.1.115", self.row(rep, "ves")["found"])
+        st = deployed(d)
+        self.assertEqual(st["phase"], "healthy", st["reason"])
+        cmd = w.manifests[0]["spec"]["template"]["spec"]["containers"][1]["command"]
+        self.assertEqual(cmd[cmd.index("--ves_host") + 1], "192.168.1.115")
+        asked = [x for x in w.smos["192-168-1-115"].asked if x.startswith("PUT ")]
+        self.assertTrue(asked and all("//192.168.1.115:30267/" in x for x in asked), asked)
+        self.assertEqual(st["ran"]["connects_to"], {"name": "192-168-1-115", "address": "192.168.1.115", "why": ""})
+
+    def test_the_settings_password_is_only_for_the_smo_on_this_server(self):
+        d, w = self.agent({**self.HOST, "kind": "ours", "phase": "healthy"}, self.FIVE)
+        d.smo_choices()
+        here, there = (d.smos.side(d.smos.pick(n))[0] for n in ("host", "192-168-1-115"))
+        self.assertEqual((here.sdnc_password, here.sdnc_url, here.ves_host), ("pw", "http://127.0.0.1:30267", "192.168.1.114"))
+        self.assertEqual((there.sdnc_password, there.sdnc_url, there.ves_host), ("", "http://192.168.1.115:30267", "192.168.1.115"))
+
+    def test_with_several_smos_one_must_be_chosen(self):
+        d, w = self.agent(self.FIVE, self.SIX)
+        d.add_ran(RAN)
+        st = deployed(d)
+        self.assertEqual(st["phase"], "failing")
+        self.assertIn("choose one of 192.168.1.115, 192.168.1.116", st["reason"])
+        self.assertEqual(w.manifests, [])
+        d.update_ran("ran1", {"smo": "192-168-1-116"})
+        self.assertEqual(deployed(d)["phase"], "healthy")
+        self.assertTrue(any(x.startswith("PUT ") for x in w.smos["192-168-1-116"].asked))
+        self.assertNotIn("192-168-1-115", w.smos)
+
+    def test_two_rans_can_be_on_two_smos(self):
+        d, w = self.agent(self.FIVE, self.SIX)
+        d.add_ran({**RAN, "smo": "192-168-1-115"})
+        d.add_ran({**RAN, "name": "ran2", "smo": "192-168-1-116"})
+        for n, a in (("ran1", "192.168.1.115"), ("ran2", "192.168.1.116")):
+            self.assertIn(a, self.row(d.check(n), "sdnc")["found"])
+
+    def test_a_choice_that_is_not_there_is_refused(self):
+        d, w = self.agent(self.HOST, self.FIVE)
+        with self.assertRaisesRegex(ValueError, "no SMO on 192-168-1-116"):
+            d.add_ran({**RAN, "smo": "192-168-1-116"})
+        with self.assertRaisesRegex(ValueError, "no SMO on 192.168.1.113|no SMO on host"):
+            d.add_ran({**RAN, "smo": "host"})
+        with self.assertRaises(ValueError):
+            d.add_ran({**RAN, "smo": "x; id"})
+        self.assertEqual(d.rans(), [])
+
+    def test_a_connected_ran_keeps_its_smo_when_another_is_installed(self):
+        d, w = self.agent(self.FIVE)
+        d.add_ran(RAN)
+        deployed(d)
+        w.servers.append(self.SIX)
+        self.again(d)
+        self.assertEqual(len(d.smo_choices()), 2)
+        d.watch_once()
+        self.assertEqual(d.status("ran1")["phase"], "healthy")
+        self.assertEqual(d.status("ran1")["ran"]["connects_to"]["address"], "192.168.1.115")
+        with self.assertRaisesRegex(Busy, "192.168.1.115: stop it first"):
+            d.update_ran("ran1", {"smo": "192-168-1-116"})
+
+    def test_after_a_stop_it_can_move_to_another_smo_with_its_pm_consumer(self):
+        d, w = self.agent(self.FIVE, self.SIX)
+        w.smo_services = [RAPP]
+        d.add_ran({**RAN, "smo": "192-168-1-115", "pm_target": "http://192.168.1.115:30892/pm"})
+        deployed(d)
+        d.stop("ran1")
+        d.join()
+        self.assertNotIn("smo_on", d.ran("ran1"))
+        r = d.update_ran("ran1", {"smo": "192-168-1-116"})
+        self.assertEqual(r["pm_target"], "http://192.168.1.116:30892/pm")
+        d.update_ran("ran1", {"pm_target": "http://10.0.0.9:1/pm"})
+        self.assertEqual(d.update_ran("ran1", {"smo": "192-168-1-115"})["pm_target"], "http://10.0.0.9:1/pm")
+
+    def test_a_failed_ran_moved_to_another_smo_leaves_no_node_on_the_first(self):
+        d, w = self.agent(self.FIVE, self.SIX)
+        d.add_ran({**RAN, "smo": "192-168-1-115"})
+        w.mount_stuck, w.restart_cures = 1, False
+        self.assertEqual(deployed(d)["phase"], "failing")
+        w.mount_stuck = 0
+        d.update_ran("ran1", {"smo": "192-168-1-116"})
+        five = w.smos["192-168-1-115"].asked
+        five.clear()
+        self.assertEqual(deployed(d)["phase"], "healthy")
+        self.assertEqual([x.split()[0] for x in five], ["DELETE"])
+        self.assertEqual(d.ran("ran1")["smo_on"], "192-168-1-116")
+
+    def test_sdnc_is_restarted_on_the_rans_own_smo(self):
+        d, w = self.agent(self.FIVE, self.SIX)
+        d.add_ran({**RAN, "smo": "192-168-1-116"})
+        w.mount_stuck = 1
+        self.assertEqual(deployed(d)["phase"], "healthy")
+        self.assertTrue(any("delete pod onap-sdnc-0" in x for x in w.smos["192-168-1-116"].asked))
+
+    def test_the_smo_deploy_agent_off_does_not_blind_the_watch_even_after_a_restart(self):
+        d, w = self.agent(self.FIVE)
+        d.add_ran(RAN)
+        deployed(d)
+        w.smo_agent_down = True
+        d2 = Integrator(d.cfg, w, sleep=w.sleep, clock=w.clock)
+        d2.watch_once()
+        self.assertEqual(d2.status("ran1")["phase"], "healthy")
+        self.assertTrue(d2.check("ran1")["ok"])
+
+    def test_no_answer_and_nothing_known_is_said(self):
+        d, w = self.agent(self.FIVE)
+        w.smo_agent_down = True
+        d.add_ran(RAN)
+        self.assertIn("SMO deploy agent did not answer", self.row(d.check("ran1"), "smo")["found"])
+        self.assertIn("did not answer", d.rans()[0]["connects_to"]["why"])
+
+    def test_before_the_first_answer_it_says_it_is_looking(self):
+        d, w = self.agent(self.FIVE)
+        d.smos._ask = None
+        w.smo_agent = lambda *a, **k: threading.Event().wait(1) or (0, "")
+        d.smos.refresh()
+        with self.assertRaisesRegex(ValueError, "still looking"):
+            d.smos.pick()
+
+    def test_no_smo_anywhere_is_a_blocker(self):
+        d, w = self.agent(self.HOST)
+        d.add_ran(RAN)
+        rep = d.check("ran1")
+        self.assertEqual(rep["blockers"], ["smo"])
+        self.assertIn("no SMO is installed", self.row(rep, "smo")["found"])
+
+    def test_a_server_that_does_not_answer_keeps_its_smo_and_a_removed_smo_is_not_offered(self):
+        d, w = self.agent(self.FIVE)
+        d.add_ran(RAN)
+        deployed(d)
+        w.servers = [{**self.FIVE, "kind": "unreachable"}]
+        self.again(d)
+        self.assertEqual([(s["name"], s["reachable"]) for s in d.smo_choices()], [("192-168-1-115", False)])
+        w.servers = [{**self.FIVE, "kind": "shared"}]
+        self.again(d)
+        self.assertEqual(d.smo_choices(), [])
+        self.assertIn("no longer installed", d.status("ran1")["ran"]["connects_to"]["why"])
+        w.sdnc_status = 0
+        d.stop("ran1")
+        d.join()
+        self.assertEqual(d.status("ran1")["phase"], "idle")
+
+    def test_a_ran_connected_by_the_older_agent_is_tied_to_the_smo_it_is_on(self):
+        d, w = self.agent(self.FIVE)
+        d.add_ran(RAN)
+        deployed(d)
+        d._register_on("ran1", "")
+        d.watch_once()
+        self.assertEqual(d.ran("ran1")["smo_on"], "192-168-1-115")
+
+    def test_pm_consumers_are_found_on_every_smo(self):
+        d, w = self.agent(self.FIVE, self.SIX, ran_deploy_url="http://ran")
+        w.ran_gnbs, w.smo_services = [GNB], [RAPP]
+        got = d.discover()
+        self.assertEqual(got["rans"][0]["pm_target"], "")
+        self.assertEqual({k: v["url"] for k, v in got["pm_by_smo"].items()},
+                         {"192-168-1-115": "http://192.168.1.115:30892/pm", "192-168-1-116": "http://192.168.1.116:30892/pm"})
+        w.servers = [self.SIX]
+        self.again(d)
+        self.assertEqual(d.discover()["rans"][0]["pm_target"], "http://192.168.1.116:30892/pm")
+
+    def test_config_lists_the_choices_and_null_without_an_smo_deploy_agent(self):
+        d, _ = self.agent(self.HOST, self.FIVE)
+        self.assertEqual([s["address"] for s in api.route(d, "GET", "/api/o1/config", {}, {})[1]["smos"]], ["192.168.1.115"])
+        d, _ = agent()
+        self.assertIsNone(api.route(d, "GET", "/api/o1/config", {}, {})[1]["smos"])
+
+    def test_another_servers_cluster_is_reached_over_ssh_and_this_one_directly(self):
+        import o1_agent.world as wm
+        seen = []
+
+        class R:
+            def __init__(self, spec=None):
+                self.spec = spec
+
+            def run(self, cmd, timeout=600):
+                seen.append((self.spec, cmd))
+                return 0, ""
+        old, (wm.Runner, wm.RemoteRunner) = (wm.Runner, wm.RemoteRunner), (R, R)
+        try:
+            w = wm.World(Config(smo_kubeconfig="/k"))
+            w.at(w.cfg, {**self.FIVE}).smo_kubectl("get svc")
+            w.at(w.cfg, {**self.HOST}).smo_kubectl("get svc")
+        finally:
+            wm.Runner, wm.RemoteRunner = old
+        self.assertEqual((seen[0][0]["target"], seen[0][0]["key"], seen[0][1]), ("five@192.168.1.115", "/var/lib/tossi-anaf/ssh/id_ed25519", "kubectl get svc"))
+        self.assertEqual(seen[1], ({"KUBECONFIG": "/k"}, "kubectl get svc"))
+
+
 if __name__ == "__main__":
     unittest.main()

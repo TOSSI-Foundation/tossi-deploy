@@ -20,7 +20,7 @@ PM_PREFER = ("kpi-monitoring", "congestion")       # rApps that take the O1 adap
 
 def pm_consumer(cfg, w) -> dict | None:
     """An rApp on the SMO that takes PM: a NodePort Service in the rApps' namespace whose name says rapp. -> {url, rapp} or None.
-    Its address is ves_host: the address of this server that the RANs' clusters reach (the VES collector's, too)."""
+    Its address is ves_host: the SMO's address, which the RANs' clusters reach (the VES collector's, too)."""
     if not cfg.ves_host:
         return None
     rc, out = w.smo_kubectl(f"-n {cfg.pm_namespace} get svc -o json", 30)
@@ -46,13 +46,14 @@ def pm_consumer(cfg, w) -> dict | None:
     return {"url": f"http://{cfg.ves_host}:{port}/pm", "rapp": re.sub(r"-nodeport$", "", name)}
 
 
-def found(cfg, w, records: dict) -> dict:
-    """-> {"available": bool, "why": str, "rans": [form...], "pm": {url, rapp} | None}"""
+def found(cfg, w, records: dict, sides: list[tuple]) -> dict:
+    """-> {"available": bool, "why": str, "rans": [form...], "pm": {url, rapp} | None, "pm_by_smo": {smo: {url, rapp} | None}}"""
     st, ans = w.ran_agent("GET", "/o1/gnbs", timeout=60)
     if st != 200 or not isinstance(ans, dict):
         why = ans.get("detail") if isinstance(ans, dict) else ans
-        return {"available": False, "why": f"the RAN deploy agent did not answer ({why or st})", "rans": [], "pm": None}
-    pm = pm_consumer(cfg, w)
+        return {"available": False, "why": f"the RAN deploy agent did not answer ({why or st})", "rans": [], "pm": None, "pm_by_smo": {}}
+    pms = [(s, pm_consumer(c, sw)) for s, c, sw in sides]
+    pm = pms[0][1] if len(pms) == 1 else None
     used_ports = {r.get("netconf_node_port") for r in records.values()}
     taken = {r["name"] for r in records.values()}
     out = []
@@ -81,7 +82,7 @@ def found(cfg, w, records: dict) -> dict:
             "why": "" if g.get("usable") else str(g.get("why") or "the O1 pod cannot reach this gNB"),
         })
     out.sort(key=lambda x: (not x["usable"], x["name"]))
-    return {"available": True, "why": "", "rans": out, "pm": pm}
+    return {"available": True, "why": "", "rans": out, "pm": pm, "pm_by_smo": {s["name"]: p for s, p in pms if s}}
 
 
 def kubeconfig(cfg, w, server: str) -> str:

@@ -552,8 +552,9 @@ The O-RAN SC Near-RT RIC (the platform's appmgr, e2mgr, e2term, A1 and O1 mediat
 
 ## O1 integration
 
-The O1 integration agent connects a RAN to the SMO over O1 and keeps checking that it works. It runs on the **SMO server** (it reaches
-the SMO's SDNC on NodePort 30267 and its VES collector on 30417 from there), is installed by the optional `o1-agent` step
+The O1 integration agent connects a RAN to the SMO over O1 and keeps checking that it works. It runs on the **platform's
+server**, next to the other deploy agents, and reaches an SMO on that server or on any other (SDNC on NodePort 30267, the VES collector on
+30417, and the SMO's cluster over SSH with the agents' key). It is installed by the optional `o1-agent` step
 ([deps/o1](deps/o1)), and is used from the NMS, **TOSSI O1** (Overview, Setup), through `/api/o1`. `./tossi install` installs only the
 agent; it connects no RAN.
 
@@ -565,12 +566,16 @@ agent; it connects no RAN.
   `tools/onboard-ran.sh` makes it). The gNB is not restarted or reconfigured, with **one documented exception: the deep verify** writes a
   slice policy value (`RRMPolicyRatio`) through SDNC to the live gNB, waits for the gNB to acknowledge it and puts the old value back. The
   NMS asks an admin to confirm it.
+- **Which SMO:** the agent asks the SMO deploy agent which servers have an SMO; no address is configured. With one SMO every RAN uses it.
+  With several, each RAN's SMO is chosen on the Setup page (`smo` in `/api/o1/rans`), and a deploy without a choice stops at the check. A
+  connected RAN stays on its SMO: stop it, choose another, deploy.
 - **Next to the RAN rule:** the only thing it puts on a RAN's cluster is the O1 pod. The SMO and the Near-RT RIC are never installed on
   a server that runs the RAN (their agents refuse one).
-- **Settings:** `/etc/tossi/o1-agent.env` (root only: the token, `TOSSI_O1_SDNC_PASSWORD`, `TOSSI_O1_VES_HOST`). If `o1-agent/start.sh`
+- **Settings:** `/etc/tossi/o1-agent.env` (root only: the tokens, and `TOSSI_O1_SDNC_PASSWORD` and `TOSSI_O1_VES_HOST`, which are
+  only about an SMO on this server). If `o1-agent/start.sh`
   already runs the agent, the playbook takes the same unit name over, keeps that file and adopts its token, and the agent's state in
-  `/var/lib/tossi/o1-agent` (the RANs and their kubeconfigs) stays. Set the SMO's SDNC password in that file (or `o1_agent.sdnc_password` in
-  `vars/local.yml`) before the first deploy of a RAN.
+  `/var/lib/tossi/o1-agent` (the RANs and their kubeconfigs) stays. No SDNC password needs setting: the agent reads it from
+  the SMO's own Secret (`o1_agent.sdnc_password` in `vars/local.yml` overrides it for an SMO on this server).
 - **Copy it in for a release:** `rsync -a nms185/o1-agent/ <release>/o1/o1-agent/` (the folder is gitignored, like `smo/`).
 
 ## Known gaps

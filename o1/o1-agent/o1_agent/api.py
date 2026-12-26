@@ -2,13 +2,16 @@
 # SPDX-License-Identifier: Apache-2.0
 """The O1 integration agent's HTTP API, under /api/o1/ (the NMS reaches it through its proxy, with this agent's token).
 
-  GET    /api/o1/config                     the images, the example consumer address, what a RAN needs (to fill the "add a RAN" form)
+  GET    /api/o1/config                     the images, the example consumer address, what a RAN needs (to fill the "add a RAN" form), and
+                                            the SMOs a RAN can connect to (smos: [{name, address, phase, ours, reachable}], from the SMO
+                                            deploy agent; null: no such agent, the settings name the SMO)
   GET    /api/o1/rans                       every RAN, with its phase
   GET    /api/o1/discover                   the gNBs the RAN deploy agent sees, each a ready "add a RAN" form (nothing to type or paste)
-  POST   /api/o1/rans                       {name, kubeconfig, node_ip, ws_host, ws_port?, pm_target?, netconf_node_port?} add one;
+  POST   /api/o1/rans                       {name, kubeconfig, node_ip, ws_host, ws_port?, pm_target?, netconf_node_port?, smo?} add one;
+                                            smo: a name from smos; empty: automatic, the only SMO there is
                                             {..., server, stack?, ws_in_cluster?} and no kubeconfig: a RAN from /discover, its access
                                             made by the RAN deploy agent
-  PUT    /api/o1/rans/<name>                {node_ip?, ws_host?, ws_port?, pm_target?} change its settings
+  PUT    /api/o1/rans/<name>                {node_ip?, ws_host?, ws_port?, pm_target?, smo?} change its settings (smo: 409 while the RAN is connected)
   DELETE /api/o1/rans/<name>                forget a RAN that is stopped
   GET    /api/o1/rans/<name>/status         phase (idle | deploying | healthy | degraded | failing), the checks along the data path,
                                             the first broken link with its cause and fix, the timeline
@@ -54,6 +57,7 @@ def route(d: Integrator, method: str, path: str, q: dict, body: dict) -> tuple[i
                          "pm_help": "The address an rApp (or any consumer) listens on for the RAN's performance data: it must be reachable from the "
                                     "RAN's cluster. The adapter POSTs one JSON envelope per second to it. Leave it empty to set none: PM is then off.",
                          "discover": bool(d.cfg.ran_deploy_url),
+                         "smos": d.smo_choices() if d.smos.dynamic else None, "smos_why": d.smos.why,
                          "needs": ["the RAN's gNB with remote_control enabled (port 8001), reachable from the RAN's cluster",
                                    "access to the RAN's cluster: made by the RAN deploy agent for a RAN the agent found, else a kubeconfig "
                                    "the onboarding script makes (tools/onboard-ran.sh)",
