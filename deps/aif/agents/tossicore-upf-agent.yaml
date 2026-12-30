@@ -1,0 +1,14 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
+name: tossicore-upf-agent
+display_name: "TOSSI Core UPF Agent"
+provider: custom
+
+scope:
+  - anaf.tossicore_upf_agent.namespace
+  - anaf.tossicore_upf_agent.api
+
+max_delegation_depth: 1
+delegation_expires_hours: 8760
+owner: tossi-nms@tossi.local

@@ -131,6 +131,28 @@ tossi-nms-uninstall:
 TossiANAF-uninstall:
 	ansible-playbook -i $(HOSTS_INI_FILE) $(TOSSI_ROOT_DIR)/deps/TossiANAF/TossiANAF.yml --tags uninstall \
 		--extra-vars "ROOT_DIR=$(ROOT_DIR)" --extra-vars $(EXTRA_VARS)
+STATE ?= /var/lib/tossi/deploy/platform
+tossi-aif-install: export TOSSI_NMS_AIF_JOB = install
+tossi-aif-uninstall: export TOSSI_NMS_AIF_JOB = uninstall
+tossi-aif-restart: export TOSSI_NMS_AIF_JOB = restart
+tossi-aif-agent: export TOSSI_NMS_AIF_JOB = agent
+tossi-aif-test: export TOSSI_NMS_AIF_JOB = test
+tossi-aif-install:
+	ansible-playbook -i $(HOSTS_INI_FILE) $(TOSSI_ROOT_DIR)/deps/aif/aif.yml --tags install \
+		--extra-vars "ROOT_DIR=$(ROOT_DIR)" --extra-vars $(EXTRA_VARS) --extra-vars "aif_state=$(STATE) aif_out=/proc/$$$$/fd/1"
+tossi-aif-uninstall:
+	ansible-playbook -i $(HOSTS_INI_FILE) $(TOSSI_ROOT_DIR)/deps/aif/aif.yml --tags uninstall \
+		--extra-vars "ROOT_DIR=$(ROOT_DIR)" --extra-vars $(EXTRA_VARS)
+tossi-aif-restart:
+	ansible-playbook -i $(HOSTS_INI_FILE) $(TOSSI_ROOT_DIR)/deps/aif/aif.yml --tags restart \
+		--extra-vars "ROOT_DIR=$(ROOT_DIR)" --extra-vars $(EXTRA_VARS)
+tossi-aif-agent:
+	ansible-playbook -i $(HOSTS_INI_FILE) $(TOSSI_ROOT_DIR)/deps/aif/aif.yml --tags agent \
+		--extra-vars "ROOT_DIR=$(ROOT_DIR)" --extra-vars $(EXTRA_VARS) --extra-vars "aif_state=$(STATE) aif_action=$(ACTION) aif_agent=$(AGENT)"
+tossi-aif-test:
+	@$(TOSSI_ROOT_DIR)/deps/aif/files/test.sh "$(STATE)"
+tossi-aif-stop:
+	@$(TOSSI_ROOT_DIR)/deps/aif/files/stop.sh "$(KIND)" "$(STATE)"
 
 
 

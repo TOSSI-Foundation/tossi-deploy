@@ -1,0 +1,14 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
+name: master-agent
+display_name: "TOSSI Master Agent"
+provider: custom
+
+scope:
+  - anaf.master_agent.namespace
+  - anaf.master_agent.api
+
+max_delegation_depth: 1
+delegation_expires_hours: 8760
+owner: tossi-nms@tossi.local

@@ -1,0 +1,334 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
+- name: AIF for the TOSSI Agents
+  hosts: master_nodes[0]
+  gather_facts: false
+  become: true
+  environment: {HOME: /root, TOSSI_NMS_AIF_JOB: "{{ lookup('env', 'TOSSI_NMS_AIF_JOB') }}"}
+  vars:
+    kubectl: kubectl --kubeconfig /etc/kubernetes/admin.conf
+    ns: "{{ TossiANAF.namespace }}"
+    base: /var/lib/tossi-nms-aif
+    home: "{{ base }}/home"
+    gateway_says: "{{ kubectl }} get --raw /api/v1/namespaces/{{ ns }}/services/toolgateway:8181/proxy/"
+    notice: "{{ kubectl }} -n {{ ns }} annotate pods --all --overwrite tossi.org/aif=$(date +%s) >/dev/null 2>&1 || true"
+    live: out={{ aif_out | default('/dev/null') }}; [ -w "$out" ] || out=/dev/null; set -o pipefail
+    pod_roles: [master-agent, infra-agent, tossicore-cp-agent, tossicore-upf-agent, ran-layers-agent]
+    host_roles: {smo-ops-agent: 19096, ran-deploy-agent: 19097}
+    ask_aif: >-
+      import sys; from TossiANAF_core import toolgateway as t; t.AIF_ENV = sys.argv[1];
+      sys.exit((t.identified("aif-check", {}, (sys.argv[2:] or ["host-privileged"])[0]) if t._aif() else "there are no AIF credentials") or None)
+    find_address: |
+      openssl x509 -in {{ home }}/gateway/tls/server.crt -noout -ext subjectAltName |
+        grep -oP 'IP Address:\K[^,\s]+' | grep -vx 127.0.0.1 | head -1 | grep . ||
+        { echo "the AIF gateway's certificate names no address of this server"; exit 1; }
+    provisioner:
+      AIF_IDENTITY_URL: https://localhost:18082
+      AIF_IDENTITY_CLIENT_CERT: "{{ home }}/identity-service/tls/client.crt"
+      AIF_IDENTITY_CLIENT_KEY: "{{ home }}/identity-service/tls/client.key"
+      AIF_IDENTITY_CA: "{{ home }}/identity-service/tls/client-ca.crt"
+    mounted_paths: >-
+      printf '%s\n' AGENT_CERT_PATH=/etc/aif/agent.crt AGENT_KEY_PATH=/etc/aif/agent.key GATEWAY_CA_PATH=/etc/aif/gateway.crt
+      GATEWAY_URL=https://{{ aif_ip.stdout }}:19090 >> $r/agent.env
+    secret_files: >-
+      --from-file=$r/agent.env --from-file=$r/agent.crt --from-file=$r/agent.key --from-file=gateway.crt={{ home }}/gateway/tls/server.crt
+    all_roles: "{{ pod_roles + host_roles | list }}"
+    aif_secrets: "{{ all_roles | map('regex_replace', '^', 'aif-') | join(' ') }}"
+  tasks:
+    - name: Check that no emergency stop is running
+      ansible.builtin.shell: flock -n /run/lock/tossi-nms-aif.stop true || { echo "an emergency stop of AIF is running, try again when it has finished"; exit 1; }
+      changed_when: false
+      tags: [install, restart, agent]
+
+    - name: Check that the TOSSI Agents support AIF
+      ansible.builtin.shell: |
+        [ -d "{{ aif_state | default('') }}" ] || { echo "STATE is the platform's state folder"; exit 1; }
+        said=$({{ gateway_says }} 2>&1) || { echo "the TOSSI Agents do not answer: $said"; exit 1; }
+        case "$said" in *'"aif"'*) ;; *) echo "the installed TOSSI Agents have no AIF support"; exit 1 ;; esac
+      changed_when: false
+      tags: install
+
+    - name: Check that the server has 2 GB of free memory
+      ansible.builtin.shell: |
+        here=$({{ kubectl }} get namespace tossi-nms-aif -o name --ignore-not-found) || exit 1
+        [ -n "$here" ] || awk '/^MemAvailable:/ {free = $2} END {if (free < 2097152) {
+          printf "AIF needs 2 GB of free memory, this server has %.1f GB\n", free / 1048576; exit 1}}' /proc/meminfo
+      changed_when: false
+      tags: install
+
+    - name: Turn AIF on
+      tags: install
+      block:
+        - name: Turn AIF off first
+          ansible.builtin.import_tasks: off.yml
+
+        - name: Remove an earlier AIF
+          ansible.builtin.import_tasks: remove.yml
+
+        - name: Make AIF's folder
+          ansible.builtin.file: {path: "{{ base }}", state: directory, mode: "0700"}
+
+        - name: Copy AIF from the release
+          ansible.builtin.command: >-
+            rsync -a --chown=root:root --exclude .git --exclude .env --exclude tls/ --exclude /agents/provisioned/ --exclude __pycache__
+            {{ ROOT_DIR }}/smo/tossi-aif/ {{ home }}/
+          changed_when: true
+
+        - name: Add the seven TOSSI Agents to this copy of AIF
+          ansible.builtin.copy: {src: agents/, dest: "{{ home }}/agents/platform/", mode: "0644", directory_mode: "0755"}
+
+        - name: Give this copy of AIF its own ports and folder
+          ansible.builtin.script: files/own-ports.sh {{ home }}
+          changed_when: true
+
+        - name: Check Go, which makes the agents' identities
+          ansible.builtin.shell: |
+            need=$(sed -n 's/^go \([0-9][0-9.]*\).*/\1/p' {{ home }}/cmd/provision-agents/go.mod | head -1)
+            [ -n "$need" ] || { echo "cmd/provision-agents/go.mod names no Go version"; exit 1; }
+            have=$(/usr/local/go/bin/go env GOVERSION 2>/dev/null | sed 's/^go//')
+            [ -n "$have" ] && [ "$(printf '%s\n%s\n' "$need" "$have" | sort -V | head -1)" = "$need" ] && exit 0
+            case "$(uname -m)" in x86_64) a=amd64 ;; aarch64) a=arm64 ;; *) echo "no Go build for $(uname -m)"; exit 1 ;; esac
+            case "$need" in *.*.*) ;; *) need=$need.0 ;; esac
+            curl -fsSL --retry 3 -o {{ base }}/go.tgz "https://go.dev/dl/go$need.linux-$a.tar.gz" &&
+              tar -C {{ base }} -xzf {{ base }}/go.tgz && rm -f {{ base }}/go.tgz && echo "@@CHANGED"
+          register: aif_go
+          changed_when: "'@@CHANGED' in aif_go.stdout"
+
+        - name: Make a certificate for toolgateway
+          ansible.builtin.shell: |
+            umask 077; mkdir -p {{ home }}/toolgateway-tls && cd {{ home }}/toolgateway-tls &&
+              openssl req -x509 -newkey rsa:3072 -nodes -days 3650 -subj /CN=toolgateway \
+                -addext subjectAltName=DNS:toolgateway.{{ ns }} -keyout server.key -out server.crt
+          changed_when: true
+          no_log: true
+
+        - name: Write AIF's settings
+          ansible.builtin.copy:
+            dest: "{{ base }}/vars.yml"
+            mode: "0600"
+            content: "{{ settings | to_nice_yaml }}"
+          vars:
+            settings:
+              k8s: {install: false, kubeconfig: /etc/kubernetes/admin.conf, become: false, namespace: tossi-nms-aif,
+                    release: tossi-nms-aif, pod_cidr: 10.244.0.0/16}
+              node: ""
+              data_dir: "{{ base }}/data"
+              keycloak: {management_port: 18081}
+              gateway:
+                downstream_ca_file: "{{ home }}/toolgateway-tls/server.crt"
+                env: {DOWNSTREAM_URL: "https://toolgateway.{{ ns }}:8443", TOOL_ROUTES_PATH: "", HLF_CACHE_TTL: 25s}
+
+        - name: Make new passwords for the ledger
+          ansible.builtin.shell: |
+            printf 'fabric: {ca_admin_password: "%s", provisioner_password: "%s"}\n' \
+              "$(openssl rand -hex 24)" "$(openssl rand -hex 24)" >> {{ base }}/vars.yml
+            [ "$(grep -cE '"[0-9a-f]{48}".*"[0-9a-f]{48}"' {{ base }}/vars.yml)" = 1 ]
+          changed_when: true
+          no_log: true
+
+        - name: Start the ledger, Keycloak, identity service and gateway (some minutes)
+          ansible.builtin.shell: |
+            {{ live }}
+            {{ kubectl }} -n tossi-nms-aif get pods --watch --no-headers >> "$out" 2>/dev/null &
+            trap "kill $!" EXIT
+            ansible-playbook -i inventory.ini aif.yml --tags install --skip-tags verify -e @{{ base }}/vars.yml 2>&1 |
+              tee >(sed -u '/^$/d; s/^/  /' >> "$out") &&
+              {{ kubectl }} -n tossi-nms-aif scale deploy/mcp-demo --replicas=0
+          args: {chdir: "{{ home }}/deploy", executable: /bin/bash}
+          environment: {ANSIBLE_CONFIG: "{{ home }}/deploy/ansible.cfg", ANSIBLE_CALLBACK_RESULT_FORMAT: json}
+          changed_when: true
+
+        - name: Find the address of the AIF gateway
+          ansible.builtin.shell: "{{ find_address }}"
+          register: aif_ip
+          changed_when: false
+
+        - name: Make an identity for each agent
+          ansible.builtin.shell: |
+            {{ live }}
+            PATH={{ base }}/go/bin:/usr/local/go/bin:$PATH go run . --root {{ home }} --agents-dir agents/platform/ --reprovision |
+              tee >(sed -un 's/\x1b\[[0-9;]*m//g; /^  \(─\|→\|✓\|⚠\|✗\)/p' >> "$out") || exit 1
+            for r in {{ all_roles | join(' ') }}; do
+              [ -s {{ home }}/agents/provisioned/$r/agent.env ] || { echo "AIF gave $r no identity"; exit 1; }
+            done
+          args: {chdir: "{{ home }}/cmd/provision-agents", executable: /bin/bash}
+          environment: "{{ provisioner }}"
+          changed_when: true
+
+        - name: Restart toolgateway with its certificate
+          ansible.builtin.shell: |
+            {{ kubectl }} -n {{ ns }} create secret generic aif-toolgateway \
+              --from-file={{ home }}/toolgateway-tls/server.crt --from-file={{ home }}/toolgateway-tls/server.key \
+              --from-file=ca.crt={{ base }}/data/organizations/fabric-ca/securityorg/ca-cert.pem &&
+              {{ kubectl }} -n {{ ns }} rollout restart deploy/toolgateway &&
+              {{ kubectl }} -n {{ ns }} rollout status deploy/toolgateway --timeout=300s
+          changed_when: true
+
+        - name: Try AIF from inside the infra agent before any agent depends on it
+          ansible.builtin.script: >-
+            files/first-call.sh {{ ns }} {{ home }} {{ aif_ip.stdout }} infra-agent accepted
+          environment: {KUBECTL: "{{ kubectl }}", CALL: "{{ ask_aif }}"}
+          register: aif_first
+          until: aif_first.rc == 0
+          retries: 6
+          delay: 5
+          changed_when: false
+
+        - name: Give the agents their credentials
+          ansible.builtin.shell: |
+            cd {{ home }}/agents/provisioned || exit 1
+            for r in {{ all_roles | join(' ') }}; do
+              {{ mounted_paths }} && {{ kubectl }} -n {{ ns }} create secret generic aif-$r {{ secret_files }} || exit 1
+            done
+          changed_when: true
+
+        - name: Make the settings of the SMO ops agent and the RAN deploy agent
+          ansible.builtin.shell: |
+            set -e; umask 077; mkdir {{ base }}/host; cd {{ base }}/host
+            printf %s "$(openssl rand -hex 32)" > token
+            {% for role, port in host_roles.items() %}
+            printf '{"url": "http://127.0.0.1:{{ port }}", "token": "%s"}\n' "$(cat token)" > {{ role }}.json
+            {% endfor %}
+            {{ kubectl }} -n {{ ns }} create secret generic aif-proxy --from-file=token
+          changed_when: true
+          no_log: true
+
+        - name: Write the proxy of the SMO ops agent and the RAN deploy agent
+          ansible.builtin.template: {src: templates/aif-proxy.yaml.j2, dest: "{{ base }}/aif-proxy.yaml", mode: "0600"}
+
+        - name: Start the proxy of the SMO ops agent and the RAN deploy agent
+          ansible.builtin.shell: |
+            {{ kubectl }} apply -f {{ base }}/aif-proxy.yaml && {{ kubectl }} -n {{ ns }} rollout status deploy/aif-proxy --timeout=300s
+          changed_when: true
+
+        - name: Check that AIF accepts the SMO ops agent and the RAN deploy agent
+          ansible.builtin.shell: |
+            for r in {{ host_roles | list | join(' ') }}; do
+              python3 -B -c 'import sys; from smo_ops_agent.aif_gate import refused; sys.exit(refused(sys.argv[1], "aif-check", {}, False) or None)' $r || exit 1
+            done
+          environment: {TOSSI_AIF_DIR: "{{ base }}/host", PYTHONPATH: "{{ ROOT_DIR }}/smo-ops/smo-ops-agent"}
+          register: aif_host
+          until: aif_host.rc == 0
+          retries: 12
+          delay: 5
+          changed_when: false
+
+        - name: Check that every running agent has its credentials
+          ansible.builtin.script: files/credentials.sh there {{ ns }} 180
+          environment: {KUBECTL: "{{ kubectl }}"}
+          changed_when: false
+
+        - name: Check that AIF accepts the infra agent
+          ansible.builtin.command:
+            argv: "{{ kubectl.split() + ['-n', ns, 'exec', 'deploy/infra-agent', '--', 'python3', '-c', ask_aif, '/etc/aif/agent.env'] }}"
+          register: aif_infra
+          until: aif_infra.rc == 0
+          retries: 6
+          delay: 5
+          changed_when: false
+
+        - name: Block again the agents that were blocked before
+          ansible.builtin.shell: |
+            for r in $(cat {{ aif_state }}/aif.blocked 2>/dev/null); do
+              {{ playbook_dir }}/files/revoke.sh {{ home }} $r && {{ playbook_dir }}/files/first-call.sh {{ ns }} {{ home }} {{ aif_ip.stdout }} $r refused || exit 1
+            done
+          environment: {KUBECTL: "{{ kubectl }}", CALL: "{{ ask_aif }}"}
+          register: aif_first
+          until: aif_first.rc == 0
+          retries: 12
+          delay: 5
+          changed_when: false
+
+        - name: Make AIF required for the agents' tool calls
+          ansible.builtin.shell: |
+            {{ kubectl }} -n {{ ns }} patch secret aif-toolgateway --type=merge -p '{"data":{"enforce":"MQ=="}}'
+          changed_when: true
+
+        - name: Check that toolgateway requires AIF
+          ansible.builtin.shell: "{{ notice }}; {{ gateway_says }}"
+          register: aif_said
+          until: aif_said.stdout is search('"enforced"')
+          retries: 90
+          delay: 2
+          changed_when: false
+
+        - name: Send the SMO ops agent and the RAN deploy agent through AIF
+          ansible.builtin.shell: install -d -m 0700 /etc/tossi/aif && install -m 0600 {{ base }}/host/*.json /etc/tossi/aif/
+          changed_when: true
+
+      rescue:
+        - name: Keep the reason it stopped
+          ansible.builtin.set_fact:
+            aif_why: >-
+              {%- set r = ansible_failed_result -%}
+              {%- set inner = r.stdout | default('') | string | regex_findall('(?m)^fatal: .*? => ({.*})$') -%}
+              {%- set r = (inner | first | from_json) if inner else r -%}
+              {%- set said = r.msg | default('') | string | trim -%}
+              {%- set lines = (r.stdout_lines | default([]) + r.stderr_lines | default([])) | map('trim') | select
+                               | reject('match', 'command terminated with exit code') | list -%}
+              stopped at "{{ ansible_failed_task.name }}"{{
+                 '' if ansible_failed_task.no_log | default(false)
+                 else ': ' ~ (lines | last if lines and (not said or 'non-zero return code' in said) else said) }}
+
+        - name: Read the state of AIF's pods
+          ansible.builtin.shell: |
+            {{ kubectl }} -n tossi-nms-aif get pods -o wide
+            {{ kubectl }} -n tossi-nms-aif get events --sort-by=.lastTimestamp | tail -30
+            {{ kubectl }} -n {{ ns }} get pods
+          register: aif_pods
+          changed_when: false
+          failed_when: false
+
+        - name: Show the state of AIF's pods
+          ansible.builtin.debug: {var: aif_pods.stdout_lines}
+
+        - name: Undo everything
+          block:
+            - name: Turn AIF off again
+              ansible.builtin.import_tasks: off.yml
+
+            - name: Remove AIF again
+              ansible.builtin.import_tasks: remove.yml
+          always:
+            - name: Report why AIF was not turned on
+              ansible.builtin.fail: {msg: "{{ aif_why }}"}
+
+    - name: Turn AIF off
+      ansible.builtin.import_tasks: off.yml
+      tags: uninstall
+
+    - name: Remove AIF
+      ansible.builtin.import_tasks: remove.yml
+      tags: uninstall
+
+    - name: Check that AIF is on
+      ansible.builtin.shell: |
+        here=$({{ kubectl }} get namespace tossi-nms-aif -o name --ignore-not-found) || exit 1
+        [ -n "$here" ] || { echo "AIF is off, there is nothing to restart"; exit 1; }
+      changed_when: false
+      tags: restart
+
+    - name: Restart the ledger
+      ansible.builtin.script: files/restart.sh tossi-nms-aif ca-securityorg ca-businessorg ca-auditorg orderer peer0-securityorg peer0-businessorg peer0-auditorg
+      environment: {KUBECTL: "{{ kubectl }}"}
+      tags: restart
+
+    - name: Restart the ledger's chaincode
+      ansible.builtin.script: files/restart.sh tossi-nms-aif cc-agentregistry cc-delegationchain cc-revocationmgr
+      environment: {KUBECTL: "{{ kubectl }}"}
+      tags: restart
+
+    - name: Restart Keycloak, the identity service and the gateway
+      ansible.builtin.script: files/restart.sh tossi-nms-aif keycloak identity-service gateway
+      environment: {KUBECTL: "{{ kubectl }}"}
+      tags: restart
+
+    - name: Restart the proxy of the SMO ops agent and the RAN deploy agent
+      ansible.builtin.script: files/restart.sh {{ ns }} aif-proxy
+      environment: {KUBECTL: "{{ kubectl }}"}
+      tags: restart
+
+    - name: Manage one agent
+      ansible.builtin.import_tasks: agent.yml
+      tags: agent

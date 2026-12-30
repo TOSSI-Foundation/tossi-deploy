@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
+- name: Remove toolgateway's certificate
+  ansible.builtin.command: "{{ kubectl }} -n {{ ns }} delete secret aif-toolgateway --ignore-not-found"
+  register: aif_cert
+  until: aif_cert.rc == 0
+  retries: 12
+  delay: 5
+  changed_when: "' deleted' in aif_cert.stdout"
+
+- name: Remove AIF's pods
+  ansible.builtin.command: "{{ kubectl }} delete namespace tossi-nms-aif --ignore-not-found --timeout=300s"
+  register: aif_gone
+  until: aif_gone.rc == 0
+  retries: 2
+  delay: 5
+  changed_when: "' deleted' in aif_gone.stdout"
+
+- name: Delete AIF's folder with the ledger and all keys
+  ansible.builtin.command: rm -rf /var/lib/tossi-nms-aif
+  changed_when: true

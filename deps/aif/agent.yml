@@ -1,0 +1,91 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
+- name: Check what is asked
+  ansible.builtin.assert:
+    that: aif_action in ['block', 'restore'] and aif_agent in all_roles and aif_state | length > 0
+    fail_msg: "ACTION is block or restore, AGENT one of {{ all_roles | join(', ') }}, STATE the platform's state folder"
+    quiet: true
+
+- name: Check that AIF is on
+  ansible.builtin.shell: |
+    {{ gateway_says }} | grep -q '"enforced"' || { echo "AIF is off, no agent is checked now"; exit 1; }
+  changed_when: false
+
+- name: Find the address of the AIF gateway
+  ansible.builtin.shell: "{{ find_address }}"
+  register: aif_ip
+  changed_when: false
+
+- name: Block one agent
+  when: aif_action == 'block'
+  block:
+    - name: Withdraw the identity of {{ aif_agent }}
+      ansible.builtin.script: files/revoke.sh {{ home }} {{ aif_agent }}
+
+    - name: Keep {{ aif_agent }} blocked after a renewal too
+      ansible.builtin.shell: grep -qsx {{ aif_agent }} {{ aif_state }}/aif.blocked || echo {{ aif_agent }} >> {{ aif_state }}/aif.blocked
+      changed_when: true
+
+    - name: Check that AIF refuses {{ aif_agent }}
+      ansible.builtin.script: files/first-call.sh {{ ns }} {{ home }} {{ aif_ip.stdout }} {{ aif_agent }} refused
+      environment: {KUBECTL: "{{ kubectl }}", CALL: "{{ ask_aif }}"}
+      register: aif_first
+      until: aif_first.rc == 0
+      retries: 12
+      delay: 5
+      changed_when: false
+
+- name: Restore one agent
+  when: aif_action == 'restore'
+  block:
+    - name: Make a new identity for {{ aif_agent }}
+      ansible.builtin.shell: |
+        others() { (cd {{ home }}/agents/provisioned && find . -type f -not -path "./{{ aif_agent }}/*" -exec sha256sum {} + | sort); }
+        before=$(others); one={{ home }}/agents/one
+        rm -rf $one && mkdir $one && cp {{ home }}/agents/platform/{{ aif_agent }}.yaml $one/ || exit 1
+        old=$(sha256sum {{ home }}/agents/provisioned/{{ aif_agent }}/agent.json)
+        PATH={{ base }}/go/bin:/usr/local/go/bin:$PATH go run . --root {{ home }} --agents-dir agents/one/ --reprovision || exit 1
+        [ "$old" != "$(sha256sum {{ home }}/agents/provisioned/{{ aif_agent }}/agent.json)" ] || { echo "AIF gave {{ aif_agent }} no new identity"; exit 1; }
+        [ "$before" = "$(others)" ] || { echo "the identity of another agent changed, renew AIF"; exit 1; }
+      args: {chdir: "{{ home }}/cmd/provision-agents"}
+      environment: "{{ provisioner }}"
+      changed_when: true
+
+    - name: Check that AIF accepts the new identity of {{ aif_agent }}
+      ansible.builtin.script: files/first-call.sh {{ ns }} {{ home }} {{ aif_ip.stdout }} {{ aif_agent }} accepted
+      environment: {KUBECTL: "{{ kubectl }}", CALL: "{{ ask_aif }}"}
+      register: aif_first
+      until: aif_first.rc == 0
+      retries: 6
+      delay: 5
+      changed_when: false
+
+    - name: Give {{ aif_agent }} its new credentials
+      ansible.builtin.shell: |
+        cd {{ home }}/agents/provisioned && r={{ aif_agent }} && {{ mounted_paths }} &&
+          {{ kubectl }} -n {{ ns }} create secret generic aif-$r {{ secret_files }} --dry-run=client -o yaml | {{ kubectl }} -n {{ ns }} replace -f -
+      changed_when: true
+
+    - name: Restart the proxy, the SMO ops agent and the RAN deploy agent pause for a moment
+      ansible.builtin.script: files/restart.sh {{ ns }} aif-proxy
+      environment: {KUBECTL: "{{ kubectl }}"}
+      when: aif_agent in host_roles
+
+    - name: Make {{ aif_agent }} notice it at once
+      ansible.builtin.shell: "{{ kubectl }} -n {{ ns }} annotate pods --all --overwrite tossi.org/aif-restore=$(date +%s)"
+      changed_when: true
+      failed_when: false
+      when: aif_agent in pod_roles
+
+    - name: Check that {{ aif_agent }} works with AIF
+      ansible.builtin.command: "{{ playbook_dir }}/files/test.sh '' {{ aif_agent }}"
+      register: aif_asked
+      until: aif_asked.rc == 0
+      retries: 36
+      delay: 5
+      changed_when: false
+
+    - name: Take {{ aif_agent }} off the list of blocked agents
+      ansible.builtin.shell: "[ ! -e {{ aif_state }}/aif.blocked ] || sed -i '/^{{ aif_agent }}$/d' {{ aif_state }}/aif.blocked"
+      changed_when: true

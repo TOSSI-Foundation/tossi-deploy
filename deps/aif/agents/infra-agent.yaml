@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
+name: infra-agent
+display_name: "TOSSI Infrastructure Agent"
+provider: custom
+
+scope:
+  - anaf.infra_agent.namespace
+  - anaf.infra_agent.api
+  - anaf.infra_agent.host_privileged
+
+max_delegation_depth: 1
+delegation_expires_hours: 8760
+owner: tossi-nms@tossi.local

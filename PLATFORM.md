@@ -122,7 +122,7 @@ The deployed NMS routes the RAN paths in `backend/backend/webui_service/ran_prox
 
 Each step is skipped when its fingerprint (in `/var/lib/tossi/deploy/platform/`) still matches, so rerunning is safe.
 Logs go to `/var/lib/tossi/deploy/platform/logs/`. TOSSI Core is not part of this: it is deployed afterwards from the
-NMS Deploy page, on this server or any connected one.
+NMS Deploy page, on this server or any connected one. A last step, `aif`, runs only where AIF for the TOSSI Agents was turned on.
 
 ### Namespaces and ports
 
@@ -130,6 +130,7 @@ NMS Deploy page, on this server or any connected one.
 |---|---|---|
 | `tossi-nms` | NMS, its MongoDB, `ran-live` | 5000 (UI + API), 5001 (`/nfconfig` for the NFs), 8102 |
 | `tossi-anaf` | TOSSI ANAF agents, tool gateway, A2A-T spine, TEI, sandbox | 30890 (master status, NodePort), 8000 (each agent's A2A), 8181, 5000/5001 (registry/orchestration, in-cluster) |
+| `tossi-nms-aif` | AIF for the TOSSI Agents, only while it is turned on | 18080/18081 (Keycloak), 18082 (identity service), 19090/19091 (gateway, metrics); its proxy for the host agents (in `tossi-anaf`) on 127.0.0.1:19096/19097 |
 | `monitoring` | Prometheus | 9090 |
 | `tossi-core` | TOSSI Core NFs, UPF, MongoDB, Kafka | 38412/SCTP (AMF N2), 8805 (PFCP), 2152 (GTP-U) |
 | `tossi-deploy.service` | TOSSI Core deploy agent (`/opt/tossi/deploy-agent`) | 8095 |
@@ -286,6 +287,41 @@ running (its replica counts and per-site ConfigMaps).
 
 All agents share a state folder on the control-plane node (`/var/lib/tossi-anaf`): memory, vectors, audit logs, the
 downloaded embedding model.
+
+### AIF for the TOSSI Agents (optional, off by default)
+
+An admin turns it on in the NMS, on the AIF tab of the TOSSI Agents page. Each agent with a model then has its own identity (certificate, Keycloak
+client, delegation on a ledger), and every tool call it makes goes through the AIF gateway to `toolgateway` on port 8443.
+While it is on, `toolgateway` refuses calls that do not come from that gateway. The SMO ops agent and the RAN deploy
+agent's chat, which run on the host, go through a local proxy (`aif-proxy`).
+
+- It is a platform step of the deploy agent (`aif`, `deps/aif/aif.yml`; `make tossi-aif-install`, `-uninstall`, `-restart`,
+  `-stop`, `-agent`, `-test`).
+  `./tossi install` never turns it on; once on, it keeps it.
+- It is separate from the AIF that UNMS's agents use, which the SMO page manages: own namespace, ports, folder
+  (`/var/lib/tossi-nms-aif`), Keycloak and ledger. Nothing done to one changes the other.
+- AIF itself (`smo/tossi-aif`) is used as released and never changed here. `deps/aif` works on its own copy, as the SMO agent does for UNMS: it adds
+  the seven agents (`deps/aif/agents`) and gives that copy its own ports and folder (`deps/aif/files/own-ports.sh`).
+- Turning it on needs 2 GB of free memory. If anything fails on the way, it is taken away again and the agents work as before.
+- Turning on, renewing and repairing are the same fresh install. Its certificates last one year; from day 330 on the page
+  shows that it must be renewed, and the next `./tossi install` renews it. Turning it off deletes everything it had, the
+  ledger's history included; `toolgateway`'s own audit log stays.
+- A restart restarts its pods in order (ledger, chaincode, services, proxy) and keeps every credential. The agents' tool calls
+  are refused until it is back. A part that does not come back is named; renew AIF or turn it off then.
+- One agent can be blocked: its identity is withdrawn on the ledger and AIF refuses every tool call it makes. A renewal blocks it
+  again, but while the renewal runs (some minutes) no agent is checked, the blocked one neither. Turning AIF off ends every block.
+  Restoring gives the agent a new identity and touches no other. Deleting an agent's credentials would not stop it: without them it
+  works without AIF.
+- A test lets every agent make one harmless call with its own identity and says for each whether AIF accepted or refused it.
+
+**In an emergency** (the agents are stuck because of AIF, or turning it on hangs): the emergency stop on the AIF tab, or on the
+server, also when the NMS or the deploy agent is down, in the release folder (it asks for sudo itself):
+
+    make tossi-aif-stop KIND=disconnect
+
+`disconnect` lets every agent work without AIF and leaves AIF's pods and logs for a look at the cause, `remove` also removes AIF, and
+`job` ends the AIF job that runs now and undoes it. Each one first ends a running AIF job and needs nothing but `kubectl`. Its last
+line says that the agents work as before AIF, or what is left. AIF then stays off until an admin turns it on again.
 
 ### How an incident is handled
 

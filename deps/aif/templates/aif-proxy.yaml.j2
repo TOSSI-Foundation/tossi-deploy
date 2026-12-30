@@ -1,0 +1,30 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: aif-proxy, namespace: {{ ns }}, labels: {app: aif-proxy}}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: aif-proxy}}
+  template:
+    metadata: {labels: {app: aif-proxy}}
+    spec:
+      hostNetwork: true
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      nodeSelector: {node-role.kubernetes.io/control-plane: ""}
+      tolerations: [{key: node-role.kubernetes.io/control-plane, operator: Exists, effect: NoSchedule}]
+      containers:
+{% for role, port in host_roles.items() %}
+        - name: {{ role }}
+          image: {{ release.images.TossiANAF_agents }}
+          imagePullPolicy: IfNotPresent
+          command: ["python3", "-c", "import os; from aif_client import proxy; proxy.main(['--env', '/etc/aif/agent.env', '--port', '{{ port }}', '--token', os.environ['AIF_PROXY_TOKEN']])"]
+          env: [{name: PYTHONUNBUFFERED, value: "1"}, {name: AIF_PROXY_TOKEN, valueFrom: {secretKeyRef: {name: aif-proxy, key: token}}}]
+          volumeMounts: [{name: {{ role }}, mountPath: /etc/aif, readOnly: true}]
+{% endfor %}
+      volumes:
+{% for role in host_roles %}
+        - {name: {{ role }}, secret: {secretName: aif-{{ role }}}}
+{% endfor %}

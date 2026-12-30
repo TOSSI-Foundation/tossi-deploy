@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
+name: ran-deploy-agent
+display_name: "TOSSI RAN Deploy Agent"
+provider: custom
+
+scope:
+  - anaf.ran_deploy_agent.namespace
+
+max_delegation_depth: 1
+delegation_expires_hours: 8760
+owner: tossi-nms@tossi.local

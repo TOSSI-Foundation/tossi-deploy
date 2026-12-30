@@ -1,0 +1,47 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
+- name: Let the SMO ops agent and the RAN deploy agent work without AIF
+  ansible.builtin.file: {path: /etc/tossi/aif, state: absent}
+
+- name: Make AIF no longer required for the agents' tool calls
+  ansible.builtin.shell: |
+    s=$({{ kubectl }} -n {{ ns }} get secret aif-toolgateway -o name --ignore-not-found) || exit 1
+    [ -z "$s" ] || {{ kubectl }} -n {{ ns }} patch "$s" --type=merge -p '{"data":{"enforce":null}}'
+  register: aif_open
+  until: aif_open.rc == 0
+  retries: 12
+  delay: 5
+  changed_when: "' patched' in aif_open.stdout"
+
+- name: Check that toolgateway no longer requires AIF
+  ansible.builtin.shell: "{{ notice }}; {{ gateway_says }}"
+  register: aif_said
+  until: aif_said.rc != 0 or '"enforced"' not in aif_said.stdout
+  retries: 90
+  delay: 2
+  changed_when: false
+  failed_when: false
+  ignore_errors: true
+
+- name: Take the agents' credentials away
+  ansible.builtin.command: "{{ kubectl }} -n {{ ns }} delete secret {{ aif_secrets }} --ignore-not-found"
+  register: aif_creds
+  until: aif_creds.rc == 0
+  retries: 12
+  delay: 5
+  changed_when: "' deleted' in aif_creds.stdout"
+
+- name: Check that no running agent has credentials left
+  ansible.builtin.script: files/credentials.sh gone {{ ns }} 180
+  environment: {KUBECTL: "{{ kubectl }}"}
+  changed_when: false
+  ignore_errors: true
+
+- name: Remove the proxy of the SMO ops agent and the RAN deploy agent
+  ansible.builtin.command: "{{ kubectl }} -n {{ ns }} delete deploy/aif-proxy secret/aif-proxy --ignore-not-found"
+  register: aif_proxy
+  until: aif_proxy.rc == 0
+  retries: 12
+  delay: 5
+  changed_when: "' deleted' in aif_proxy.stdout"

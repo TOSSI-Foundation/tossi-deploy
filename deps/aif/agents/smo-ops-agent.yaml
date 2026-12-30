@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
+name: smo-ops-agent
+display_name: "TOSSI SMO Operations Agent"
+provider: custom
+
+scope:
+  - anaf.smo_ops_agent.namespace
+
+max_delegation_depth: 1
+delegation_expires_hours: 8760
+owner: tossi-nms@tossi.local

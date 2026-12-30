@@ -127,13 +127,13 @@ spec:
                 {name: TOSSIANAF_GATEWAY_AUDIT_PATH, value: "{{ state_dir }}/gateway-audit.jsonl"},
                 {{ token("TOSSIANAF_AGENT_TOKEN", "TOSSIANAF_AGENT_TOKEN") }}, {{ token("TOSSIANAF_OPERATOR_TOKEN", "TOSSIANAF_OPERATOR_TOKEN") }}]
           ports: [{containerPort: 8181}]
-          volumeMounts: [{name: state, mountPath: "{{ state_dir }}"}]
-      volumes: [{name: state, hostPath: {path: "{{ state_dir }}", type: DirectoryOrCreate}}]
+          volumeMounts: [{name: state, mountPath: "{{ state_dir }}"}, {name: aif, mountPath: /etc/aif, readOnly: true}]
+      volumes: [{name: state, hostPath: {path: "{{ state_dir }}", type: DirectoryOrCreate}}, {name: aif, secret: {secretName: aif-toolgateway, optional: true}}]
 ---
 apiVersion: v1
 kind: Service
 metadata: {name: toolgateway, namespace: {{ ns }}}
-spec: {selector: {app: toolgateway}, ports: [{port: 8181, targetPort: 8181}]}
+spec: {selector: {app: toolgateway}, ports: [{port: 8181, targetPort: 8181, name: http}, {port: 8443, targetPort: 8443, name: aif}]}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -165,8 +165,8 @@ spec:
                 {{ token("TOSSIANAF_AGENT_TOKEN", "TOSSIANAF_AGENT_TOKEN") }}, {{ token("TOSSIANAF_OPERATOR_TOKEN", "TOSSIANAF_OPERATOR_TOKEN") }}]
           envFrom: [{configMapRef: {name: tossi-anaf-config}}, {secretRef: {name: tossi-anaf-models, optional: true}}, {secretRef: {name: tossi-anaf-kb, optional: true}}]
           ports: [{containerPort: 8090, name: status}, {containerPort: 8000, name: a2a}]
-          volumeMounts: [{name: state, mountPath: "{{ state_dir }}"}]
-      volumes: [{name: state, hostPath: {path: "{{ state_dir }}", type: DirectoryOrCreate}}]
+          volumeMounts: [{name: state, mountPath: "{{ state_dir }}"}, {name: aif, mountPath: /etc/aif, readOnly: true}]
+      volumes: [{name: state, hostPath: {path: "{{ state_dir }}", type: DirectoryOrCreate}}, {name: aif, secret: {secretName: aif-master-agent, optional: true}}]
 ---
 # the status API the NMS reads (host network) at 127.0.0.1:30890
 apiVersion: v1
@@ -214,8 +214,8 @@ spec:
                 {{ token("TOSSIANAF_AGENT_TOKEN", "TOSSIANAF_AGENT_TOKEN") }}]
           envFrom: [{configMapRef: {name: tossi-anaf-config}}, {secretRef: {name: tossi-anaf-models, optional: true}}, {secretRef: {name: tossi-anaf-kb, optional: true}}{{ site("infra-agent") }}]
           ports: [{containerPort: 8000}]
-{{ ready() }}          volumeMounts: [{name: state, mountPath: "{{ state_dir }}"}]
-      volumes: [{name: state, hostPath: {path: "{{ state_dir }}", type: DirectoryOrCreate}}]
+{{ ready() }}          volumeMounts: [{name: state, mountPath: "{{ state_dir }}"}, {name: aif, mountPath: /etc/aif, readOnly: true}]
+      volumes: [{name: state, hostPath: {path: "{{ state_dir }}", type: DirectoryOrCreate}}, {name: aif, secret: {secretName: aif-infra-agent, optional: true}}]
 ---
 apiVersion: v1
 kind: Service
@@ -253,8 +253,8 @@ spec:
                 {{ token("TOSSIANAF_AGENT_TOKEN", "TOSSIANAF_AGENT_TOKEN") }}]
           envFrom: [{configMapRef: {name: tossi-anaf-config}}{% if a.module == "ran_layers_agent" %}, {configMapRef: {name: ocudu-agent-config}}{% endif %}, {secretRef: {name: tossi-anaf-models, optional: true}}, {secretRef: {name: tossi-anaf-kb, optional: true}}{{ site(a.name) }}]
           ports: [{containerPort: 8000}]
-{{ ready() }}          volumeMounts: [{name: state, mountPath: "{{ state_dir }}"}]
-      volumes: [{name: state, hostPath: {path: "{{ state_dir }}", type: DirectoryOrCreate}}]
+{{ ready() }}          volumeMounts: [{name: state, mountPath: "{{ state_dir }}"}, {name: aif, mountPath: /etc/aif, readOnly: true}]
+      volumes: [{name: state, hostPath: {path: "{{ state_dir }}", type: DirectoryOrCreate}}, {name: aif, secret: {secretName: aif-{{ a.name }}, optional: true}}]
 ---
 apiVersion: v1
 kind: Service

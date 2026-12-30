@@ -1,0 +1,14 @@
+# SPDX-FileCopyrightText: 2026 TOSSI Foundation
+# SPDX-License-Identifier: Apache-2.0
+
+name: ran-layers-agent
+display_name: "TOSSI RAN Layers Agent"
+provider: custom
+
+scope:
+  - anaf.ran_layers_agent.namespace
+  - anaf.ran_layers_agent.api
+
+max_delegation_depth: 1
+delegation_expires_hours: 8760
+owner: tossi-nms@tossi.local
