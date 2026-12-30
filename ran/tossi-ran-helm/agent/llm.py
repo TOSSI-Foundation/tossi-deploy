@@ -20,6 +20,8 @@ import urllib.request
 import uuid
 from pathlib import Path
 
+import aif_gate
+
 DEFAULT_MODEL = {"anthropic": "claude-opus-5-5", "openai": ""}
 MAX_STEPS = 40
 MAX_RESULT = 16000
@@ -277,8 +279,11 @@ class Chat:
             self._save()
 
     def _run(self, c: dict):
-        fn = self.tools[c["name"]][0]
+        fn, _, _, change = self.tools[c["name"]]
         try:
+            why = aif_gate.refused("ran-deploy-agent", c["name"], c["input"], change(c["input"] or {}))
+            if why:
+                raise PermissionError(why)
             r = fn(c["input"] or {})
             res, err = (r if isinstance(r, str) else json.dumps(r, default=str)), False
         except Exception as e:  # a tool's failure is the model's to read, not the server's
