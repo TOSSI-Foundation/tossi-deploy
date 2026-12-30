@@ -96,9 +96,10 @@ def _route(d: Deployer, method: str, path: str, q: dict, body: dict) -> tuple[in
         if method == "GET" and p == "/status":
             return 200, d.status()
         if method == "POST" and p == "/deploy":
+            unms = body.get("unms") if isinstance(body.get("unms"), dict) else None
             # Kubernetes: the agent decides (a cluster found is used; a clean server without one gets it; any other case is refused)
             return 200, d.deploy(body.get("components"), user, install_k8s=bool(body.get("install_kubernetes", True)),
-                                 unms=body.get("unms") if isinstance(body.get("unms"), dict) else None).view()
+                                 unms=unms and {**unms, "aif_passwords": _aif_passwords(unms)}).view()
         if method == "POST" and p == "/reinstall":
             if body.get("confirm") != "reinstall":
                 return 200, {"ok": True, "would_remove": d.would_remove(),
@@ -159,6 +160,20 @@ def _owner(body: dict) -> str:
     return v
 
 
+def _aif_passwords(body: dict) -> dict | None:
+    v = body.get("aif_passwords") or {}
+    if not isinstance(v, dict):
+        raise ValueError("aif_passwords must be {admin, provisioner}")
+    got = {k: v.get(k) or "" for k in ("admin", "provisioner")}
+    if not any(got.values()):
+        return None
+    if not all(isinstance(x, str) and re.fullmatch(r"[A-Za-z0-9._~-]{8,64}", x) for x in got.values()):
+        raise ValueError("AIF needs both passwords, each 8 to 64 characters: letters, digits and . _ ~ -")
+    if not _flag(body, "aif", False):
+        raise ValueError("AIF passwords are only for a deploy with AIF")
+    return got
+
+
 def _tail(q: dict) -> int:
     try:
         n = int((q.get("tail") or ["300"])[0])
@@ -181,10 +196,11 @@ def _unms_route(d: Deployer, method: str, p: str, q: dict, body: dict, user: str
     if method != "POST":
         return 404, {"detail": f"cannot {method} {p}"}
     if p == "/unms/deploy":
-        return 200, d.unms_deploy(user, _password(body, "password", False), _flag(body, "aif", True), _owner(body), _text(body, "smo", 120),
-                                  _flag(body, "replace_aif", False)).view()
+        return 200, d.unms_deploy(user, _password(body, "password", False), _flag(body, "aif", False), _owner(body), _text(body, "smo", 120),
+                                  _flag(body, "replace_aif", False), _aif_passwords(body)).view()
     if p == "/unms/redeploy":
-        return 200, d.unms_redeploy(user, _password(body, "password", True), _flag(body, "aif", True), _owner(body)).view()
+        return 200, d.unms_redeploy(user, _password(body, "password", True), _flag(body, "aif", False) if "aif" in body else None, _owner(body),
+                                    _aif_passwords(body)).view()
     if p == "/unms/password":
         return 200, d.unms_password(user, _text(body, "old"), _password(body, "new", True)).view()
     if p == "/unms/restart":

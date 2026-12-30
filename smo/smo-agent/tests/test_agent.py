@@ -978,6 +978,7 @@ class UnmsManage(Base):
         nodes = json.dumps({"items": [{"metadata": {"name": "n"}, "status": {"conditions": [{"type": "Ready", "status": "True"}], "addresses": []}}]})
         data = {k: base64.b64encode(v.encode()).decode() for k, v in (secret or {}).items()}
         by = {"tossi-aif get pods": more.pop("aif", ""), "get deploy": (1, "") if fresh else test_unms_ops.DEPLOY, "docker ps -a": rows, "get nodes": nodes, "get secret": json.dumps({"data": data}) if secret else (1, "")}
+        by = {"if [ -e": more.pop("copy", ""), "get secret fabric-ca-admin": more.pop("had", ""), **by}
         by.update({k.replace("_", " "): v for k, v in more.items()})
         calls = []
 
@@ -1014,12 +1015,25 @@ class UnmsManage(Base):
         job = self.run_job(d, self.post(d, "/unms/deploy", {"password": "a-good-password", "aif": False}))
         self.assertEqual((job.view()["total"], len(job.steps)), (2, 2))
 
+    def test_without_the_choice_a_deploy_is_without_aif_and_a_redeploy_keeps_what_is_there(self):
+        from unittest import mock
+        from smo_agent import unms
+        w, d = self.world()
+        self.host(d, fresh=True)
+        self.assertEqual(self.run_job(d, self.post(d, "/unms/deploy", {"password": "a-good-password"})).flavour, "unms")
+        body = {"password": "the-old-password"}
+        secret = {"OPERATORS": unms.operator_entry("admin", "admin", "the-old-password")}
+        for value, flavour in (("true", "unms+aif"), ("false", "unms")):
+            self.host(d, secret=secret, get_deploy=test_unms_ops.DEPLOY.replace('"env": []', f'"env": [{{"name": "AIF_ENABLED", "value": "{value}"}}]'))
+            with mock.patch("smo_agent.engine.aif_source", lambda: self.source()):
+                self.assertEqual(self.run_job(d, self.post(d, "/unms/redeploy", body)).flavour, flavour)
+
     def test_deploy_with_aif_plans_every_step_and_does_them(self):
         from unittest import mock
         w, d = self.world()
         self.host(d, fresh=True)
         with mock.patch("smo_agent.engine.aif_source", lambda: self.source()):
-            job = self.run_job(d, self.post(d, "/unms/deploy", {"password": "a-good-password", "owner": "ops@example.org"}))
+            job = self.run_job(d, self.post(d, "/unms/deploy", {"password": "a-good-password", "aif": True, "owner": "ops@example.org"}))
         self.assertEqual(job.total, 2 + len(aif.steps()) + 2)
         self.assertEqual(len(job.steps), job.total)
         self.assertTrue(all(x["label"].startswith(("UNMS", "AIF")) for x in job.steps))
@@ -1029,12 +1043,12 @@ class UnmsManage(Base):
         w, d = self.world()
         rows = "\n".join([test_unms_ops.row("g", "running", "agent-identity-fabric", "/opt/old-aif")])
         self.host(d, fresh=True, rows=rows)
-        code, v = self.post(d, "/unms/deploy", {"password": "a-good-password"})
+        code, v = self.post(d, "/unms/deploy", {"password": "a-good-password", "aif": True})
         self.assertEqual(code, 400)
         self.assertIn("/opt/old-aif", v["detail"])
         self.assertIsNone(d.job)
         with mock.patch("smo_agent.engine.aif_source", lambda: self.source()):
-            job = self.run_job(d, self.post(d, "/unms/deploy", {"password": "a-good-password", "replace_aif": True}))
+            job = self.run_job(d, self.post(d, "/unms/deploy", {"password": "a-good-password", "aif": True, "replace_aif": True}))
         self.assertEqual(job.total, 2 + len(aif.steps()) + 4)
         self.assertTrue(job.steps[0]["label"].startswith("AIF: back up the old AIF's data to /var/lib/tossi-aif/backup-"))
         self.assertEqual(self.post(d, "/unms/deploy", {"password": "a-good-password", "aif": False})[0], 200)
@@ -1084,6 +1098,110 @@ class UnmsManage(Base):
         job = self.run_job(d, self.post(d, "/unms/redeploy", {"password": "the-old-password", "aif": False}))
         self.assertEqual((job.total, len(job.steps)), (1 + 1 + 2, 4))
         self.assertEqual(job.steps[1]["label"], "UNMS: wait until its namespace is gone")
+
+    GIVEN = {"admin": "own-admin-pass", "provisioner": "own-provisioner-pass"}
+    FORGET = f"rm -f {aif.KEPT}"
+
+    def shown(self, d, given):
+        import base64
+        seen = "".join(j.log_path.read_text() for j in d.jobs) + json.dumps([j.view(0) for j in d.jobs]) + json.dumps(d.state()) + json.dumps(self.post(d, "/unms")[1])
+        b64 = next(x for x in aif.passwords_cmd(given).split() if len(x) > 100)
+        self.assertIn(given["admin"], base64.b64decode(b64).decode())
+        return [v for v in [*given.values(), b64] if v in seen]
+
+    def test_aif_passwords_are_checked_at_the_door(self):
+        w, d = self.world()
+        self.host(d, fresh=True)
+        for v in ("text", ["a"], {"admin": "own-admin-pass"}, {**self.GIVEN, "admin": "short"}, {**self.GIVEN, "admin": "own-with/slash"},
+                  {**self.GIVEN, "provisioner": "own-line-end\n"}, {**self.GIVEN, "admin": 12345678}, {**self.GIVEN, "admin": "x" * 65}):
+            body = {"password": "a-good-password", "aif": True, "aif_passwords": v}
+            for path, b in (("/unms/deploy", body), ("/unms/redeploy", body), ("/deploy", {"unms": body})):
+                code, got = self.post(d, path, b)
+                self.assertEqual((code, "own-" in got["detail"], "assword" in got["detail"]), (400, False, True), (path, v))
+        for path, b in (("/unms/deploy", {"aif_passwords": self.GIVEN}), ("/deploy", {"unms": {"aif_passwords": self.GIVEN}})):
+            self.assertEqual(self.post(d, path, b), (400, {"detail": "AIF passwords are only for a deploy with AIF"}))
+        self.assertIsNone(d.job)
+
+    def test_given_aif_passwords_go_in_before_the_play_and_nowhere_else(self):
+        from unittest import mock
+        w, d = self.world()
+        seen = []
+        for given in (None, {"admin": "", "provisioner": ""}, self.GIVEN):
+            calls = self.host(d, fresh=True)
+            with mock.patch("smo_agent.engine.aif_source", lambda: self.source()):
+                job = self.run_job(d, self.post(d, "/unms/deploy", {"password": "a-good-password", "aif": True, "aif_passwords": given}))
+            order = [calls.index(c) for c in (aif.passwords_cmd(given if given == self.GIVEN else None), aif.play(aif.HOME, "install"), self.FORGET)]
+            self.assertEqual(order, sorted(order))
+            seen.append((job.total, [s["label"] for s in job.steps]))
+        self.assertTrue(seen[0] == seen[1] == seen[2])
+        self.assertEqual(self.shown(d, self.GIVEN), [])
+
+    def test_aif_passwords_over_an_aif_with_data_are_refused_before_anything_starts(self):
+        from smo_agent import unms
+        w, d = self.world()
+        secret = {"OPERATORS": unms.operator_entry("admin", "admin", "the-old-password")}
+        body = {"password": "the-old-password", "aif": True, "aif_passwords": self.GIVEN}
+        for answer, why in ("/var/lib/tossi-aif/data/x", "Redeploy UNMS with AIF"), ((1, "refused"), "could not be checked"):
+            for path, b in (("/unms/deploy", body), ("/unms/redeploy", body), ("/deploy", {"unms": body})):
+                self.host(d, fresh=path != "/unms/redeploy", secret=secret, had=answer)
+                code, v = self.post(d, path, b)
+                self.assertEqual((code, why in v["detail"]), (400, True), (path, v))
+        self.assertIsNone(d.job)
+
+    def test_a_redeploy_keeps_the_changed_aif_passwords_or_takes_new_ones(self):
+        from unittest import mock
+        from smo_agent import unms
+        w, d = self.world()
+        secret = {"OPERATORS": unms.operator_entry("admin", "admin", "the-old-password")}
+        body = {"password": "the-old-password", "aif": True}
+        for given in (None, self.GIVEN):
+            calls = self.host(d, secret=secret, aif=test_unms_ops.OURS_PODS)
+            with mock.patch("smo_agent.engine.aif_source", lambda: self.source()):
+                self.run_job(d, self.post(d, "/unms/redeploy", {**body, "aif_passwords": given}))
+            order = [calls.index(c) for c in ([] if given else [aif.KEEP_PASSWORDS])
+                     + [aif.play(aif.HOME, "remove"), aif.passwords_cmd(given), aif.play(aif.HOME, "install"), self.FORGET]]
+            self.assertEqual((order, aif.KEEP_PASSWORDS in calls), (sorted(order), not given))
+        calls = self.host(d, secret=secret, aif=test_unms_ops.OURS_PODS, copy=(1, "disk full"))
+        self.post(d, "/unms/redeploy", body)
+        job = finish(d, d.jobs[0])
+        self.assertEqual((job.state, "nothing was removed: disk full" in job.log_path.read_text()), ("failed", True))
+        self.assertFalse(any("helm uninstall" in c for c in calls))
+
+    def test_an_install_that_fails_keeps_the_copy_and_says_that_given_passwords_may_be_unused(self):
+        from unittest import mock
+        w, d = self.world()
+        calls = self.host(d, fresh=True)
+        d._run = lambda job, cmd, *a, **k: calls.append(cmd) or (1 if "--tags install" in cmd else 0, "")
+        with mock.patch("smo_agent.engine.aif_source", lambda: self.source()):
+            self.post(d, "/unms/deploy", {"password": "a-good-password", "aif": True, "aif_passwords": self.GIVEN})
+            self.assertIn("give them again at the next deploy", finish(d, d.jobs[0]).log_path.read_text())
+        self.assertNotIn(self.FORGET, calls)
+        self.assertEqual(self.shown(d, self.GIVEN), [])
+
+    def test_removing_aif_forgets_the_copy_inside_its_job(self):
+        w, d = self.world()
+        for path in ("/aif/destroy", "/unms/destroy"):
+            calls = self.host(d, aif=test_unms_ops.OURS_PODS)
+            self.run_job(d, self.post(d, path, {"confirm": "destroy"}))
+            self.assertLess(calls.index(self.FORGET), calls.index(aif.play(aif.HOME, "remove")))
+        calls = self.host(d, aif=test_unms_ops.OURS_PODS)
+        d.job = d.jobs[0]
+        self.assertEqual(self.post(d, "/aif/destroy", {"confirm": "destroy"})[0], 409)
+        self.assertNotIn(self.FORGET, calls)
+        d.job = None
+
+    def test_the_smo_deploy_hands_the_aif_passwords_to_unms_or_says_they_were_not_used(self):
+        from unittest import mock
+        w, d = self.world()
+        self.host(d, fresh=True)
+        body = {"unms": {"password": "a-good-password", "aif": True, "aif_passwords": self.GIVEN}}
+        for smo_ok in (True, False):
+            with mock.patch.object(d, "_deploy", return_value=smo_ok), mock.patch("smo_agent.unms_ops.install", return_value=True) as install:
+                self.assertEqual(self.post(d, "/deploy", body)[0], 200)
+                log = finish(d, d.jobs[0]).log_path.read_text()
+            self.assertEqual([c.kwargs["passwords"] for c in install.call_args_list], [self.GIVEN] if smo_ok else [])
+            self.assertEqual("give them again" in log, not smo_ok)
+        self.assertEqual(self.shown(d, self.GIVEN), [])
 
     def test_restart_and_destroy_totals(self):
         w, d = self.world()
@@ -1188,6 +1306,7 @@ class UnmsManage(Base):
         v = self.post(d, "/unms")[1]
         for k in ("target", "installed", "ready", "url", "image", "aif", "aif_containers", "smo", "pod", "aif_info", "outside", "why"):
             self.assertIn(k, v)
+        self.assertIsNone(v["aif_info"]["passwords"])
 
     def test_status_carries_the_new_keys(self):
         w, d = self.world()

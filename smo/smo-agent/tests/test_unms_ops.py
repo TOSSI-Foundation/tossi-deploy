@@ -192,6 +192,18 @@ class LookMore(unittest.TestCase):
         self.assertEqual((info["expires"], info["hours"]), (None, None))
         self.assertIn("agent.json", unms_view.EXPIRES_CMD)
 
+    def test_the_page_learns_whether_the_passwords_are_the_defaults_and_when_they_changed(self):
+        self.assertEqual(look_with(aif=OURS_PODS, expires="hours 720\n")[0]["aif_info"]["passwords"], {"default": True, "changed": None})
+        self.assertEqual(look_with(aif=OURS_PODS, expires="passwords 1800000000\n")[0]["aif_info"]["passwords"], {"default": False, "changed": 1800000000})
+        with tempfile.TemporaryDirectory() as t:
+            cmd = unms_view.EXPIRES_CMD.replace("/var/lib/tossi-aif", t)
+            self.assertEqual(local_sh(cmd), (0, ""))
+            (Path(t) / "data").mkdir()
+            f = Path(t) / "data/fabric-passwords.yml"
+            f.write_text("fabric: {ca_admin_password: hidden}\n")
+            os.utime(f, (1800000000, 1800000000))
+            self.assertEqual(local_sh(cmd), (0, "passwords 1800000000\n"))
+
     def test_no_aif_means_no_containers_and_no_expiry(self):
         got, _ = look_with(rows=row("dev-peer0-x", "running"))
         self.assertEqual((got["aif_info"]["installed"], got["aif_info"]["containers"], got["aif_info"]["expires"]), (False, [], None))

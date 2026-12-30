@@ -13,7 +13,9 @@ DOCKER_PS = ("docker ps -a --format '{{.Names}}|{{.State}}|{{.Status}}|{{.Label 
 UNITS_CMD = ("for u in unms-backend unms-frontend; do systemctl cat $u >/dev/null 2>&1 && "
              "echo \"$u $(systemctl is-active $u 2>/dev/null) $(systemctl is-enabled $u 2>/dev/null)\"; done; true")
 EXPIRES_SCRIPT = """import calendar, collections, glob, json, os, re, time
-home = %r
+home, passwords = %r, %r
+if os.path.exists(passwords):
+    print("passwords", int(os.stat(passwords).st_mtime))
 ends = []
 for d in glob.glob(home + "/agents/provisioned/*/"):
     try:
@@ -34,7 +36,7 @@ for f in glob.glob(home + "/agents/*.yaml"):
         hours.append(int(m.group(1)))
 if hours:
     print("hours", collections.Counter(hours).most_common(1)[0][0])
-""" % aif.HOME
+""" % (aif.HOME, aif.PASSWORDS)
 EXPIRES_CMD = "python3 -c " + shlex.quote(EXPIRES_SCRIPT) + " 2>/dev/null"
 GROUPS = {"agent-identity-fabric": "service", "network": "fabric"}
 
@@ -72,8 +74,9 @@ def aif_info(pods: list[dict], expires_out: str, home: str = aif.HOME) -> dict:
     installed = bool(pods)
     keep = pods
     found = dict(l.split(None, 1) for l in expires_out.splitlines() if len(l.split(None, 1)) == 2)
-    exp, hours = (_num(found.get(k)) for k in ("expires", "hours"))
+    exp, hours, changed = (_num(found.get(k)) for k in ("expires", "hours", "passwords"))
     return {"home": home, "installed": installed, "expires": exp, "hours": None if hours is None else int(hours),
+            "passwords": {"default": changed is None, "changed": changed} if found else None,
             "containers": [{k: r[k] for k in ("name", "state", "status", "group")} for r in keep]}
 
 

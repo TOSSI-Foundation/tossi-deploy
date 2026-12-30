@@ -116,6 +116,8 @@ NS = RELEASE = "tossi-aif"
 DATA = "/var/lib/tossi-aif/data"                  # the chart's data folder on the node (identities, ledger, Keycloak)
 DEPLOY = "/var/lib/tossi-aif/deploy"              # the deploy's work folder (its role puts the chart and values there)
 VARS = f"{DEPLOY}/tossi-vars.yml"                 # this agent's settings for it, kept for the fixes that run it again
+PASSWORDS = f"{DATA}/fabric-passwords.yml"
+KEPT = "/var/lib/tossi-aif/fabric-passwords.keep"
 PLAY = "ANSIBLE_NOCOLOR=1 ansible-playbook -i inventory.ini aif.yml"
 FABRIC = ("ca-securityorg", "ca-businessorg", "ca-auditorg", "orderer", "peer0-securityorg", "peer0-businessorg", "peer0-auditorg")
 CHAINCODE = ("cc-agentregistry", "cc-delegationchain", "cc-revocationmgr")
@@ -147,7 +149,27 @@ def settings_cmd(text: str, path: str = VARS) -> str:
 
 
 def play(home: str, tags: str) -> str:
-    return f"cd {shlex.quote(home)}/deploy && {PLAY} --tags {tags} -e @{VARS} </dev/null"
+    return f"cd {shlex.quote(home)}/deploy && {PLAY} --tags {tags} -e @{VARS} $([ ! -e {PASSWORDS} ] || printf %s '-e @{PASSWORDS}') </dev/null"
+
+
+KEEP_PASSWORDS = f"if [ -e {PASSWORDS} ]; then umask 077; cp -p {PASSWORDS} {KEPT}; else rm -f {KEPT}; fi"
+
+
+def has_data(cluster: bool = True) -> str:
+    cas = f"{DATA}/organizations/fabric-ca"
+    return (f"had=$(kubectl -n {NS} get secret fabric-ca-admin -o name --ignore-not-found{') || exit 1' if cluster else ' 2>/dev/null)'}; "
+            f'[ ! -d {cas} ] || had="$had$(find {cas} -type f -print -quit)" || exit 1; ')
+
+
+def passwords_cmd(given: dict | None) -> str:
+    if given:
+        b64 = base64.b64encode(json.dumps({"fabric": {"ca_admin_password": given["admin"], "provisioner_password": given["provisioner"]}}).encode()).decode()
+        return (f'{has_data()}[ -z "$had" ] || {{ echo "this AIF already has data, its passwords cannot be changed any more"; exit 1; }}; '
+                f"mkdir -p {DATA} && (umask 077; printf %s {b64} | base64 -d > {PASSWORDS}.new) && mv {PASSWORDS}.new {PASSWORDS} && rm -f {KEPT} && "
+                'echo "the passwords given are in place"')
+    return (f'[ -e {KEPT} ] || exit 0; {has_data()}if [ -z "$had" ]; then mkdir -p {DATA} && cp -p {KEPT} {PASSWORDS} && '
+            f'echo "the changed passwords from before are in place again"; elif [ ! -e {PASSWORDS} ]; then '
+            f'echo "the data folder of the earlier AIF was not removed completely: delete {DATA} on the server, then deploy again"; exit 1; fi')
 
 
 # Go, for `make provision` (scripts/provision.sh runs the provisioning tool with go run on this server), at the version its

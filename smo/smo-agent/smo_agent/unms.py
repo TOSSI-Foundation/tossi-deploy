@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """UNMS, the SMO operations portal with its agents (one image: portal, API and agents), deployed by this agent next
 to an SMO (the recommended way: the SMO's own server) or on its own, with AIF (the agent identity gateway every UNMS
-agent's tool call goes through) on by default.
+agent's tool call goes through) when it is asked for.
 
   operator_entry(name, role, password)   an OPERATORS entry UNMS accepts (its auth.ts: scrypt N=16384 r=8 p=1, 32 bytes,
                                          the salt's hex text as the salt), so no password is ever stored

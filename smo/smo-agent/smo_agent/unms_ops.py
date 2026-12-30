@@ -136,7 +136,7 @@ def remove_access(sh) -> None:
        f"kubectl -n {ns} delete secret {ACCESS}-token --ignore-not-found", 120)
 
 def install(job, run, sh, address: str, admin_password: str, with_aif: bool, aif_source: str, owner: str = "",
-            remote: dict | None = None, pre: list | None = None) -> bool:
+            remote: dict | None = None, pre: list | None = None, passwords: dict | None = None) -> bool:
     """`remote` {kubeconfig, address}: the SMO is on another server (smo_access made the kubeconfig there)."""
     owner = (owner or "").strip() or DEFAULT_OWNER    # optional in the NMS: AIF still records an owner for every agent
     if with_aif and not OWNER.fullmatch(owner):
@@ -161,10 +161,17 @@ def install(job, run, sh, address: str, admin_password: str, with_aif: bool, aif
         if rc:
             job.log(f"!! AIF: the agents' owner could not be set: {out.strip()[-200:]}")
             return False
+        rc, out = sh(aif.passwords_cmd(passwords), 60)
+        if rc:
+            job.log(f"!! AIF: its passwords could not be put in place: {out.strip()[-300:]}")
+            return False
+        if out.strip():
+            job.log(f"== AIF: {out.strip()}")
         node, _ = node_of(sh, address)                 # AIF's pods run on UNMS's node (they share it: aif.py)
         if not run_steps(job, run, [(f"AIF: {t}", c) for t, c in aif.steps(aif.HOME, unms.TOOL_PORT, node)
                                     + [aif.sdk_step(aif.HOME, node, unms.IMAGE)]], 3600):
             return False
+        sh(f"rm -f {aif.KEPT}", 30)
     job.step("UNMS: its Secret (the admin's password hash and a session key; never shown)")
     rc, out = sh(f"kubectl get ns {unms.NAMESPACE} >/dev/null 2>&1 || kubectl create ns {unms.NAMESPACE}; "
                  f"kubectl -n {unms.NAMESPACE} get secret {unms.SECRET} -o json 2>/dev/null", 60)

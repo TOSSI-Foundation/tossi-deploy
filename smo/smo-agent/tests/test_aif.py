@@ -4,12 +4,13 @@
 import json
 import os
 import shlex
+import shutil
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 
-from smo_agent import aif
+from smo_agent import aif, unms_issues
 
 
 class Aif(unittest.TestCase):
@@ -56,6 +57,106 @@ class Settings(unittest.TestCase):
         self.assertIn("https://go.dev/dl/go$v.linux-$a.tar.gz", aif.GO_CMD)
         r = subprocess.run(["bash", "-n", "-c", aif.GO_CMD], capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
+
+
+class Passwords(unittest.TestCase):
+    def setUp(self):
+        t = tempfile.TemporaryDirectory()
+        self.addCleanup(t.cleanup)
+        self.t = Path(t.name)
+        self.data, self.bin = self.t / "tossi-aif/data", self.t / "bin"
+        self.file = self.data / "fabric-passwords.yml"
+        self.kept = self.t / "tossi-aif/fabric-passwords.keep"
+        self.cas = self.data / "organizations/fabric-ca"
+        self.bin.mkdir()
+        (self.t / "tossi-aif").mkdir()
+        self.tool("kubectl", "exit 0")
+        self.tool("ansible-playbook", 'printf "%s\\n" "$@"')
+        (self.t / "home/deploy").mkdir(parents=True)
+
+    def tool(self, name, body):
+        (self.bin / name).write_text(f"#!/bin/bash\n{body}\n")
+        (self.bin / name).chmod(0o755)
+
+    def sh(self, cmd):
+        cmd = cmd.replace("/var/lib/tossi-aif", str(self.t / "tossi-aif"))
+        r = subprocess.run(["bash", "-c", cmd], capture_output=True, text=True, env={**os.environ, "PATH": f"{self.bin}:{os.environ['PATH']}"})
+        return r.returncode, r.stdout + r.stderr
+
+    GIVEN = {"admin": "my-Own.pass_1~", "provisioner": "12345678"}
+
+    def data_in(self, name="securityorg/fabric-ca-server.db"):
+        f = self.cas / name
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text("x")
+        return f
+
+    def test_without_a_choice_nothing_is_made(self):
+        self.tool("kubectl", "exit 1")
+        self.assertEqual(self.sh(aif.passwords_cmd(None)), (0, ""))
+        self.assertFalse(self.data.exists())
+
+    def test_given_ones_are_written_for_a_fresh_aif_and_never_shown(self):
+        (self.cas / "securityorg").mkdir(parents=True)
+        self.kept.write_text("old")
+        self.assertEqual(self.sh(aif.passwords_cmd(self.GIVEN)), (0, "the passwords given are in place\n"))
+        self.assertEqual(json.loads(self.file.read_text()), {"fabric": {"ca_admin_password": "my-Own.pass_1~", "provisioner_password": "12345678"}})
+        self.assertEqual(self.file.stat().st_mode & 0o777, 0o600)
+        self.assertEqual([p.name for p in self.t.rglob("fabric-passwords*")], [self.file.name])
+
+    def test_given_ones_never_go_over_data_or_an_install_cut_off_before_its_authorities_started(self):
+        for name in ("businessorg/fabric-ca-server-config.yaml", "auditorg/msp/keystore/key_sk"):
+            f = self.data_in(name)
+            self.assertEqual(self.sh(aif.passwords_cmd(self.GIVEN)), (1, "this AIF already has data, its passwords cannot be changed any more\n"))
+            f.unlink()
+        for body in ("echo secret/fabric-ca-admin", "exit 1"):
+            self.tool("kubectl", body)
+            self.assertEqual(self.sh(aif.passwords_cmd(self.GIVEN))[0], 1)
+        self.assertFalse(self.file.exists())
+
+    def test_the_check_before_an_smo_deploy_works_without_a_cluster(self):
+        look = aif.has_data(False) + 'printf %s "$had"'
+        self.tool("kubectl", "exit 1")
+        self.assertEqual(self.sh(look), (0, ""))
+        self.assertEqual(self.sh(aif.has_data() + "true")[0], 1)
+        f = self.data_in()
+        self.assertEqual(self.sh(look), (0, str(f)))
+
+    def test_changed_ones_outlive_the_data_folder_with_their_date(self):
+        self.assertEqual(self.sh(aif.passwords_cmd(self.GIVEN))[0], 0)
+        text = self.file.read_text()
+        os.utime(self.file, (5, 5))
+        self.data_in()
+        self.assertEqual(self.sh(aif.KEEP_PASSWORDS), (0, ""))
+        self.assertEqual(self.sh(aif.passwords_cmd(None)), (0, ""))
+        for _ in range(2):
+            shutil.rmtree(self.data)
+            self.assertEqual((self.kept.read_text(), self.kept.stat().st_mode & 0o777), (text, 0o600))
+            self.assertEqual(self.sh(aif.passwords_cmd(None)), (0, "the changed passwords from before are in place again\n"))
+            self.assertEqual((self.file.read_text(), self.file.stat().st_mtime, self.file.stat().st_mode & 0o777), (text, 5, 0o600))
+
+    def test_kept_ones_never_go_over_other_data_and_the_defaults_are_not_kept(self):
+        self.kept.write_text("old")
+        self.data_in()
+        rc, out = self.sh(aif.passwords_cmd(None))
+        self.assertEqual((rc, "was not removed completely" in out, self.file.exists()), (1, True, False))
+        self.assertEqual(self.sh(aif.KEEP_PASSWORDS), (0, ""))
+        self.assertFalse(self.kept.exists())
+
+    def test_the_play_gets_the_file_only_when_it_is_there(self):
+        today = ["-i", "inventory.ini", "aif.yml", "--tags", "install", "-e", f"@{self.t}/tossi-aif/deploy/tossi-vars.yml"]
+        cmd = aif.play(str(self.t / "home"), "install")
+        self.assertEqual(self.sh(cmd), (0, "\n".join(today) + "\n"))
+        self.data.mkdir(parents=True)
+        self.file.write_text("x")
+        self.assertEqual(self.sh(cmd), (0, "\n".join(today + ["-e", f"@{self.file}"]) + "\n"))
+
+    def test_every_play_uses_them(self):
+        cert = unms_issues.fix_steps("aif-tool-cert", {})
+        for steps in (aif.steps(), aif.start_steps(), aif.down_steps(), cert, unms_issues.fix_steps("aif-down", {})):
+            plays = [c for _, c in steps if "ansible-playbook -i" in c]
+            self.assertEqual(len(plays), 1)
+            self.assertIn(f"-e @{aif.PASSWORDS}", plays[0])
 
 
 class Sdk(unittest.TestCase):

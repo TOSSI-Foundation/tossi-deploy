@@ -530,21 +530,23 @@ class Deployer:
             raise ValueError("not deployable: " + " ".join(bad))
         # leftovers of an earlier failed deploy, or the operator's reinstall: cleaned first
         dirty = bool(st.get("installed")) and (reinstall or phase in ("failing", "partial"))
+        passwords = (unms or {}).get("aif_passwords")
         if unms:
-            unms_ops.refuse_outside(self._look(), bool(unms.get("aif", True)), None)
+            unms_ops.refuse_outside(self._look(), bool(unms.get("aif", False)), None)
+            self._refuse_passwords(passwords, cluster=False)
         name = components.flavour_name(sel)
         def work(j):
             ok = self._deploy(j, sel, dirty, install_k8s)
             # "deploy UNMS with the SMO" (the recommended way: the same server): once the SMO is up, in the same job
             if ok and unms and not j.cancelled:
                 ok = self._unms_job(j, lambda: unms_ops.install(j, self._run, self.sh, self.cur.info.get("address", ""),
-                                                                 str(unms.get("password") or ""), bool(unms.get("aif", True)), aif_source(),
-                                                                 str(unms.get("owner") or "")))
+                                                                 str(unms.get("password") or ""), bool(unms.get("aif", False)), aif_source(),
+                                                                 str(unms.get("owner") or ""), passwords=passwords))
             # a cancelled deploy leaves what it installed so far: never "deploying" (that would refuse the next deploy), but failing,
             # so the next deploy cleans it up first
             if j.cancelled and self.state().get("phase") == "deploying":
                 self._set(phase="failing", reason="the deploy was cancelled: deploy again to clean up what it left and start over")
-            return ok
+            return self._say_unused(j, passwords, ok)
         # an SMO of this agent's that is there is changed: under the platform's change lock (a first deploy needs none)
         return self._start("reinstall" if reinstall else "deploy", name, user,
                            (lambda j: self._leased(j, "reinstall" if reinstall else "redeploy", work)) if dirty else work)
@@ -556,7 +558,7 @@ class Deployer:
             return {"target": self.target(), **unms_ops.look(self.sh, info.get("address", "")), "smo": self.state().get("phase", "idle")}
         except Exception as e:  # noqa: BLE001 - a status read never fails the page
             return {"target": self.target(), "installed": False, "ready": False, "url": "", "image": "", "aif": False, "aif_containers": 0,
-                    "smo": "idle", "pod": None, "aif_info": {"home": aif.HOME, "installed": False, "expires": None, "containers": []},
+                    "smo": "idle", "pod": None, "aif_info": {"home": aif.HOME, "installed": False, "expires": None, "passwords": None, "containers": []},
                     "outside": {"unms_units": [], "aif": None}, "why": f"{type(e).__name__}: {e}"}
 
     def _look(self) -> dict:
@@ -571,7 +573,8 @@ class Deployer:
             raise ValueError(f"the address of {smo} is unknown")
         return addr
 
-    def _unms_install(self, j: Job, password: str, with_aif: bool, owner: str, smo: str, smo_addr: str, pre: list | None = None) -> bool:
+    def _unms_install(self, j: Job, password: str, with_aif: bool, owner: str, smo: str, smo_addr: str, pre: list | None = None,
+                      passwords: dict | None = None) -> bool:
         if not self._chartmuseum_prereq(j, smo):
             return False
         remote = None
@@ -579,7 +582,7 @@ class Deployer:
             with self.use(smo):
                 remote = {"kubeconfig": unms_ops.smo_access(j, self.sh, smo_addr), "address": smo_addr}
         ok = unms_ops.install(j, self._run, self.sh, self.cur.info.get("address", ""), password, with_aif, aif_source(), owner,
-                              remote=remote, pre=pre)
+                              remote=remote, pre=pre, passwords=passwords)
         if ok:
             self._set(unms_smo=smo)
             if with_aif:
@@ -599,8 +602,24 @@ class Deployer:
         rc, out = self.sh(f"cd {shlex.quote(aif.HOME)} && {cmd}", 600)
         return {"rc": rc, "output": "\n".join(out.splitlines()[-200:])}
 
-    def unms_deploy(self, user: str, admin_password: str, with_aif: bool = True, owner: str = "", smo: str = "",
-                    replace_aif: bool = False) -> Job:
+    def _refuse_passwords(self, passwords: dict | None, cluster: bool = True) -> None:
+        if not passwords:
+            return
+        rc, out = self.sh(f'{aif.has_data(cluster)}printf %s "$had"', 60)
+        if rc:
+            raise ValueError(f"this server could not be checked for an AIF with data: {out.strip()[-200:]}")
+        if out.strip():
+            raise ValueError("an AIF with data is on this server: its passwords can only be changed when it is rebuilt "
+                             "(Redeploy UNMS with AIF, or remove AIF first)")
+
+    @staticmethod
+    def _say_unused(j: Job, passwords: dict | None, ok: bool) -> bool:
+        if passwords and not ok:
+            j.log("!! AIF: the passwords given may not be in use (the AIF card says which are): give them again at the next deploy")
+        return ok
+
+    def unms_deploy(self, user: str, admin_password: str, with_aif: bool = False, owner: str = "", smo: str = "",
+                    replace_aif: bool = False, passwords: dict | None = None) -> Job:
         """UNMS on the selected server. `smo`: the server whose SMO it manages, when that is another one (the SMO must be one this
         agent installed); empty or the same server: the SMO next to it."""
         smo = "" if smo in ("", self.target()) else smo
@@ -611,36 +630,48 @@ class Deployer:
         unms_ops.refuse_outside(st, with_aif, replace_aif)
         replace = unms_ops.needs_replace(st, with_aif, replace_aif)
         pre = unms_ops.replace_steps(st["outside"]["aif"]["home"]) if replace else None
+        self._refuse_passwords(passwords)
 
         def work(j):
-            return self._unms_install(j, admin_password, with_aif, owner, smo, smo_addr, pre)
-        return self._start("unms-deploy", "unms+aif" if with_aif else "unms", user, lambda j: self._unms_job(j, lambda: work(j)),
+            return self._unms_install(j, admin_password, with_aif, owner, smo, smo_addr, pre, passwords)
+        return self._start("unms-deploy", "unms+aif" if with_aif else "unms", user,
+                           lambda j: self._say_unused(j, passwords, self._unms_job(j, lambda: work(j))),
                            unms_ops.plan_install(with_aif, bool(smo), replace))
 
-    def unms_redeploy(self, user: str, admin_password: str, with_aif: bool = True, owner: str = "") -> Job:
+    def unms_redeploy(self, user: str, admin_password: str, with_aif: bool | None = None, owner: str = "",
+                      passwords: dict | None = None) -> Job:
         if len(admin_password) < 8:
             raise ValueError("the UNMS admin password needs at least 8 characters")
         unms_ops.check_admin(self.sh, admin_password)
         st = self._look()
+        with_aif = st["aif"] if with_aif is None else with_aif
         unms_ops.refuse_outside(st, with_aif, None)
         smo = self.state().get("unms_smo") or ""
         smo_addr = self._smo_address(smo) if smo else ""
         aif_too = with_aif and bool(st["aif_info"]["installed"])
+        if not aif_too:
+            self._refuse_passwords(passwords)
 
         def work(j):
+            if aif_too and not passwords and (kept := self.sh(aif.KEEP_PASSWORDS, 30))[0]:
+                j.log(f"!! AIF: its changed passwords could not be kept, nothing was removed: {kept[1].strip()[-200:]}")
+                return False
             if not unms_ops.remove(j, self._run, aif_too):
                 return False
             j.step("UNMS: wait until its namespace is gone")
             if self._run(j, unms_ops.NS_GONE, 400)[0]:
                 return False
-            return self._unms_install(j, admin_password, with_aif, owner, smo, smo_addr)
+            return self._unms_install(j, admin_password, with_aif, owner, smo, smo_addr, passwords=passwords)
         total = unms_ops.plan_remove(aif_too) + 1 + unms_ops.plan_install(with_aif, bool(smo), False)
-        return self._start("unms-redeploy", "unms+aif" if with_aif else "unms", user, lambda j: self._unms_job(j, lambda: work(j)), total)
+        return self._start("unms-redeploy", "unms+aif" if with_aif else "unms", user,
+                           lambda j: self._say_unused(j, passwords, self._unms_job(j, lambda: work(j))), total)
 
     def unms_destroy(self, user: str, aif_too: bool = True) -> Job:
         smo = self.state().get("unms_smo") or ""
 
         def work(j):
+            if aif_too:
+                self.sh(f"rm -f {aif.KEPT}", 30)
             ok = unms_ops.remove(j, self._run, aif_too)
             if ok and smo:
                 j.step(f"UNMS's account on the SMO's cluster ({smo})")
@@ -700,7 +731,12 @@ class Deployer:
 
     def aif_destroy(self, user: str) -> Job:
         self._our_aif()
-        return self._steps_job("aif-destroy", "aif", user, [(f"AIF: {t}", c) for t, c in aif.down_steps(aif.HOME)])
+        steps = [(f"AIF: {t}", c) for t, c in aif.down_steps(aif.HOME)]
+
+        def work(j):
+            self.sh(f"rm -f {aif.KEPT}", 30)
+            return unms_ops.run_steps(j, self._run, steps, 900)
+        return self._start("aif-destroy", "aif", user, lambda j: self._unms_job(j, lambda: work(j)), len(steps))
 
     def unms_issues(self) -> dict:
         return {"issues": unms_issues.detect(unms_ops.look_issues(self.sh), self.sh, aif_source())}
