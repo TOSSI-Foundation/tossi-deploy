@@ -84,6 +84,13 @@ deploy agent holds an exclusive flock on `.../lock` for every job, and the ops a
 two never run at once (a deploy asked for at that moment is refused with "another deploy is running"). An SMO the deploy agent
 did not install is only watched (`TOSSI_OPS_ADOPT=1` to act on it).
 
+## AIF (`aif_gate.py`)
+
+With AIF for the TOSSI Agents turned on (NMS, TOSSI Agents, AIF), every read of the model and every change is first asked for under this
+agent's own identity. A refused read is told to the model and never counts as read; a refused change waits and is asked again. The
+settings are in `/etc/tossi/aif/smo-ops-agent.json` (`TOSSI_AIF_DIR`), read on each call: without that file the agent works as before,
+and when AIF does not answer nothing is read or changed. An undo a person clicks does not ask AIF.
+
 ## The model
 
 Its own connection, like the other TOSSI agents: `POST /api/smo-ops/llm {base_url, model, api_key}`

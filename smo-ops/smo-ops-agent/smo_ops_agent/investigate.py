@@ -21,7 +21,7 @@ import json
 import re
 import time
 
-from . import perceive, probes
+from . import aif_gate, perceive, probes
 from .catalogue import ACTIONS
 from .config import Config
 from .kube import Kube, KubeError
@@ -376,6 +376,10 @@ class Investigator:
                         continue
                     ses["pending"] = {"call_id": c["id"], "name": name, "input": args, "skipped": [x["id"] for x in r["calls"][i + 1:]]}
                     return {"ok": True, "state": "pending", "proposal": prop, "thought": r["text"], "turns": ses["turns"], "logs_read": ses["logs_read"]}
+                why = aif_gate.refused("smo-ops-agent", name, args, False)
+                if why:
+                    ses["items"].append({"role": "tool", "id": c["id"], "result": _fence(why)})
+                    continue
                 try:
                     out = _compact(self._tool(name, args))
                 except (KubeError, KeyError, TypeError, ValueError, OSError) as e:

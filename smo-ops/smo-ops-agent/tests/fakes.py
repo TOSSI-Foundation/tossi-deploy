@@ -8,8 +8,11 @@ import tempfile
 import time
 from pathlib import Path
 
+from smo_ops_agent import aif_gate
 from smo_ops_agent.config import Config
 from smo_ops_agent.llm import Model
+
+aif_gate.DIR = Path(tempfile.mkdtemp(prefix="ops-aif-"))
 
 
 def pod(ns, name, *, phase="Running", ready=True, owner=("ReplicaSet", None), waiting=None, reason=None, message=None, pvc=False, restarts=0, age=3600, terminated=None):

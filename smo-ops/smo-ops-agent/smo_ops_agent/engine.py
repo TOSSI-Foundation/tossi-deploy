@@ -25,7 +25,7 @@ import threading
 import time
 import uuid
 
-from . import actions, catalogue, gate as gatemod, master_lease, perceive, probes, rapps
+from . import actions, aif_gate, catalogue, gate as gatemod, master_lease, perceive, probes, rapps
 from .config import Config
 from .investigate import Investigator
 from .kube import Kube, KubeError
@@ -351,6 +351,10 @@ class Ops:
         approved = bool(inc.get("approved_by"))
         who = inc.get("approved_by") or "agent (the notice was not answered)"
         try:
+            why = aif_gate.refused("smo-ops-agent", prop["action"], prop, True,
+                                   master_lease.root_of(prop.get("namespace", ""), prop.get("kind", ""), prop.get("workload", "")))
+            if why:
+                raise gatemod.Held(why)
             # the deploy agent's lock (this server), then the platform's one change lock (the TOSSI ANAF master), if any
             with gatemod.deploy_lock(self.cfg), master_lease.held(prop.get("namespace", ""), prop.get("kind", ""),
                                                                   prop.get("workload", ""), prop["action"]) as lease:

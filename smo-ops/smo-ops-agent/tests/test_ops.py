@@ -2,9 +2,11 @@
 # SPDX-License-Identifier: Apache-2.0
 import fcntl
 import json
+import threading
 import unittest
+from http.server import BaseHTTPRequestHandler, HTTPServer
 
-from smo_ops_agent import gate as gatemod
+from smo_ops_agent import aif_gate, gate as gatemod
 from smo_ops_agent.engine import Ops
 from smo_ops_agent.kube import Kube
 from tests.fakes import Cluster, Deploy, ScriptedModel, config, pod
@@ -788,6 +790,74 @@ class RevertTests(unittest.TestCase):
         with self.assertRaises(actions.Refused):
             actions.revert(o.cfg, Kube(o.cfg, "", runner=cl.run), {"undo": {"action": "set_emptydir_limit", "namespace": "onap", "kind": "deployment", "workload": "w", "volume": "logs", "was": "500Mi", "now": "1Gi"}})
         self.assertEqual(cl.writes(), [])
+
+
+
+class AifGateTests(unittest.TestCase):
+    def setUp(self):
+        self.seen, self.answer = seen, answer = [], {"code": 200, "body": {"decision": "allow"}}
+
+        class Proxy(BaseHTTPRequestHandler):
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                seen.append((self.path, self.headers["X-AIF-Proxy-Token"], body))
+                self.send_response(answer["code"])
+                self.end_headers()
+                self.wfile.write(json.dumps(answer["body"]).encode())
+
+            def log_message(self, *a):
+                pass
+        self.proxy = HTTPServer(("127.0.0.1", 0), Proxy)
+        threading.Thread(target=self.proxy.serve_forever, daemon=True).start()
+        self.settings = aif_gate.DIR / "smo-ops-agent.json"
+        self.settings.write_text(json.dumps({"url": f"http://127.0.0.1:{self.proxy.server_port}", "token": "t"}))
+
+    def tearDown(self):
+        self.settings.unlink()
+        self.proxy.shutdown()
+        self.proxy.server_close()
+
+    def fix(self):
+        d, cl, clock, o = world()
+        cl.pods = [pod("onap", "onap-x-ppnt-0", **EVICTED), pod("onap", "onap-x-ppnt-live", ready=True)]
+        o.tick()
+        o.approve(o.notifications()[0]["id"], "ann")
+        o.tick()
+        return cl, clock, o, next(iter(o.incidents.values()))
+
+    def test_a_refused_change_waits_and_runs_once_it_is_allowed(self):
+        for code, body in ((200, {"decision": "deny", "reason": "tier"}), (403, {})):
+            self.answer.update(code=code, body=body)
+            cl, clock, o, inc = self.fix()
+            self.assertEqual(cl.writes(), [])
+            self.assertEqual((inc["status"], inc["approved_by"]), ("asked", "ann"))
+            self.assertIn("waiting: AIF refused clear_failed_pods", inc["log"][-1]["text"])
+        self.answer.update(code=200, body={"decision": "allow"})
+        o.tick()
+        self.assertEqual(len(cl.writes()), 1)
+        path, token, body = self.seen[-1]
+        self.assertEqual((path, token), ("/anaf.smo_ops_agent.namespace", "t"))
+        self.assertEqual((body["kind"], body["tool"], body["resource"], body["attributes"]),
+                         ("identity", "clear_failed_pods", "smo:onap/deployment/onap-x-ppnt", {"tier": "namespace", "destructive": True}))
+        self.assertTrue(all(isinstance(a, str) for a in body["args"]) and "onap-x-ppnt" not in body["args"])
+
+    def test_an_aif_that_does_not_answer_or_unreadable_settings_change_nothing(self):
+        self.settings.write_text(json.dumps({"url": "http://127.0.0.1:1", "token": "t"}))
+        self.assertEqual(self.fix()[0].writes(), [])
+        self.settings.write_text("{")
+        self.assertEqual(self.fix()[0].writes(), [])
+
+    def test_a_refused_read_never_counts_as_read(self):
+        self.answer.update(body={"decision": "deny", "reason": "tier"})
+        read = {"text": "", "calls": [{"id": "1", "name": "pod_logs", "input": {"namespace": "nonrtric", "pod": "pms-7d9f6b5c8-abcde"}}]}
+        d, cl, clock, o = world(model=ScriptedModel([read], Deploy().dir))
+        cl.logs["pms-7d9f6b5c8-abcde"] = "secret line"
+        cl.pods = [pod("nonrtric", "pms-7d9f6b5c8-abcde", ready=False)]
+        o.tick()
+        ses = next(iter(o.incidents.values()))["session"]
+        self.assertIn("AIF refused pod_logs: tier", next(i["result"] for i in ses["items"] if i["role"] == "tool"))
+        self.assertEqual((ses.get("called"), ses["logs_read"], ses["evidence"]), ([], False, []))
+        self.assertFalse(self.seen[-1][2]["attributes"]["destructive"])
 
 
 if __name__ == "__main__":
