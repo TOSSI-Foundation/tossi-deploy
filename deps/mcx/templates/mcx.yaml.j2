@@ -50,6 +50,8 @@ spec:
           image: {{ release.images.mcx }}
           imagePullPolicy: IfNotPresent
           args: ["-cfg", "/etc/mcx/mcxcfg.yaml"]
+          env:
+            - {name: TOSSI_LOG_COLOR, value: always}    # TOSSI Core log lines in colour in this pod's log, like every TOSSI Core NF
           ports:
             - {name: sip-ims, containerPort: 5070, protocol: UDP}
             - {name: sip-tls, containerPort: 5071, protocol: TCP}
