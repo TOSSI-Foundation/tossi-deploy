@@ -61,6 +61,8 @@ spec:
           capabilities:
             drop: ["ALL"]
         env:
+        - name: TOSSI_LOG_COLOR    # TOSSI Core log lines in colour in this pod's log
+          value: always
 {{ tuple "lmf" . | include "5g-control-plane.certs_env" | indent 8 }}
         ports:
         - name: sbi
